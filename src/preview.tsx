@@ -14,6 +14,13 @@ interface Fixtures {
   people: unknown[];
   projects: unknown[];
   groups: unknown[];
+  suggestedGroups: {
+    name: string;
+    members: string[];
+    meetings: number;
+    recurring: boolean;
+    meetingIds: string[];
+  }[];
   items: unknown[];
   templates: unknown[];
   demoCount: number;
@@ -226,6 +233,12 @@ interface PreviewGroup {
   lastMeetingAt: number | null;
 }
 const groups = () => data.groups as PreviewGroup[];
+/** Un insieme di persone, per confrontarlo con un altro. */
+const key = (list: string[]) =>
+  list
+    .map((m) => m.toLowerCase())
+    .toSorted()
+    .join("\u0000");
 const byName = (x: { name: string }, y: { name: string }) => x.name.localeCompare(y.name);
 
 /** Un nome cambiato (o tolto, `to` = null) nella rubrica arriva tra i membri dei gruppi. */
@@ -534,6 +547,24 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     }
     data.people = people().toSorted((x, y) => x.name.localeCompare(y.name));
     return people();
+  },
+  add_group_to_meetings: (a) => {
+    const ids = a.meetingIds as string[];
+    const add = (m: { id: string; groupIds: string[] }) => {
+      if (ids.includes(m.id) && !m.groupIds.includes(a.id as string))
+        m.groupIds = [...m.groupIds, a.id as string];
+    };
+    (data.meetings as { id: string; groupIds: string[] }[]).forEach(add);
+    for (const d of Object.values(data.details) as { meeting: { id: string; groupIds: string[] } }[])
+      add(d.meeting);
+    data.meetings = [...data.meetings];
+    recountGroups();
+    return data.groups;
+  },
+  // i gruppi proposti dal database vero; uno diventato un gruppo non si propone più
+  suggested_groups: () => {
+    const taken = new Set(groups().map((g) => key(g.members)));
+    return data.suggestedGroups.filter((s) => !taken.has(key(s.members)));
   },
   // le coppie che sembrano la stessa persona, con le regole del backend
   possible_duplicates: () => {

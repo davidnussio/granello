@@ -5718,3 +5718,104 @@ button.people-chip.add.fresh {
 .people-chips.wrap {
   flex-wrap: wrap;
 }
+
+/* ---------- dall'ultima volta: la riunione precedente dello stesso gruppo ---------- */
+.since-last {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 13px;
+}
+.since-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 12px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.since-icon {
+  flex: none;
+  color: var(--accent);
+}
+.since-title {
+  flex: none;
+  font-weight: 600;
+}
+.since-head .ellipsis {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.since-summary {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.since-chev {
+  flex: none;
+  color: var(--muted);
+}
+.since-body {
+  padding: 2px 12px 10px 32px;
+}
+.since-body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.since-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.since-mark {
+  flex: none;
+  width: 14px;
+  color: var(--muted);
+}
+.since-item.decision .since-mark {
+  color: var(--accent);
+}
+.since-text {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.since-text:hover {
+  color: var(--accent);
+}
+.since-from {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.since-sub {
+  margin: 8px 0 3px;
+}
+.since-open {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.people-link.people-actions {
+  color: var(--accent);
+  font-weight: 550;
+}

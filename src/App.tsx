@@ -471,6 +471,7 @@ export default function App() {
             groups={groups}
             onGroupsChanged={refreshGroups}
             onOpenGroup={(group) => setView({ kind: "people", group })}
+            onOpenMeeting={(id) => setView({ kind: "meeting", id })}
             minPrivacy={vault?.minPrivacy ?? "open"}
             onDeleted={() => {
               setView({ kind: "home" });
@@ -482,10 +483,11 @@ export default function App() {
           <LibraryView
             // aperta su una persona, su un gruppo (dalla pagina Persone) o su tutte le note
             // riparte da lì
-            key={view.person ?? view.group ?? (view.all ? "all" : "")}
+            key={(view.person ?? view.group ?? (view.all ? "all" : "")) + (view.items ? ":items" : "")}
             person={view.person}
             group={view.group}
             all={view.all}
+            items={view.items}
             projects={projects}
             groups={groups}
             onProjectsChanged={setProjects}
@@ -501,7 +503,7 @@ export default function App() {
             initialGroup={view.group}
             toast={toast}
             onOpenPerson={(person) => setView({ kind: "library", person })}
-            onOpenGroup={(group) => setView({ kind: "library", group })}
+            onOpenGroup={(group, items) => setView({ kind: "library", group, items })}
             onOpenSettings={() => setView({ kind: "settings", section: "people" })}
           />
         )}

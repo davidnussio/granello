@@ -146,6 +146,8 @@ pub fn run() {
             commands::update_person,
             commands::merge_people,
             commands::possible_duplicates,
+            commands::suggested_groups,
+            commands::add_group_to_meetings,
             commands::contacts_access,
             commands::request_contacts_access,
             commands::pick_vcard,

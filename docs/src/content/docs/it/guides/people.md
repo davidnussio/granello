@@ -30,6 +30,10 @@ Dal calendario: quando l'evento ha invitato la mailing list di un gruppo, la not
 
 Mentre registri una riunione con un gruppo pubblico, il menu **Al microfono** propone anche **Pubblico (Tutta l'azienda)**, per le domande dalla sala; lo propone anche **Chi sta parlando…**.
 
+**Dall'ultima volta**: in una nota con un gruppo, una riga sotto il titolo mostra la nota precedente dello stesso gruppo, con le sue decisioni e le azioni ancora aperte, e le azioni aperte assegnate al gruppo in altre note. Un clic apre l'elenco; un clic su un elemento apre la sua nota.
+
+Per assegnare un'azione a tutto il gruppo, menzionalo: scrivendo `@` compaiono anche i gruppi (`- [ ] @[Team Mobile] rilascio della beta`). Rinominando il gruppo, le menzioni lo seguono. Nella pagina Persone l'intestazione di un gruppo dice quante azioni sono ancora aperte nelle sue note, e le apre nella Libreria.
+
 Le note AI e la chat ricevono il nome del gruppo, il tipo e quante persone ha (*Tutta l'azienda (pubblico, 124 persone)*), mai l'elenco dei membri.
 
 ## L'elenco
@@ -58,7 +62,7 @@ Doppio clic su un nome, un'email o un ruolo (oppure Invio sulla riga scelta) per
 
 La stessa persona finisce spesso scritta in due modi ("Marco" e "Marco Bianchi"). Passa su quella da togliere, premi ⇢ e scegli chi è davvero. Le sue note passano all'altra, senza doppioni; email e ruolo passano anche loro se l'altra non li aveva, e il nome tolto diventa uno dei suoi altri nomi.
 
-In **Da sistemare**, a sinistra, **Possibili doppioni** elenca le coppie che sembrano la stessa persona: stessa email, stesso nome scritto diversamente («Rossi, Elena») o con l'iniziale («E. Rossi»). **Unisci in…** tiene la persona con più note, **Al contrario** tiene l'altra, **Sono due persone** smette di proporre la coppia. **Senza note** elenca chi non è in nessuna nota, per togliere chi non serve.
+In **Da sistemare**, a sinistra, **Possibili doppioni** elenca le coppie che sembrano la stessa persona: stessa email, stesso nome scritto diversamente («Rossi, Elena») o con l'iniziale («E. Rossi»). **Unisci in…** tiene la persona con più note, **Al contrario** tiene l'altra, **Sono due persone** smette di proporre la coppia. **Senza note** elenca chi non è in nessuna nota, per togliere chi non serve. **Gruppi suggeriti** elenca le stesse persone (da 3 a 15) che si sono ritrovate in almeno tre note senza un gruppo, e gli invitati di un evento ricorrente del calendario: **Crea il gruppo…** lo crea, e il gruppo entra anche nelle note in cui si sono ritrovate; **Non serve** smette di proporlo.
 
 Rimuovere una persona (×, poi conferma) la toglie dall'elenco e dai suoi gruppi: le note restano come sono.
 

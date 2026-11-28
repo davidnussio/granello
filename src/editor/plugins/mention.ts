@@ -70,14 +70,14 @@ const cleanName = (raw: string) =>
     .trim()
     .slice(0, 80);
 
-function person(name: string, hint?: string): CommandItem {
+function person(name: string, hint?: string, kind: "person" | "group" = "person"): CommandItem {
   return {
     id: `mention:${name}`,
     title: name,
     hint,
-    icon: "@",
+    icon: kind === "group" ? "⧉" : "@",
     get group() {
-      return t("Persone");
+      return kind === "group" ? t("Gruppi") : t("Persone");
     },
     run: (e) =>
       e
@@ -91,7 +91,10 @@ function person(name: string, hint?: string): CommandItem {
   };
 }
 
-/** Digitando "@" propone le persone della rubrica e del calendario; un nome nuovo si può usare così com'è. */
+/**
+ * Digitando "@" propone le persone della rubrica e del calendario, e i gruppi: un'azione con
+ * `@[Team Mobile]` è assegnata a tutto il gruppo. Un nome nuovo si può usare così com'è.
+ */
 function mentionSuggest(menu: SuggestMenu) {
   return Extension.create({
     name: "mentionSuggest",
@@ -107,8 +110,22 @@ function mentionSuggest(menu: SuggestMenu) {
             const typed = cleanName(query);
             // dopo qualche parola senza corrispondenze non è più un nome: il menu si chiude
             if (typed.split(" ").length > 4) return [];
-            const found = await api.suggestPeople(typed).catch(() => []);
-            const items = found.slice(0, 8).map((p) => person(p.name, p.email ?? undefined));
+            const [found, groups] = await Promise.all([
+              api.suggestPeople(typed).catch(() => []),
+              api.listGroups().catch(() => []),
+            ]);
+            const q = typed.toLowerCase();
+            const teams = groups
+              .filter((g) => !q || g.name.toLowerCase().includes(q))
+              .slice(0, 4)
+              .map((g) =>
+                person(
+                  g.name,
+                  g.members.length === 1 ? t("1 membro") : t("{n} membri", { n: g.members.length }),
+                  "group",
+                ),
+              );
+            const items = [...found.slice(0, 8).map((p) => person(p.name, p.email ?? undefined)), ...teams];
             const known = items.some((i) => i.title.toLowerCase() === typed.toLowerCase());
             if (typed && !known && !query.endsWith(" ")) items.push(person(typed, t("Usa questo nome")));
             return items;

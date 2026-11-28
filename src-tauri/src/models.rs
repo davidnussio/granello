@@ -225,6 +225,22 @@ pub struct Duplicate {
     pub reason: String,
 }
 
+/// Un gruppo da proporre: persone che si ritrovano spesso, o gli invitati di un evento ricorrente.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedGroup {
+    /// Il nome proposto («Standup», il titolo dell'evento).
+    pub name: String,
+    pub members: Vec<String>,
+    /// In quante note si sono ritrovate (0 per un evento del calendario).
+    pub meetings: i64,
+    /// Arriva da un evento ricorrente del calendario.
+    pub recurring: bool,
+    /// Le note in cui si sono ritrovate: creato il gruppo, ci entra anche lui.
+    #[serde(default)]
+    pub meeting_ids: Vec<String>,
+}
+
 /// Fino a quanti membri un gruppo nuovo è un team (oltre, un pubblico). Lo stesso numero sta
 /// nell'interfaccia.
 pub const TEAM_SIZE: usize = 15;

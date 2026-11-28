@@ -679,7 +679,7 @@ Il tema più frequente è ==l'accesso da telefono==: un motivo in più per l'app
 title: Piano di lancio dell'app
 when: 13 15:00
 minutes: 40
-attendees: Chiara Fontana, Giulia Moretti
+attendees: Chiara Fontana, Giulia Moretti, Elena Rossi
 tags: marketing, app-mobile
 --- notes
 ::: timeline
@@ -1230,8 +1230,8 @@ Con il lettore dello schermo attivo, tre compiti: trovare una consegna, aprire i
 title: Contenuti del nuovo sito
 when: 110 10:00
 minutes: 45
-attendees: Giulia Moretti, Chiara Fontana
-tags: sito-2025
+attendees: Giulia Moretti, Chiara Fontana, Elena Rossi
+tags: marketing, sito-2025
 --- notes
 ## Pagine
 
@@ -1256,7 +1256,7 @@ title: Bilancio del nuovo sito
 when: 80 15:00
 minutes: 30
 attendees: Giulia Moretti, Chiara Fontana, Elena Rossi
-tags: sito-2025
+tags: marketing, sito-2025
 --- notes
 | Mese | Visite | Richieste di demo |
 | --- | --- | --- |

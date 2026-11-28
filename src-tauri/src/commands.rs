@@ -548,6 +548,51 @@ pub fn update_person(
     db.list_people().map_err(err)
 }
 
+/// Gruppi da proporre: le persone che si ritrovano spesso nelle note, e gli invitati degli
+/// eventi ricorrenti del calendario (lo stesso evento più volte nei prossimi giorni).
+#[tauri::command]
+pub async fn suggested_groups(state: State<'_, AppState>) -> CmdResult<Vec<SuggestedGroup>> {
+    let events = current_events(&state).await;
+    let db = state.db.lock();
+    let mut out = db.suggested_groups().map_err(err)?;
+    let groups = db.list_groups().map_err(err)?;
+    let key = |names: &[String]| {
+        let mut k: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+        k.sort();
+        k
+    };
+    let mut seen: Vec<Vec<String>> = groups.iter().map(|g| key(&g.members)).chain(out.iter().map(|s| key(&s.members))).collect();
+    // un evento ricorrente compare più volte, con lo stesso UID prima della @
+    let mut series: Vec<(String, &CalendarEvent, usize)> = Vec::new();
+    for e in &events {
+        let uid = e.id.split('@').next().unwrap_or(&e.id).to_string();
+        match series.iter_mut().find(|(u, _, _)| *u == uid) {
+            Some((_, _, n)) => *n += 1,
+            None => series.push((uid, e, 1)),
+        }
+    }
+    for (_, event, count) in series {
+        if count < 2 {
+            continue;
+        }
+        let members: Vec<String> = db.canonical_people(&event.people).map_err(err)?.into_iter().map(|(n, _)| n).collect();
+        if !(3..=TEAM_SIZE).contains(&members.len()) || seen.contains(&key(&members)) {
+            continue;
+        }
+        seen.push(key(&members));
+        out.push(SuggestedGroup { name: event.title.clone(), members, meetings: 0, recurring: true, meeting_ids: Vec::new() });
+    }
+    Ok(out)
+}
+
+/// Mette un gruppo nelle note da cui è nata la proposta.
+#[tauri::command]
+pub fn add_group_to_meetings(state: State<AppState>, id: String, meeting_ids: Vec<String>) -> CmdResult<Vec<Group>> {
+    let db = state.db.lock();
+    db.add_group_to_meetings(&id, &meeting_ids).map_err(err)?;
+    db.list_groups().map_err(err)
+}
+
 /// Le coppie di persone che sembrano la stessa, da unire.
 #[tauri::command]
 pub fn possible_duplicates(state: State<AppState>) -> CmdResult<Vec<Duplicate>> {

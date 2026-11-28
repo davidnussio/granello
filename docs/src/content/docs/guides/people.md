@@ -30,6 +30,10 @@ From the calendar: when the event invited a group's mailing list, the note offer
 
 While recording a meeting with an audience group, the **At the mic** menu also offers **Audience (Whole company)**, for the questions from the floor; **Who's speaking…** offers it too.
 
+**Since last time**: in a note with a group, a line under the title shows the previous note of the same group, with its decisions and the actions still open, and the open actions assigned to the group in other notes. Click it to open the list; click an item to open its note.
+
+To assign an action to a whole group, mention it: typing `@` also offers the groups (`- [ ] @[Mobile team] beta release`). Renaming the group updates its mentions. In the People page, a group's header shows how many actions are still open in its notes, and opens them in the Library.
+
 AI notes and the chat receive the group's name, kind and size (*Whole company (audience, 124 people)*), never the list of its members.
 
 ## The list
@@ -58,7 +62,7 @@ Double-click a name, an email or a role (or Return on the selected row) to edit 
 
 The same person often ends up written in two ways ("Marco" and "Marco Bianchi"). Hover the one to remove, press ⇢ and choose who it really is. Its notes move to the other person, without duplicates, the other person takes the email and role if they had none, and the removed name becomes one of their other names.
 
-Under **To tidy up**, on the left, **Possible duplicates** lists the pairs that look like the same person: same email, the same name written differently (“Rossi, Elena”), or with an initial (“E. Rossi”). **Merge into…** keeps the person with more notes, **The other way round** keeps the other one, **Two different people** stops suggesting the pair. **No notes** lists the people in no note, to remove the ones you don't need.
+Under **To tidy up**, on the left, **Possible duplicates** lists the pairs that look like the same person: same email, the same name written differently (“Rossi, Elena”), or with an initial (“E. Rossi”). **Merge into…** keeps the person with more notes, **The other way round** keeps the other one, **Two different people** stops suggesting the pair. **No notes** lists the people in no note, to remove the ones you don't need. **Suggested groups** lists the same people (from 3 to 15) who met in at least three notes without a group, and the invitees of a recurring calendar event: **Create the group…** makes it, and the group also joins the notes where they met; **Not needed** stops suggesting it.
 
 Removing someone (×, then confirm) takes them out of the list and of their groups: the notes stay as they are.
 

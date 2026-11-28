@@ -9,6 +9,7 @@ import type {
   ChatMessage,
   ContactsAccess,
   Duplicate,
+  SuggestedGroup,
   Group,
   GroupKind,
   ImportedPerson,
@@ -184,6 +185,10 @@ export const api = {
     more: { role?: string; aliases?: string[] } = {},
   ) => invoke<Person[]>("update_person", { id, name, email, role: more.role, aliases: more.aliases }),
   possibleDuplicates: () => invoke<Duplicate[]>("possible_duplicates"),
+  suggestedGroups: () => invoke<SuggestedGroup[]>("suggested_groups"),
+  /** Mette un gruppo in più note; restituisce i gruppi aggiornati. */
+  addGroupToMeetings: (id: string, meetingIds: string[]) =>
+    invoke<Group[]>("add_group_to_meetings", { id, meetingIds }),
   /** `from` sparisce e i suoi meeting passano a `into`. Restituisce la rubrica. */
   mergePeople: (from: number, into: number) => invoke<Person[]>("merge_people", { from, into }),
   contactsAccess: () => invoke<ContactsAccess>("contacts_access"),

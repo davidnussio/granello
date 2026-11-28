@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
-import type { Duplicate, Group, ImportedPerson, Person } from "../types";
+import type { Duplicate, Group, ImportedPerson, Person, SuggestedGroup } from "../types";
 import { dayLabel, sameDay, shortWhen } from "../format";
 import { t } from "../i18n";
 import { groupOptions, projectBranch, projectPath, projectTitle, projectTree } from "../tree";
@@ -17,8 +17,8 @@ interface Props {
   toast: (text: string) => void;
   /** Apre la Libreria sulle note di una persona. */
   onOpenPerson: (name: string) => void;
-  /** Apre la Libreria sulle note di un gruppo. */
-  onOpenGroup: (id: string) => void;
+  /** Apre la Libreria sulle note di un gruppo, o sui loro elementi (`items`). */
+  onOpenGroup: (id: string, items?: boolean) => void;
   /** Apre Impostazioni → Persone (la rubrica del Mac). */
   onOpenSettings: () => void;
 }
@@ -29,9 +29,9 @@ type SortKey = "name" | "email" | "role" | "meetings" | "recent";
  * Cosa mostra l'elenco: tutti, chi non è in nessun gruppo, chi non è in nessuna nota, le coppie
  * che sembrano la stessa persona, o i membri di un gruppo (id).
  */
-type Scope = "all" | "none" | "unused" | "dupes" | string;
+type Scope = "all" | "none" | "unused" | "dupes" | "suggested" | string;
 /** Le viste che non sono un gruppo. */
-const SPECIAL: readonly string[] = ["all", "none", "unused", "dupes"];
+const SPECIAL: readonly string[] = ["all", "none", "unused", "dupes", "suggested"];
 
 /** Le coppie scartate («non sono la stessa persona»): su questo Mac non tornano. */
 const IGNORED_KEY = "granello.duplicates.ignored";
@@ -44,6 +44,25 @@ function readIgnored(): ReadonlySet<string> {
     return new Set();
   }
 }
+
+/** I gruppi proposti e scartati: su questo Mac non tornano. */
+const DISMISSED_KEY = "granello.groups.dismissed";
+
+function readDismissed(): ReadonlySet<string> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]");
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Un gruppo proposto si riconosce dai suoi membri. */
+const membersKey = (members: string[]) =>
+  members
+    .map((m) => m.toLowerCase())
+    .toSorted()
+    .join("\u0000");
 
 /** Una coppia si riconosce dai nomi, che restano gli stessi su ogni Mac. */
 const pairKey = (a: string, b: string) => [a.toLowerCase(), b.toLowerCase()].toSorted().join("\u0000");
@@ -151,13 +170,19 @@ export default function PeopleView({
   /** Un elenco incollato, in attesa di conferma. */
   const [pasted, setPasted] = useState<ImportedPerson[] | null>(null);
   const [dialog, setDialog] = useState<
-    { mode: "new"; parentId?: string; members?: string[] } | { mode: "edit"; group: Group } | null
+    | { mode: "new"; parentId?: string; members?: string[]; name?: string; meetingIds?: string[] }
+    | { mode: "edit"; group: Group }
+    | null
   >(null);
   const [busy, setBusy] = useState(false);
   /** La persona aperta nella finestra con tutti i suoi dati (ruolo, altri nomi). */
   const [details, setDetails] = useState<Person | null>(null);
   const [dupes, setDupes] = useState<Duplicate[]>([]);
   const [ignored, setIgnored] = useState(readIgnored);
+  const [suggestions, setSuggestions] = useState<SuggestedGroup[]>([]);
+  /** Le azioni ancora aperte nelle note di ogni gruppo (id → quante). */
+  const [openActions, setOpenActions] = useState<ReadonlyMap<string, number>>(new Map());
+  const [dismissed, setDismissed] = useState(readDismissed);
   const table = useRef<HTMLDivElement>(null);
   /** La riga in modifica com'è adesso: chi salva uscendo dalla riga non deve leggerne una vecchia. */
   const editRef = useRef(editing);
@@ -182,6 +207,28 @@ export default function PeopleView({
     void load();
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- si carica una volta, all'apertura
   }, []);
+
+  useEffect(() => {
+    Promise.all([api.listMeetings(), api.listItems()])
+      .then(([meetings, items]) => {
+        const open = new Map<string, number>();
+        const byMeeting = new Map(meetings.map((m) => [m.id, m.groupIds]));
+        for (const i of items) {
+          if (i.kind !== "action" || i.done) continue;
+          for (const g of byMeeting.get(i.meetingId) ?? []) open.set(g, (open.get(g) ?? 0) + 1);
+        }
+        setOpenActions(open);
+      })
+      .catch(() => {});
+  }, []);
+
+  // i gruppi proposti cambiano quando cambiano i gruppi (uno creato non si propone più)
+  useEffect(() => {
+    api
+      .suggestedGroups()
+      .then(setSuggestions)
+      .catch(() => {});
+  }, [groups]);
 
   const group = groups.find((g) => g.id === scope) ?? null;
   // un gruppo tolto (da qui o dal sync) non resta scelto
@@ -226,7 +273,7 @@ export default function PeopleView({
     if (scope === "all") return all;
     if (scope === "none") return all.filter((p) => !groupsOf.has(p.name.toLowerCase()));
     if (scope === "unused") return all.filter((p) => p.meetings === 0);
-    if (scope === "dupes") return [];
+    if (scope === "dupes" || scope === "suggested") return [];
     const members = new Set((group?.members ?? []).map((m) => m.toLowerCase()));
     return all.filter((p) => members.has(p.name.toLowerCase()));
   }, [all, scope, group, groupsOf]);
@@ -260,7 +307,8 @@ export default function PeopleView({
 
   /** Chi si può aggiungere scrivendo nel campo: persone della rubrica fuori dal gruppo, o un nome nuovo. */
   const addable = useMemo(() => {
-    if (!q || scope === "none" || scope === "dupes") return { known: [] as Person[], fresh: "" };
+    if (!q || scope === "none" || scope === "dupes" || scope === "suggested")
+      return { known: [] as Person[], fresh: "" };
     const outside = group ? all.filter((p) => !group.members.some((m) => same(m, p.name))) : [];
     const known = outside.filter(matches).slice(0, 5);
     const typed = query.trim().replace(/\s+/g, " ");
@@ -277,6 +325,18 @@ export default function PeopleView({
     return a && b && !ignored.has(pairKey(a.name, b.name));
   });
   const unused = all.filter((p) => p.meetings === 0).length;
+  const proposals = suggestions.filter((g) => !dismissed.has(membersKey(g.members)));
+
+  const dismiss = (g: SuggestedGroup) => {
+    const next = new Set(dismissed);
+    next.add(membersKey(g.members));
+    try {
+      localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next].slice(-500)));
+    } catch {
+      // senza memoria la proposta torna la prossima volta: niente di grave
+    }
+    setDismissed(next);
+  };
 
   const ignorePair = (a: Person, b: Person) => {
     const next = new Set(ignored);
@@ -641,9 +701,20 @@ export default function PeopleView({
           <button className="lib-new" onClick={() => setDialog({ mode: "new" })}>
             {t("+ Nuovo gruppo")}
           </button>
-          {(pairs.length > 0 || unused > 0) && (
+          {(pairs.length > 0 || unused > 0 || proposals.length > 0) && (
             <>
               <div className="lib-facet-head people-groups-head">{t("Da sistemare")}</div>
+              {proposals.length > 0 && (
+                <button
+                  className={"lib-row" + (scope === "suggested" ? " on" : "")}
+                  onClick={() => setScope("suggested")}
+                  title={t("Persone che si ritrovano spesso, o gli invitati di un evento ricorrente")}
+                >
+                  <span className="lib-icon">✦</span>
+                  <span className="lib-label">{t("Gruppi suggeriti")}</span>
+                  <span className="lib-count">{proposals.length}</span>
+                </button>
+              )}
               {pairs.length > 0 && (
                 <button
                   className={"lib-row" + (scope === "dupes" ? " on" : "")}
@@ -712,6 +783,17 @@ export default function PeopleView({
                     {t("Nessuna nota")}
                   </span>
                 )}
+                {(openActions.get(group.id) ?? 0) > 0 && (
+                  <button
+                    className="people-link people-actions"
+                    onClick={() => onOpenGroup(group.id, true)}
+                    title={t("Le azioni delle note del gruppo, nella Libreria")}
+                  >
+                    {openActions.get(group.id) === 1
+                      ? t("1 azione aperta →")
+                      : t("{n} azioni aperte →", { n: openActions.get(group.id)! })}
+                  </button>
+                )}
                 <span className="people-sep" aria-hidden="true" />
                 <button className="people-link" onClick={() => setDialog({ mode: "edit", group })}>
                   {t("Modifica…")}
@@ -735,7 +817,7 @@ export default function PeopleView({
           )}
 
           {/* con delle persone scelte, al posto della ricerca: l'elenco sotto non si sposta */}
-          {picked.size > 0 ? (
+          {scope === "dupes" || scope === "suggested" ? null : picked.size > 0 ? (
             <div className="roster-tools people-bulk" role="toolbar" aria-label={t("Persone scelte")}>
               <strong>{peopleCount(picked.size)}</strong>
               <select
@@ -885,7 +967,52 @@ export default function PeopleView({
             </div>
           )}
 
-          {scope === "dupes" ? (
+          {scope === "suggested" ? (
+            <div className="people-dupes">
+              <p className="muted small">
+                {t(
+                  "Persone che si ritrovano spesso nelle note, o gli invitati di un evento ricorrente del calendario.",
+                )}
+              </p>
+              {proposals.map((g) => (
+                <div key={membersKey(g.members)} className="people-dupe">
+                  <div className="people-dupe-names">
+                    <strong>{g.name}</strong>
+                    <span className="muted small">
+                      {" · "}
+                      {g.recurring
+                        ? t("evento ricorrente")
+                        : g.meetings === 1
+                          ? t("insieme in 1 nota")
+                          : t("insieme in {n} note", { n: g.meetings })}
+                    </span>
+                    <div className="muted small">{g.members.join(", ")}</div>
+                  </div>
+                  <div className="people-dupe-acts">
+                    <button
+                      className="btn small"
+                      onClick={() =>
+                        setDialog({ mode: "new", members: g.members, name: g.name, meetingIds: g.meetingIds })
+                      }
+                      title={
+                        g.meetingIds.length
+                          ? t("Il gruppo entra anche nelle {n} note in cui si sono ritrovati", {
+                              n: g.meetingIds.length,
+                            })
+                          : undefined
+                      }
+                    >
+                      {t("Crea il gruppo…")}
+                    </button>
+                    <button className="btn small ghost" onClick={() => dismiss(g)}>
+                      {t("Non serve")}
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {proposals.length === 0 && <p className="muted small">{t("Niente da controllare.")}</p>}
+            </div>
+          ) : scope === "dupes" ? (
             <div className="people-dupes">
               <p className="muted small">
                 {t(
@@ -1302,6 +1429,7 @@ export default function PeopleView({
           groups={groups}
           parentId={dialog.mode === "new" ? dialog.parentId : undefined}
           members={dialog.mode === "new" ? dialog.members : undefined}
+          initialName={dialog.mode === "new" ? dialog.name : undefined}
           onClose={() => setDialog(null)}
           onSaved={(saved, list) => {
             const created = dialog.mode === "new";
@@ -1309,6 +1437,12 @@ export default function PeopleView({
             onGroupsChanged(list);
             setScope(saved.id);
             if (created && dialog.members?.length) setPicked(new Set());
+            // nato da una proposta: entra anche nelle note in cui quelle persone si sono ritrovate
+            if (created && dialog.meetingIds?.length)
+              void api
+                .addGroupToMeetings(saved.id, dialog.meetingIds)
+                .then(onGroupsChanged)
+                .catch((e) => toast(errorText(e)));
             void load();
           }}
         />

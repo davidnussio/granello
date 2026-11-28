@@ -15,6 +15,7 @@ import type {
 import ChipInput, { type ChipSuggestion } from "./ChipInput";
 import MeetingGroups from "./MeetingGroups";
 import GroupDialog from "./GroupDialog";
+import SinceLast from "./SinceLast";
 import NoteEditor from "../editor/NoteEditor";
 import Markdown from "./Markdown";
 import TranscriptPanel from "./TranscriptPanel";
@@ -56,6 +57,8 @@ interface Props {
   onGroupsChanged: () => void;
   /** Apre un gruppo nella pagina Persone. */
   onOpenGroup: (id: string) => void;
+  /** Apre un'altra nota (dall'ultima volta). */
+  onOpenMeeting: (id: string) => void;
   /** La privacy minima del vault aperto: i livelli più bassi non si possono scegliere. */
   minPrivacy: Privacy;
 }
@@ -176,6 +179,7 @@ export default function MeetingView({
   groups,
   onGroupsChanged,
   onOpenGroup,
+  onOpenMeeting,
   minPrivacy,
 }: Props) {
   const [meeting, setMeeting] = useState<Meeting | null>(null);
@@ -1175,6 +1179,14 @@ export default function MeetingView({
               }
             />
           </div>
+          {noteGroups.length > 0 && (
+            <SinceLast
+              meetingId={meeting.id}
+              when={meeting.startedAt ?? meeting.createdAt}
+              groups={noteGroups}
+              onOpenMeeting={onOpenMeeting}
+            />
+          )}
         </header>
 
         <div className="toolbar">

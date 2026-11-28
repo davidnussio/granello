@@ -45,6 +45,7 @@ mod tests {
                 "people": db.list_people().unwrap(),
                 "projects": db.list_projects().unwrap(),
                 "groups": db.list_groups().unwrap(),
+                "suggestedGroups": db.suggested_groups().unwrap(),
                 "items": db.list_items().unwrap(),
                 "templates": db.list_templates().unwrap(),
                 "demoCount": db.demo_count().unwrap(),

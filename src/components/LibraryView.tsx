@@ -31,6 +31,8 @@ interface Props {
   person?: string;
   /** Apre la Libreria sulle note di questo gruppo (id). */
   group?: string;
+  /** Apre la Libreria sugli elementi (decisioni, azioni, citazioni) invece che sulle note. */
+  items?: boolean;
   /** Apre la Libreria su tutte le note (da «Tutte le note» nella barra laterale). */
   all?: boolean;
 }
@@ -318,6 +320,7 @@ export default function LibraryView({
   group,
   groups: peopleGroups,
   all: allNotes,
+  items: startOnItems,
 }: Props) {
   const [meetings, setMeetings] = useState<MeetingSummary[]>([]);
   /** Le dimensioni scelte nella prima colonna, nell'ordine in cui sono state aggiunte. */
@@ -349,7 +352,7 @@ export default function LibraryView({
   /** Quanti file ci sono (registrazioni comprese), per il numero accanto a File. */
   const [fileCount, setFileCount] = useState<number | null>(null);
   /** Cosa elenca la terza colonna: i meeting, oppure i loro elementi. */
-  const [mode, setMode] = useState<"meetings" | "items">("meetings");
+  const [mode, setMode] = useState<"meetings" | "items">(startOnItems ? "items" : "meetings");
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [kinds, setKinds] = useState<ReadonlySet<ItemKind>>(new Set(KINDS.map((k) => k.id)));
   const [itemId, setItemId] = useState<number | null>(null);

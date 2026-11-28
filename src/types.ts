@@ -361,6 +361,17 @@ export interface CalendarEvent {
   calendarId: string;
 }
 
+/** Un gruppo da proporre: persone che si ritrovano spesso, o gli invitati di un evento ricorrente. */
+export interface SuggestedGroup {
+  name: string;
+  members: string[];
+  /** In quante note si sono ritrovate (0 per un evento del calendario). */
+  meetings: number;
+  recurring: boolean;
+  /** Le note in cui si sono ritrovate: creato il gruppo, ci entra anche lui. */
+  meetingIds: string[];
+}
+
 /** Due persone che sembrano la stessa. */
 export interface Duplicate {
   /** Quella da tenere (con più note). */
@@ -415,7 +426,7 @@ export interface LibraryItem {
 export type View =
   | { kind: "meeting"; id: string }
   | { kind: "chat" }
-  | { kind: "library"; person?: string; group?: string; all?: boolean }
+  | { kind: "library"; person?: string; group?: string; all?: boolean; items?: boolean }
   | { kind: "people"; group?: string }
   | { kind: "settings"; section?: SettingsSection }
   | { kind: "home" };

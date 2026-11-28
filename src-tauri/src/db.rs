@@ -1057,12 +1057,15 @@ impl Db {
                 ));
             }
         }
-        let renamed = !id.is_empty()
-            && self
-                .conn
+        // il nome di prima, se cambia: le menzioni `@[Nome]` nelle note lo seguono
+        let renamed: Option<String> = if id.is_empty() {
+            None
+        } else {
+            self.conn
                 .query_row("SELECT name FROM people_groups WHERE id = ?1", [id], |r| r.get::<_, String>(0))
                 .optional()?
-                .is_some_and(|before| before != name);
+                .filter(|before| before != name)
+        };
         let id = if id.is_empty() { uuid::Uuid::new_v4().to_string() } else { id.to_string() };
         let tx = self.conn.unchecked_transaction()?;
         self.conn.execute(
@@ -1085,13 +1088,136 @@ impl Db {
         )?;
         self.add_known_people(members)?;
         // il nome del gruppo è nell'indice di ricerca delle sue note
-        if renamed {
+        if let Some(before) = renamed {
             for m in self.group_meetings(&id)? {
                 self.reindex(&m)?;
             }
+            self.rename_group_mentions(&before, name)?;
         }
         tx.commit()?;
         self.get_group(&id)?.ok_or_else(|| anyhow::anyhow!("gruppo non trovato dopo il salvataggio"))
+    }
+
+    /// Le menzioni di un gruppo rinominato (`@[Team Mobile]`, un'azione assegnata al gruppo)
+    /// seguono il nome nuovo, in note e note AI. Senza transazione propria.
+    fn rename_group_mentions(&self, old: &str, new: &str) -> Result<()> {
+        let (from, to) = (format!("@[{old}]"), format!("@[{new}]"));
+        let ids: Vec<String> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT id FROM meetings WHERE instr(notes_md, ?1) > 0 OR instr(COALESCE(enhanced_md, ''), ?1) > 0",
+            )?;
+            let rows = stmt.query_map([&from], |r| r.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        for id in ids {
+            self.conn.execute(
+                "UPDATE meetings SET notes_md = replace(notes_md, ?2, ?3), enhanced_md = replace(enhanced_md, ?2, ?3)
+                 WHERE id = ?1",
+                params![id, from, to],
+            )?;
+            self.reindex(&id)?;
+        }
+        Ok(())
+    }
+
+    /// Gruppi da proporre: le stesse persone (da 3 a `TEAM_SIZE`) che si ritrovano in almeno 3
+    /// note. Si propone l'insieme più grande; uno che è già un gruppo, o le cui note hanno quasi
+    /// tutte già un gruppo, no. Il nome è la parola con cui comincia la maggior parte dei titoli
+    /// («Standup»), o il tag più comune, o i nomi.
+    pub fn suggested_groups(&self) -> Result<Vec<SuggestedGroup>> {
+        const MIN_NOTES: usize = 3;
+        /// Una nota per le proposte: titolo, partecipanti (minuscoli), tag, se ha già un gruppo.
+        struct Note {
+            id: String,
+            title: String,
+            people: Vec<String>,
+            tags: Vec<String>,
+            grouped: bool,
+        }
+        let notes: Vec<Note> = {
+            let mut stmt = self.conn.prepare("SELECT title, attendees, tags, group_ids, id FROM meetings")?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (title, attendees, tags, groups, id) = row?;
+                let people: Vec<String> = serde_json::from_str::<Vec<String>>(&attendees)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|a| a.to_lowercase())
+                    .collect();
+                let tags: Vec<String> = serde_json::from_str(&tags).unwrap_or_default();
+                let grouped = !serde_json::from_str::<Vec<String>>(&groups).unwrap_or_default().is_empty();
+                out.push(Note { id, title, people, tags, grouped });
+            }
+            out
+        };
+        let covers = |set: &[String], people: &[String]| set.iter().all(|p| people.contains(p));
+        // ogni insieme di partecipanti di una nota è un candidato
+        let mut candidates: Vec<Vec<String>> = Vec::new();
+        for note in &notes {
+            let mut set = note.people.clone();
+            set.sort();
+            set.dedup();
+            if (3..=crate::models::TEAM_SIZE).contains(&set.len()) && !candidates.contains(&set) {
+                candidates.push(set);
+            }
+        }
+        let support = |set: &[String]| notes.iter().filter(|n| covers(set, &n.people)).count();
+        let frequent: Vec<Vec<String>> = candidates.into_iter().filter(|c| support(c) >= MIN_NOTES).collect();
+        let groups = self.list_groups()?;
+        let names = self.list_people()?;
+        let display = |lower: &str| {
+            names.iter().find(|p| p.name.to_lowercase() == lower).map(|p| p.name.clone()).unwrap_or_else(|| lower.to_string())
+        };
+        let mut out: Vec<SuggestedGroup> = Vec::new();
+        for set in &frequent {
+            // solo il più grande: dentro un insieme frequente più grande, uno più piccolo non si propone
+            if frequent.iter().any(|other| other.len() > set.len() && covers(set, other)) {
+                continue;
+            }
+            let exists = groups.iter().any(|g| {
+                let mut members: Vec<String> = g.members.iter().map(|m| m.to_lowercase()).collect();
+                members.sort();
+                members == *set
+            });
+            let these: Vec<&Note> = notes.iter().filter(|n| covers(set, &n.people)).collect();
+            let grouped = these.iter().filter(|n| n.grouped).count();
+            if exists || grouped * 5 >= these.len() * 4 {
+                continue;
+            }
+            out.push(SuggestedGroup {
+                name: suggested_name(&these.iter().map(|n| (n.title.as_str(), n.tags.as_slice())).collect::<Vec<_>>())
+                    .unwrap_or_else(|| set.iter().map(|p| display(p)).collect::<Vec<_>>().join(", ")),
+                members: set.iter().map(|p| display(p)).collect(),
+                meetings: these.len() as i64,
+                recurring: false,
+                meeting_ids: these.iter().map(|n| n.id.clone()).collect(),
+            });
+        }
+        out.sort_by(|a, b| b.meetings.cmp(&a.meetings).then(a.name.cmp(&b.name)));
+        Ok(out)
+    }
+
+    /// Mette un gruppo in più note (quelle da cui è nata la proposta), accanto ai loro gruppi.
+    pub fn add_group_to_meetings(&self, group: &str, meetings: &[String]) -> Result<()> {
+        for id in meetings {
+            if let Some(m) = self.get_meeting(id)? {
+                if !m.group_ids.iter().any(|g| g == group) {
+                    let mut ids = m.group_ids.clone();
+                    ids.push(group.to_string());
+                    self.set_meeting_groups(id, &ids)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Aggiunge e toglie membri a un gruppo (la selezione multipla della pagina Persone).
@@ -2448,6 +2574,40 @@ fn rename_in_notes(md: &str, old: &str, new: &str) -> String {
     out.join("\n")
 }
 
+/// Il nome di un gruppo proposto: il tag che hanno almeno metà delle note (senza quello dei dati
+/// di esempio), altrimenti la parola con cui comincia almeno metà dei titoli («Standup»).
+fn suggested_name(notes: &[(&str, &[String])]) -> Option<String> {
+    let capital = |s: &str| {
+        let mut c = s.chars();
+        c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+    };
+    let mut tags: Vec<(String, usize)> = Vec::new();
+    for (_, list) in notes {
+        for tag in list.iter().filter(|t| t.as_str() != crate::demo::TAG) {
+            match tags.iter_mut().find(|(t, _)| t == tag) {
+                Some((_, n)) => *n += 1,
+                None => tags.push((tag.clone(), 1)),
+            }
+        }
+    }
+    // un tag è minuscolo, con i trattini: come nome, con la maiuscola e gli spazi («Sito 2025»)
+    if let Some((tag, _)) = tags.into_iter().filter(|(_, n)| n * 2 >= notes.len()).max_by_key(|(_, n)| *n) {
+        return Some(capital(&tag.replace(['-', '_'], " ")));
+    }
+    let mut words: Vec<(String, usize)> = Vec::new();
+    for (title, _) in notes {
+        let word: String = title.split_whitespace().next().unwrap_or("").chars().filter(|c| c.is_alphanumeric()).collect();
+        if word.chars().count() < 3 {
+            continue;
+        }
+        match words.iter_mut().find(|(w, _)| w.eq_ignore_ascii_case(&word)) {
+            Some((_, n)) => *n += 1,
+            None => words.push((word, 1)),
+        }
+    }
+    words.into_iter().max_by_key(|(_, n)| *n).filter(|(_, n)| n * 2 >= notes.len()).map(|(w, _)| capital(&w))
+}
+
 /// `short` è l'iniziale del nome di `long`, con lo stesso cognome: «E. Rossi» e «Elena Rossi».
 fn initial_of(short: &str, long: &str) -> bool {
     let (s, l) = (name_key(short), name_key(long));
@@ -2755,6 +2915,56 @@ mod tests {
         db.set_meeting_groups(&m.id, &[vendite.id.clone(), mobile.id.clone()]).unwrap();
         let m = db.with_groups(db.get_meeting(&m.id).unwrap().unwrap()).unwrap();
         assert_eq!(m.groups_brief, vec!["Vendite (pubblico, 20 persone)", "Mobile (team, 2 persone)"]);
+    }
+
+    #[test]
+    fn suggests_groups_for_people_who_keep_meeting() {
+        let db = Db::open_in_memory().unwrap();
+        let core = |extra: &[&str]| {
+            let mut v: Vec<String> = ["Giulia", "Luca", "Elena"].iter().map(|s| s.to_string()).collect();
+            v.extend(extra.iter().map(|s| s.to_string()));
+            v
+        };
+        // tre standup con le stesse tre persone (uno con un ospite), più incontri sparsi
+        db.create_meeting("Standup del lunedì", None, &core(&[]), None).unwrap();
+        db.create_meeting("Standup del mercoledì", None, &core(&["Ospite"]), None).unwrap();
+        db.create_meeting("Standup del venerdì", None, &core(&[]), None).unwrap();
+        db.create_meeting("Pranzo", None, &["Giulia".into(), "Luca".into(), "Sara".into()], None).unwrap();
+        let found = db.suggested_groups().unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Standup");
+        let mut members = found[0].members.clone();
+        members.sort();
+        assert_eq!(members, vec!["Elena", "Giulia", "Luca"]);
+        assert_eq!(found[0].meetings, 3);
+
+        // diventato un gruppo (che entra nelle sue note), non si propone più
+        let g = db.save_group("", "Standup", "", "", None, GroupKind::Team, &found[0].members, &[]).unwrap();
+        db.add_group_to_meetings(&g.id, &found[0].meeting_ids).unwrap();
+        assert_eq!(db.list_groups().unwrap()[0].meetings, 3);
+        assert!(db.suggested_groups().unwrap().is_empty());
+    }
+
+    #[test]
+    fn notes_already_in_a_group_are_not_suggested_again() {
+        let db = Db::open_in_memory().unwrap();
+        let g = db.save_group("", "Mobile", "", "", None, GroupKind::Team, &["Anna".into()], &[]).unwrap();
+        for i in 0..3 {
+            let m = db.create_meeting(&format!("Retro {i}"), None, &["Anna".into(), "Luca".into(), "Sara".into()], None).unwrap();
+            db.set_meeting_groups(&m.id, std::slice::from_ref(&g.id)).unwrap();
+        }
+        assert!(db.suggested_groups().unwrap().is_empty());
+    }
+
+    #[test]
+    fn renaming_a_group_updates_its_mentions() {
+        let db = Db::open_in_memory().unwrap();
+        let g = db.save_group("", "Mobile", "", "", None, GroupKind::Team, &[], &[]).unwrap();
+        let m = db.create_meeting("Retro", None, &[], None).unwrap();
+        db.update_meeting(&m.id, None, Some("- [ ] @[Mobile] rilascio beta\n- [ ] @[Mobile team] altro"), None, None).unwrap();
+        db.save_group(&g.id, "Team Mobile", "", "", None, GroupKind::Team, &[], &[]).unwrap();
+        let notes = db.get_meeting(&m.id).unwrap().unwrap().notes_md;
+        assert_eq!(notes, "- [ ] @[Team Mobile] rilascio beta\n- [ ] @[Mobile team] altro");
     }
 
     #[test]

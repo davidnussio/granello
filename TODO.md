@@ -30,8 +30,8 @@ brings its members into a note; an audience stays a single chip.
 - [x] "From the audience" in the "At the mic" selector when a note has an audience group.
 - [x] Prompts: the group name and size instead of every member's name.
 - [x] Possible duplicates (same email, similar names) and people with no notes.
-- [ ] Suggest a group when the same set of people keeps meeting (recurring events).
-- [ ] Action items assigned to a group; "Since last time" per group.
+- [x] Suggest a group when the same set of people keeps meeting (in notes, or a recurring calendar event); created, it joins those notes.
+- [x] Action items assigned to a group (`@[Group]`, mentions follow a rename); "Since last time" per group in a note; open actions in the group header.
 
 ## Import from other apps
 

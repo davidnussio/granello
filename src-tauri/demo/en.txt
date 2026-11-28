@@ -679,7 +679,7 @@ The most frequent topic is ==signing in from a phone==: one more reason for the 
 title: App launch plan
 when: 13 15:00
 minutes: 40
-attendees: Chiara Fontana, Giulia Moretti
+attendees: Chiara Fontana, Giulia Moretti, Elena Rossi
 tags: marketing, app-mobile
 --- notes
 ::: timeline
@@ -1230,8 +1230,8 @@ With the screen reader on, three tasks: find a delivery, open its detail, turn o
 title: New website content
 when: 110 10:00
 minutes: 45
-attendees: Giulia Moretti, Chiara Fontana
-tags: sito-2025
+attendees: Giulia Moretti, Chiara Fontana, Elena Rossi
+tags: marketing, sito-2025
 --- notes
 ## Pages
 
@@ -1256,7 +1256,7 @@ title: New website review
 when: 80 15:00
 minutes: 30
 attendees: Giulia Moretti, Chiara Fontana, Elena Rossi
-tags: sito-2025
+tags: marketing, sito-2025
 --- notes
 | Month | Visits | Demo requests |
 | --- | --- | --- |
