@@ -5117,6 +5117,13 @@ button.lib-twisty:hover {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* nella finestra stretta i bottoni in alto hanno bisogno di posto: il totale c'è già nella
+   riga «Tutte le persone» */
+@media (max-width: 1000px) {
+  .people-total {
+    display: none;
+  }
+}
 .people-cols {
   flex: 1;
   min-height: 0;
@@ -5229,6 +5236,11 @@ button.lib-row.people-group-row {
   height: 33px;
   margin: 0 0 10px;
 }
+/* l'intestazione della tabella resta in cima all'area che scorre, sopra il margine: le righe
+   non si vedono passare sopra */
+.people-main .roster-row.head {
+  top: -14px;
+}
 .people-main .roster-tools .search {
   flex: 1 1 auto;
   max-width: 420px;
@@ -5255,6 +5267,11 @@ button.lib-row.people-group-row {
 .people-bulk-x {
   font-size: 16px;
   line-height: 1;
+}
+.add-people textarea {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  resize: vertical;
 }
 .people-bulk .chip.select {
   max-width: 200px;
@@ -5433,6 +5450,28 @@ button.lib-row.people-group-row {
   width: 7px;
   height: 7px;
 }
+/* il percorso di un gruppo: si stringono i gruppi sopra, il nome resta */
+.group-path {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  min-width: 0;
+  white-space: nowrap;
+}
+.group-path-above {
+  flex: 0 1000 auto;
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.65;
+}
+.group-path-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .people-chip-main {
   display: inline-flex;
   align-items: center;

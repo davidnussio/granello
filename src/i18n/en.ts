@@ -1152,6 +1152,19 @@ const en: Record<string, string> = {
   "Aggiungere {n} persone a «{name}»?": "Add {n} people to “{name}”?",
   "Aggiungere {n} persone alla rubrica?": "Add {n} people to your people?",
   "Aggiungi {n}": "Add {n}",
+  Aggiungi: "Add",
+  "+ Aggiungi persone": "+ Add people",
+  "Incolla nomi ed email, anche i destinatari di un'email":
+    "Paste names and emails, even the recipients of an email",
+  "Aggiungi persone": "Add people",
+  "Aggiungi persone a «{name}»": "Add people to “{name}”",
+  "Nomi ed email": "Names and emails",
+  "Rossi Mario <mario.rossi@example.ch>; Bianchi Paolo <paolo.bianchi@example.ch>":
+    "Smith Anna <anna.smith@example.com>; Brown Paul <paul.brown@example.com>",
+  "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.":
+    "Paste the recipients of an email (even all on one line, as Outlook copies them), a spreadsheet column or one name per line. People already in your list are recognised by email or name.",
+  "1 persona: {names}": "1 person: {names}",
+  "{n} persone: {names}": "{n} people: {names}",
   "Aggiungi a «{name}»:": "Add to “{name}”:",
   "Una persona nuova, che entra anche in rubrica": "A new person, who also joins your people",
   "+ «{name}» (nuova)": "+ “{name}” (new)",

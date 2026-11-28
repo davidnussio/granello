@@ -9,7 +9,7 @@ description: "Le persone delle tue note e i loro gruppi: team, reparti, clienti,
 
 ## Gruppi
 
-Un gruppo riunisce delle persone: un team, un reparto, un cliente, tutta l'azienda. I gruppi stanno uno dentro l'altro come i progetti (`Tutta l'azienda › Team Mobile`) e la colonna a sinistra li mostra in albero, sotto **Tutte le persone** e **Senza gruppo**. Scegli un gruppo per vederne i membri.
+Un gruppo riunisce delle persone: un team, un reparto, un cliente, tutta l'azienda. I gruppi stanno uno dentro l'altro come i progetti (`Tutta l'azienda › Team Mobile`) e la colonna a sinistra li mostra in albero, sotto **Tutte le persone** e **Senza gruppo**. Scegli un gruppo per vederne i membri. Chi è in un gruppo dentro un altro è anche in quello: un gruppo elenca le persone dei gruppi che contiene, una persona mostra il percorso intero (`Tutta l'azienda › Team Mobile`), e togliere qualcuno da un gruppo lo toglie anche da quelli dentro.
 
 **+ Nuovo gruppo** chiede il nome, il gruppo che lo contiene, un colore e come entra il gruppo in una nota:
 
@@ -18,7 +18,7 @@ Un gruppo riunisce delle persone: un team, un reparto, un cliente, tutta l'azien
 
 Un gruppo nuovo con più di 15 persone parte come pubblico; si cambia in **Modifica…**, dove puoi anche aggiungere la **mailing list** del gruppo (`tutti@azienda.ch`): un invito del calendario a quell'indirizzo è un invito al gruppo.
 
-Per riempire un gruppo aprilo e scrivi nel campo di ricerca: sotto, Granello propone le persone che corrispondono e, se il nome è nuovo, lo aggiunge come persona nuova (Invio aggiunge l'unica proposta). Per aggiungerne tante insieme incolla un elenco nello stesso campo: una persona per riga, con l'email se ce l'hai (`Nome <email>`, oppure nome ed email in due colonne di un foglio di calcolo). Granello riconosce chi è già nell'elenco dall'email o dal nome, e chiede prima di aggiungere. Eliminare un gruppo chiede conferma e lascia le note e le persone come sono.
+Per riempire un gruppo aprilo e scrivi nel campo di ricerca: sotto, Granello propone le persone che corrispondono e, se il nome è nuovo, lo aggiunge come persona nuova (Invio aggiunge l'unica proposta). Per aggiungerne tante insieme premi **+ Aggiungi persone** in alto (o incolla direttamente nello stesso campo) e incolla un elenco: una persona per riga, con l'email se ce l'hai (`Nome <email>`, oppure nome ed email in due colonne di un foglio di calcolo). Vanno bene anche i destinatari copiati da un'email, anche tutti su una riga come li copia Outlook (`Rossi Mario <mario.rossi@…>; Bianchi Paolo <…>`): per una lista di distribuzione, prima espandila nel campo dei destinatari. Granello riconosce chi è già nell'elenco dall'email o dal nome, e chiede prima di aggiungere. Eliminare un gruppo chiede conferma e lascia le note e le persone come sono.
 
 ## I gruppi in una nota
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { t } from "../i18n";
 import type { Group, Person } from "../types";
-import { projectTitle } from "../tree";
+import { groupLabel, innermostGroups, projectTitle } from "../tree";
 import ChipInput from "./ChipInput";
 import { ProjectDot } from "./ProjectDialog";
 
@@ -33,7 +33,11 @@ export default function PersonDialog({ person, groups, onClose, onSaved, onOpenG
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => nameInput.current?.select(), []);
 
-  const member = groups.filter((g) => g.members.some((m) => m.toLowerCase() === person.name.toLowerCase()));
+  // chi è in «Leit» è anche in «AETD» e in «EOC»: si mostra il percorso del gruppo più interno
+  const member = innermostGroups(
+    groups.filter((g) => g.members.some((m) => m.toLowerCase() === person.name.toLowerCase())),
+    groups,
+  );
 
   const save = async () => {
     if (!name.trim() || busy) return;
@@ -115,7 +119,7 @@ export default function PersonDialog({ person, groups, onClose, onSaved, onOpenG
                 >
                   <span className="people-chip-main">
                     <ProjectDot project={g} />
-                    {g.name}
+                    {groupLabel(g.id, groups)}
                   </span>
                 </button>
               ))}

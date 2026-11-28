@@ -9,7 +9,7 @@ description: "The people in your notes and their groups: teams, departments, cli
 
 ## Groups
 
-A group brings people together: a team, a department, a client, the whole company. Groups sit inside other groups, like projects (`Whole company › Mobile team`), and the column on the left shows them as a tree, with **All people** and **No group** above them. Pick a group to see its members.
+A group brings people together: a team, a department, a client, the whole company. Groups sit inside other groups, like projects (`Whole company › Mobile team`), and the column on the left shows them as a tree, with **All people** and **No group** above them. Pick a group to see its members. Whoever is in a group inside another is in that one too: a group lists the people of the groups inside it, a person shows the whole path (`Whole company › Mobile team`), and removing someone from a group removes them from the groups inside it as well.
 
 **+ New group** asks for a name, the group that contains it, a color and how the group enters a note:
 
@@ -18,7 +18,7 @@ A group brings people together: a team, a department, a client, the whole compan
 
 New groups with more than 15 people start as an audience; you can change it in **Edit…**, where you can also add the group's **mailing list** (`all@company.com`): a calendar invitation sent to that address is an invitation to the group.
 
-To fill a group, open it and type in the search field: below it Granello offers the people who match and, if the name is new, adds it as a new person (Return adds the only suggestion). To add many at once, paste a list in the same field: one person per line, with the email if you have it (`Name <email>`, or name and email in two spreadsheet columns). Granello recognises people already in the list by their email or name, and asks before adding them. Deleting a group asks for confirmation and leaves the notes and the people as they are.
+To fill a group, open it and type in the search field: below it Granello offers the people who match and, if the name is new, adds it as a new person (Return adds the only suggestion). To add many at once, press **+ Add people** at the top (or paste straight into the same field) and paste a list: one person per line, with the email if you have it (`Name <email>`, or name and email in two spreadsheet columns). The recipients copied from an email work too, even all on one line as Outlook copies them (`Rossi Mario <mario.rossi@…>; Bianchi Paolo <…>`): to bring in a mailing list, expand it in the recipients field first. Granello recognises people already in the list by their email or name, and asks before adding them. Deleting a group asks for confirmation and leaves the notes and the people as they are.
 
 ## Groups in a note
 

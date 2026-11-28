@@ -91,6 +91,28 @@ export const projectOptions = (projects: Project[], keep?: string | null) =>
     .filter(({ project }) => project.id === keep || !archivedIn(project.id, projects))
     .map(({ project }) => ({ id: project.id, label: projectTitle(project.id, projects) }));
 
+/**
+ * I gruppi di una persona, dati quelli in cui è stata messa: chi è in «Leit» è anche in «AETD» e
+ * in «EOC» che lo contengono, quindi restano solo i più interni (`EOC › AETD › Leit` li dice tutti).
+ */
+export function innermostGroups(direct: Group[], groups: Group[]): Group[] {
+  const above = new Set(
+    direct.flatMap((g) =>
+      projectPath(g.id, groups)
+        .slice(0, -1)
+        .map((a) => a.id),
+    ),
+  );
+  return direct.filter((g) => !above.has(g.id));
+}
+
+/** Il nome di un gruppo con quelli sopra, senza quelli già detti (`skip`): `AETD › Leit`. */
+export const groupLabel = (id: string, groups: Group[], skip: Set<string> = new Set()) =>
+  projectPath(id, groups)
+    .filter((g) => !skip.has(g.id))
+    .map((g) => g.name)
+    .join(PATH_SEPARATOR);
+
 /** I gruppi da offrire in un menu: nell'ordine dell'albero e con il nome completo. */
 export const groupOptions = (groups: Group[]) =>
   projectTree(groups).map(({ project }) => ({ id: project.id, label: projectTitle(project.id, groups) }));

@@ -1237,8 +1237,31 @@ impl Db {
             .query_row("SELECT members FROM people_groups WHERE id = ?1", [id], |r| r.get(0))
             .optional()?
             .ok_or_else(|| crate::tra!("Gruppo non trovato: ricarica l'elenco.", "Group not found: reload the list."))?;
+        let out = |m: &String| remove.iter().any(|r| r.eq_ignore_ascii_case(m));
+        // chi esce da un gruppo esce anche da quelli dentro: chi è in «Leit» è anche in «AETD»
+        if !remove.is_empty() {
+            let inner: Vec<(String, String)> = {
+                let mut stmt = self.conn.prepare(
+                    "WITH RECURSIVE inner(id) AS (SELECT id FROM people_groups WHERE parent_id = ?1
+                       UNION SELECT g.id FROM people_groups g JOIN inner ON g.parent_id = inner.id)
+                     SELECT g.id, g.members FROM people_groups g JOIN inner USING (id)",
+                )?;
+                let rows = stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            for (inner_id, raw) in inner {
+                let before: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+                let after: Vec<String> = before.iter().filter(|m| !out(m)).cloned().collect();
+                if after.len() != before.len() {
+                    self.conn.execute(
+                        "UPDATE people_groups SET members = ?1 WHERE id = ?2",
+                        params![serde_json::to_string(&after)?, inner_id],
+                    )?;
+                }
+            }
+        }
         let mut members: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
-        members.retain(|m| !remove.iter().any(|r| r.eq_ignore_ascii_case(m)));
+        members.retain(|m| !out(m));
         for name in add {
             if !members.iter().any(|m| m.eq_ignore_ascii_case(name)) && members.len() < MAX_GROUP_MEMBERS {
                 members.push(name.clone());
@@ -3026,6 +3049,17 @@ mod tests {
         // membri aggiunti e tolti, senza doppioni
         let g = db.change_group_members(&team.id, &["Sara".into(), "anna".into()], &["Luca".into()]).unwrap();
         assert_eq!(g.members, vec!["Anna", "Sara"]);
+
+        // chi esce da un gruppo esce anche da quelli dentro, a ogni livello
+        let inner =
+            db.save_group("", "Beta", "", "", Some(&team.id), GroupKind::Team, &["Sara".into(), "Marco".into()], &[]).unwrap();
+        db.change_group_members(&company.id, &["Sara".into()], &[]).unwrap();
+        db.change_group_members(&company.id, &[], &["sara".into()]).unwrap();
+        let members_of = |id: &str| db.list_groups().unwrap().into_iter().find(|g| g.id == id).unwrap().members;
+        assert_eq!(members_of(&team.id), vec!["Anna"]);
+        assert_eq!(members_of(&inner.id), vec!["Marco"]);
+        db.delete_group(&inner.id).unwrap();
+        db.change_group_members(&team.id, &["Sara".into()], &[]).unwrap();
 
         // rinominare, unire ed eliminare una persona arriva anche ai gruppi
         let people = db.list_people().unwrap();

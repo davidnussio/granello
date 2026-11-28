@@ -3,7 +3,16 @@ import { api, errorText } from "../api";
 import type { Duplicate, Group, ImportedPerson, Person, SuggestedGroup } from "../types";
 import { dayLabel, sameDay, shortWhen } from "../format";
 import { t } from "../i18n";
-import { groupOptions, projectBranch, projectPath, projectTitle, projectTree } from "../tree";
+import {
+  PATH_SEPARATOR,
+  groupLabel,
+  groupOptions,
+  innermostGroups,
+  projectBranch,
+  projectPath,
+  projectTitle,
+  projectTree,
+} from "../tree";
 import GroupDialog, { kindHint } from "./GroupDialog";
 import { MergeRow, VcardImport } from "./PeopleParts";
 import PersonDialog from "./PersonDialog";
@@ -99,27 +108,36 @@ const added = (n: number, name: string) =>
       : t("{n} persone aggiunte a «{name}»", { n, name });
 
 /**
- * Un elenco incollato (una persona per riga, da un foglio di calcolo o da un'email): nome ed
- * email, separati da tabulazione, punto e virgola o virgola, oppure `Nome <email>`.
+ * Il nome di un gruppo con quelli sopra (`EOC › AETD › Leit`), senza quelli in `skip`: se non c'è
+ * posto si stringono quelli sopra, il nome del gruppo resta.
+ */
+function GroupPath({ group, groups, skip }: { group: Group; groups: Group[]; skip?: Set<string> }) {
+  const above = groupLabel(group.parentId ?? "", groups, skip);
+  return (
+    <span className="group-path">
+      {above && <span className="group-path-above">{above + PATH_SEPARATOR.trimEnd()}</span>}
+      <span className="group-path-name">{group.name}</span>
+    </span>
+  );
+}
+
+/** Un destinatario come lo copia un programma di posta: `Nome <email>`, anche più d'uno per riga. */
+const RECIPIENT = /([^<>;]*?)\s*<([^<>\s]+@[^<>\s]+)>/g;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Un elenco incollato: una persona per riga (da un foglio di calcolo: nome ed email separati da
+ * tabulazione, punto e virgola o virgola), oppure i destinatari di un'email come li copia Outlook,
+ * tutti su una riga: `Rossi Mario <mario.rossi@…>; Bianchi Paolo <…>`. Anche solo email, una
+ * dopo l'altra.
  */
 function parseList(text: string): ImportedPerson[] {
   const out: ImportedPerson[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const angle = line.match(/^(.*?)\s*<([^>]+@[^>]+)>$/);
-    let name = "";
-    let email: string | null = null;
-    if (angle) {
-      name = angle[1].replace(/^["']|["']$/g, "").trim();
-      email = angle[2].trim();
-    } else {
-      for (const part of line.split(/\t|;|,/).map((p) => p.trim())) {
-        if (!part) continue;
-        if (!email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part)) email = part;
-        else if (!name) name = part;
-      }
-    }
+  const add = (raw: string, email: string | null) => {
+    let name = raw
+      .replace(/^[\s,;]+/, "")
+      .replace(/^["']|["']$/g, "")
+      .trim();
     // solo l'email: il nome si ricava da quello che c'è prima della @ («marco.bianchi» → «Marco Bianchi»)
     if (!name && email)
       name = email
@@ -130,8 +148,112 @@ function parseList(text: string): ImportedPerson[] {
         .join(" ");
     name = name.replace(/\s+/g, " ").slice(0, 80);
     if (name && !out.some((p) => same(p.name, name))) out.push({ name, email, known: false });
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const recipients = [...line.matchAll(RECIPIENT)];
+    if (recipients.length) {
+      for (const [, name, email] of recipients) add(name, email.trim());
+      // e gli indirizzi senza nome in mezzo agli altri
+      for (const part of line.replace(RECIPIENT, ";").split(/;|,|\s/)) if (EMAIL.test(part)) add("", part);
+      continue;
+    }
+    const parts = line
+      .split(/\t|;|,/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    // solo indirizzi, uno dopo l'altro: una persona ciascuno
+    if (parts.length > 1 && parts.every((p) => EMAIL.test(p))) {
+      for (const email of parts) add("", email);
+      continue;
+    }
+    let name = "";
+    let email: string | null = null;
+    for (const part of parts) {
+      if (!email && EMAIL.test(part)) email = part;
+      else if (!name) name = part;
+    }
+    add(name, email);
   }
   return out;
+}
+
+/**
+ * La finestra per aggiungere tante persone insieme: si incollano i destinatari di un'email, una
+ * colonna di un foglio di calcolo o un nome per riga, e si vede subito chi Granello ha riconosciuto.
+ */
+function AddPeopleDialog({
+  target,
+  busy,
+  onClose,
+  onAdd,
+}: {
+  /** Il gruppo aperto, in cui entrano anche; `null` per la sola rubrica. */
+  target: string | null;
+  busy: boolean;
+  onClose: () => void;
+  onAdd: (list: ImportedPerson[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => area.current?.focus(), []);
+  const list = parseList(text);
+  const names = list
+    .slice(0, 4)
+    .map((p) => p.name)
+    .join(", ");
+  const title = target ? t("Aggiungi persone a «{name}»", { name: target }) : t("Aggiungi persone");
+  return (
+    <div
+      className="modal-bg"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      <form
+        className="modal project-dialog add-people"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (list.length && !busy) onAdd(list);
+        }}
+      >
+        <h3>{title}</h3>
+        <label className="field">
+          <span>{t("Nomi ed email")}</span>
+          <textarea
+            ref={area}
+            rows={9}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t("Rossi Mario <mario.rossi@example.ch>; Bianchi Paolo <paolo.bianchi@example.ch>")}
+          />
+          <small className="muted">
+            {list.length === 0
+              ? t(
+                  "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.",
+                )
+              : list.length === 1
+                ? t("1 persona: {names}", { names })
+                : t("{n} persone: {names}", { n: list.length, names: names + (list.length > 4 ? "…" : "") })}
+          </small>
+        </label>
+        <div className="project-buttons">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            {t("Annulla")}
+          </button>
+          <button className="btn" disabled={!list.length || busy}>
+            {list.length ? t("Aggiungi {n}", { n: list.length }) : t("Aggiungi")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 /**
@@ -169,6 +291,8 @@ export default function PeopleView({
   const [importing, setImporting] = useState<ImportedPerson[] | null>(null);
   /** Un elenco incollato, in attesa di conferma. */
   const [pasted, setPasted] = useState<ImportedPerson[] | null>(null);
+  /** La finestra per incollare tante persone insieme. */
+  const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState<
     | { mode: "new"; parentId?: string; members?: string[]; name?: string; meetingIds?: string[] }
     | { mode: "edit"; group: Group }
@@ -268,15 +392,22 @@ export default function PeopleView({
     return out;
   }, [groups]);
 
+  /** Il gruppo aperto e quelli che lo contengono (Leit dentro AETD dentro EOC). */
+  const around = useMemo(() => new Set(projectPath(group?.id, groups).map((g) => g.id)), [group?.id, groups]);
+
   const all = useMemo(() => people ?? [], [people]);
   const inScope = useMemo(() => {
     if (scope === "all") return all;
     if (scope === "none") return all.filter((p) => !groupsOf.has(p.name.toLowerCase()));
     if (scope === "unused") return all.filter((p) => p.meetings === 0);
     if (scope === "dupes" || scope === "suggested") return [];
-    const members = new Set((group?.members ?? []).map((m) => m.toLowerCase()));
+    // anche chi è nei gruppi dentro: chi è in «Leit» è in «AETD»
+    const branch = group ? projectBranch(group.id, groups) : new Set<string>();
+    const members = new Set(
+      groups.filter((g) => branch.has(g.id)).flatMap((g) => g.members.map((m) => m.toLowerCase())),
+    );
     return all.filter((p) => members.has(p.name.toLowerCase()));
-  }, [all, scope, group, groupsOf]);
+  }, [all, scope, group, groups, groupsOf]);
 
   const q = query.trim().toLowerCase();
   const matches = (p: Person) =>
@@ -391,7 +522,9 @@ export default function PeopleView({
     setBusy(true);
     try {
       const saved = await api.changeGroupMembers(g.id, add, remove);
-      replaceGroup(saved);
+      // chi esce da un gruppo esce anche da quelli dentro: cambiano anche loro
+      if (remove.length && groups.some((x) => x.parentId === g.id)) onGroupsChanged(await api.listGroups());
+      else replaceGroup(saved);
       return saved;
     } catch (e) {
       toast(errorText(e));
@@ -646,6 +779,13 @@ export default function PeopleView({
         <h1 className="lib-title">{t("Persone")}</h1>
         <span className="muted small people-total">{peopleCount(all.length)}</span>
         <div className="spacer" />
+        <button
+          className="btn small"
+          onClick={() => setAdding(true)}
+          title={t("Incolla nomi ed email, anche i destinatari di un'email")}
+        >
+          {t("+ Aggiungi persone")}
+        </button>
         <button
           className="btn small ghost"
           onClick={pickVcard}
@@ -1101,7 +1241,11 @@ export default function PeopleView({
                 <span role="columnheader" aria-label={t("Azioni")} />
               </div>
               {shown.map((p) => {
-                const own = (groupsOf.get(p.name.toLowerCase()) ?? []).filter((g) => g.id !== group?.id);
+                // i gruppi più interni, con quelli sopra; il gruppo aperto e quelli che lo
+                // contengono valgono per tutti e non si ripetono
+                const own = innermostGroups(groupsOf.get(p.name.toLowerCase()) ?? [], groups).filter(
+                  (g) => !around.has(g.id),
+                );
                 const edit = editing?.id === p.id ? editing : null;
                 return (
                   <div
@@ -1251,7 +1395,7 @@ export default function PeopleView({
                           <span key={g.id} className="people-chip" title={projectTitle(g.id, groups)}>
                             <button className="people-chip-main" onClick={() => setScope(g.id)}>
                               <ProjectDot project={g} />
-                              <span className="ellipsis">{g.name}</span>
+                              <GroupPath group={g} groups={groups} skip={around} />
                             </button>
                             <button
                               className="people-chip-x"
@@ -1405,6 +1549,14 @@ export default function PeopleView({
         />
       )}
 
+      {adding && (
+        <AddPeopleDialog
+          target={group?.name ?? null}
+          busy={busy}
+          onClose={() => setAdding(false)}
+          onAdd={(list) => void addPeople(list).then(() => setAdding(false))}
+        />
+      )}
       {details && (
         <PersonDialog
           person={details}
