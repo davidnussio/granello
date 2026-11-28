@@ -223,6 +223,15 @@ if (params.has("sync")) {
         outcome: "new",
       },
       {
+        at: at(4),
+        kind: "orphan",
+        device: null,
+        entity: "meeting",
+        label: it ? "Retro di novembre" : "November retro",
+        fields: [],
+        outcome: "removed",
+      },
+      {
         at: at(5),
         kind: "received",
         device: "25a1f08b2f17",

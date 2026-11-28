@@ -167,6 +167,7 @@ const outcomeLabel = (e: SyncEvent) =>
     unknown: t("tipo sconosciuto: aggiorna Granello"),
     ok: e.kind === "file-sent" ? t("inviato") : t("ricevuto"),
     error: t("errore"),
+    removed: t("tolta da questo Mac"),
   })[e.outcome] ?? e.outcome;
 
 /**
@@ -190,9 +191,21 @@ function Journal({ events }: { events: SyncEvent[] }) {
             </span>
             <span
               className="sync-dir"
-              title={e.kind === "sent" || e.kind === "file-sent" ? t("Inviata") : t("Ricevuta")}
+              title={
+                e.kind === "orphan"
+                  ? t("Tolta")
+                  : e.kind === "sent" || e.kind === "file-sent"
+                    ? t("Inviata")
+                    : t("Ricevuta")
+              }
             >
-              {e.kind === "error" ? "!" : e.kind === "sent" || e.kind === "file-sent" ? "↑" : "↓"}
+              {e.kind === "error"
+                ? "!"
+                : e.kind === "orphan"
+                  ? "×"
+                  : e.kind === "sent" || e.kind === "file-sent"
+                    ? "↑"
+                    : "↓"}
             </span>
             <span className="sync-what">
               {e.kind !== "error" && <span className="muted">{entityLabel(e)} </span>}

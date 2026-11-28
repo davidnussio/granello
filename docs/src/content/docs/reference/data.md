@@ -65,7 +65,7 @@ For now there is one preview: syncing a vault between your Macs through a folder
 
 To add another Mac, turn on the developer previews there, open the vault that should receive the data (for example Main) and, in **Settings → Vaults**, choose the same sync folder. That vault joins the first one: it receives its notes and sends its own. To keep them apart, use a new, empty vault on the other Mac.
 
-**Settings → Vaults** shows the latest sync operations under **Latest operations**: what left this Mac and what arrived, with how it went (applied, already there, older than the one here, an unknown type from a newer version…). **Re-read the logs** reads the other Macs' logs again from the start: what an earlier version skipped arrives, and nothing that is already there changes. A new version re-reads on its own when it syncs something new.
+**Settings → Vaults** shows the latest sync operations under **Latest operations**: what left this Mac and what arrived, with how it went (applied, already there, older than the one here, an unknown type from a newer version…). **Re-read the logs** reads the other Macs' logs again from the start: what an earlier version skipped arrives, and nothing that is already there changes. A new version re-reads on its own when it syncs something new. Re-reading also removes from this Mac the notes that came from a log file another Mac later wrote again: up to 0.2.17 this could happen, and their deletion never arrived. They are removed only here, and the journal lists them.
 
 Each sync folder belongs to one vault. To sync another vault, open it and choose another empty folder, for example `Granello-Clients` next to the first one.
 

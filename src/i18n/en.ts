@@ -1033,9 +1033,11 @@ const en: Record<string, string> = {
   inviato: "sent",
   ricevuto: "received",
   errore: "error",
+  "tolta da questo Mac": "removed from this Mac",
   "Ultime operazioni ({n})": "Latest operations ({n})",
   Inviata: "Sent",
   Ricevuta: "Received",
+  Tolta: "Removed",
   "note con il loro testo, note AI, partecipanti, gruppi e tag, trascrizioni, immagini e file allegati alle note, le chat, progetti, persone e gruppi.":
     "notes with their text, AI notes, attendees, groups and tags, transcripts, images and files attached to notes, chats, projects, people and groups.",
   "audio e registrazioni, impostazioni, template, calendari, API key e la rubrica del Mac.":

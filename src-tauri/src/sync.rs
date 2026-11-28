@@ -163,6 +163,10 @@ pub fn install(conn: &Connection) -> Result<()> {
         }
         state_set(conn, "known", &known)?;
     }
+    // la prima volta con questa versione si cercano le righe orfane (vedi `sweep`)
+    if state_get(conn, "sweep")?.is_none() {
+        state_set(conn, "sweep", "1")?;
+    }
     Ok(())
 }
 
@@ -207,7 +211,147 @@ pub(crate) fn reread(conn: &Connection) -> Result<()> {
         state_set(conn, &format!("replay:{device}"), &before.max(seq).to_string())?;
     }
     conn.execute("DELETE FROM sync_state WHERE key LIKE 'cursor:%'", [])?;
+    // rileggendo si cercano anche le righe rimaste orfane
+    state_set(conn, "sweep", "1")?;
     Ok(())
+}
+
+// ---------- righe orfane ----------
+
+/// I dispositivi che hanno file nella cartella e le righe (tipo, chiave) che quei file nominano.
+struct Named {
+    devices: HashSet<String>,
+    keys: HashSet<(String, String)>,
+}
+
+/// Se tocca cercare le righe orfane in questo giro. Servono tutti i file degli altri dispositivi,
+/// letti da capo: se si era già letto qualcosa, si rilegge (è sicuro, vedi `reread`).
+fn sweep_due(conn: &Connection) -> Result<bool> {
+    if state_get(conn, "sweep")?.as_deref() != Some("1") {
+        return Ok(false);
+    }
+    if cursors(conn)?.values().any(|seq| *seq > 0) {
+        reread(conn)?;
+    }
+    Ok(true)
+}
+
+/// Le righe che nominano i file degli altri dispositivi letti in questo giro, da capo. `None` se
+/// di un dispositivo non si sono letti tutti (iCloud non ha ancora scaricato un file, un buco
+/// nella numerazione, un file che non si legge): senza tutti i file non si può dire che una riga
+/// non è nominata. I file di questo Mac non servono: una riga con tutti gli orologi di altri
+/// dispositivi è nominata nei loro.
+fn named(dir: &Path, device: &str, batches: &[Batch]) -> Result<Option<Named>> {
+    let root = dir.join("log");
+    let mut devices = HashSet::new();
+    if root.is_dir() {
+        for entry in std::fs::read_dir(&root)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name == device || name.starts_with('.') || !entry.path().is_dir() {
+                continue;
+            }
+            let top = std::fs::read_dir(entry.path())?.filter_map(|f| log_seq(f.ok()?.file_name().to_str()?)).max();
+            let read = batches.iter().filter(|b| b.device == name).map(|b| b.seq).max();
+            if read < top {
+                return Ok(None);
+            }
+            devices.insert(name);
+        }
+    }
+    let keys = batches.iter().flat_map(|b| b.ops.iter().map(|op| (op.e.clone(), op.k.clone()))).collect();
+    Ok(Some(Named { devices, keys }))
+}
+
+/// Toglie da questo Mac le righe arrivate da un file del log che non esiste più. Fino alla
+/// 0.2.17 un Mac poteva riscrivere un file del log con lo stesso numero: chi aveva già letto la
+/// prima versione teneva le righe che c'erano solo lì, e non riceveva la versione nuova né le
+/// cancellazioni che seguivano. Una riga così ha tutti gli orologi di un altro dispositivo, che
+/// ha i suoi file nella cartella, e nessun file la nomina. Si toglie solo qui, senza scriverlo
+/// nel log: se l'altro Mac l'avesse ancora, la sua copia resta. Ritorna i meeting tolti.
+fn sweep(db: &Db, device: &str, named: &Named) -> Result<Vec<String>> {
+    let Named { devices, keys } = named;
+    let conn = db.conn();
+    let rows: Vec<(String, String, String)> = {
+        let mut stmt = conn.prepare(
+            "SELECT entity, key, group_concat(DISTINCT substr(hlc, 21)) FROM sync_clock c
+             WHERE NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity = c.entity AND o.key = c.key)
+             GROUP BY entity, key HAVING SUM(field = '-') = 0",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut orphans: Vec<(&Entity, String)> = Vec::new();
+    for (name, key, writers) in rows {
+        let Some(e) = entity(&name) else { continue };
+        // scritta qui, o da un dispositivo di cui non ci sono i file: non si può giudicare
+        if writers.split(',').any(|w| w == device || !devices.contains(w)) || keys.contains(&(name.clone(), key.clone())) {
+            continue;
+        }
+        if read_row(conn, e, &key)?.is_some() {
+            orphans.push((e, key));
+        }
+    }
+    if orphans.is_empty() {
+        return Ok(Vec::new());
+    }
+    // prima le note (con i loro segmenti e le loro chat), poi il resto; i progetti e i gruppi alla fine
+    orphans.sort_by_key(|(e, _)| match e.name {
+        "meeting" => 0,
+        "project" | "group" => 2,
+        _ => 1,
+    });
+    let tx = conn.unchecked_transaction()?;
+    let record = state_get(conn, "record")?.unwrap_or_else(|| "0".into());
+    state_set(conn, "record", "0")?;
+    let mut removed = Vec::new();
+    let mut events = Vec::new();
+    for (e, key) in &orphans {
+        if read_row(conn, e, key)?.is_none() {
+            clock_forget(conn, e.name, key, None)?;
+            continue;
+        }
+        // un progetto o un gruppo che qualcosa usa ancora resta
+        let used: bool = match e.name {
+            "project" => conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM meetings WHERE project_id = ?1) OR EXISTS(SELECT 1 FROM projects WHERE parent_id = ?1)",
+                [key],
+                |r| r.get(0),
+            )?,
+            "group" => conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM meetings WHERE instr(group_ids, ?1) > 0) OR EXISTS(SELECT 1 FROM people_groups WHERE parent_id = ?1)",
+                [key],
+                |r| r.get(0),
+            )?,
+            _ => false,
+        };
+        if used {
+            continue;
+        }
+        events.push(Event {
+            at: now_ms(),
+            kind: "orphan".into(),
+            device: None,
+            entity: e.name.into(),
+            label: label(conn, e.name, key),
+            fields: Vec::new(),
+            outcome: "removed".into(),
+        });
+        if e.name == "meeting" {
+            db.delete_meeting_rows(key)?;
+            removed.push(key.clone());
+        } else {
+            conn.execute(&format!("DELETE FROM {} WHERE {} = ?1", e.table, e.key), [key])?;
+        }
+        clock_forget(conn, e.name, key, None)?;
+    }
+    state_set(conn, "record", &record)?;
+    let n = events.len();
+    let skip = n.saturating_sub(JOURNAL);
+    journal(conn, events.into_iter().skip(skip).collect())?;
+    tx.commit()?;
+    log::info!("sync: tolte {n} righe orfane");
+    Ok(removed)
 }
 
 
@@ -514,8 +658,8 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
     conn.execute("DELETE FROM sync_outbox", [])?;
     clock.save(conn)?;
     if !ops.is_empty() {
-        let seq = state_get(conn, "seq")?.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) + 1;
-        write_log(dir, device, seq, &ops)?;
+        let last = state_get(conn, "seq")?.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+        let seq = write_log(dir, device, last, &ops)?;
         state_set(conn, "seq", &seq.to_string())?;
         let at = now_ms();
         let events = ops
@@ -537,9 +681,21 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
     Ok(ops.len())
 }
 
-fn write_log(dir: &Path, device: &str, seq: u64, ops: &[Op]) -> Result<()> {
+/// Il numero di un file del log dal suo nome, anche quando iCloud ha lasciato solo il segnaposto
+/// (`.0000000012.jsonl.icloud`) di un file non ancora scaricato.
+fn log_seq(name: &str) -> Option<u64> {
+    let name = name.strip_suffix(".icloud").and_then(|n| n.strip_prefix('.')).unwrap_or(name);
+    name.strip_suffix(".jsonl")?.parse().ok()
+}
+
+/// Scrive le operazioni in un file nuovo del log e ritorna il suo numero: dopo `last` e dopo
+/// tutti quelli che la cartella ha già. Un file del log non si riscrive mai: chi l'ha già letto
+/// non lo rilegge, e quello che c'era nella versione nuova non gli arriverebbe più.
+fn write_log(dir: &Path, device: &str, last: u64, ops: &[Op]) -> Result<u64> {
     let folder = dir.join("log").join(device);
     std::fs::create_dir_all(&folder)?;
+    let top = std::fs::read_dir(&folder)?.filter_map(|f| log_seq(f.ok()?.file_name().to_str()?)).max();
+    let mut seq = top.unwrap_or(0).max(last) + 1;
     let mut text = String::new();
     for op in ops {
         text += &serde_json::to_string(op)?;
@@ -548,8 +704,15 @@ fn write_log(dir: &Path, device: &str, seq: u64, ops: &[Op]) -> Result<()> {
     // nome temporaneo e poi il nome vero: chi legge non vede mai un file a metà
     let tmp = folder.join(format!(".{seq:010}.tmp"));
     std::fs::write(&tmp, text)?;
+    let taken = |seq: u64| {
+        let name = format!("{seq:010}.jsonl");
+        folder.join(&name).exists() || folder.join(format!(".{name}.icloud")).exists()
+    };
+    while taken(seq) {
+        seq += 1;
+    }
     std::fs::rename(&tmp, folder.join(format!("{seq:010}.jsonl")))?;
-    Ok(())
+    Ok(seq)
 }
 
 fn cursors(conn: &Connection) -> Result<HashMap<String, u64>> {
@@ -1058,8 +1221,17 @@ fn sync_files(
 #[cfg(test)]
 fn sync_once(db: &Db, device: &str, dir: &Path) -> Result<Vec<String>> {
     flush(db.conn(), device, dir)?;
+    let due = sweep_due(db.conn())?;
     let batches = read_logs(dir, device, &cursors(db.conn())?)?;
-    apply(db, device, batches)
+    let named = if due { named(dir, device, &batches)? } else { None };
+    let mut touched = apply(db, device, batches)?;
+    if due {
+        if let Some(named) = named {
+            touched.extend(sweep(db, device, &named)?);
+        }
+        state_set(db.conn(), "sweep", "0")?;
+    }
+    Ok(touched)
 }
 
 /// L'id di questo Mac nel log. Sta nel database dell'app, non nel vault: un vault su un disco
@@ -1092,20 +1264,30 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
     };
     let same_vault = || state.vault.read().id == vault_id;
     let result = (|| {
-        let seen = {
+        let (seen, pending_sweep) = {
             let db = state.db.lock();
             if !same_vault() {
                 return Ok(None);
             }
             flush(db.conn(), &device, &dir)?;
-            cursors(db.conn())?
+            let due = sweep_due(db.conn())?;
+            (cursors(db.conn())?, due)
         };
         let batches = read_logs(&dir, &device, &seen)?;
+        let named = if pending_sweep { named(&dir, &device, &batches)? } else { None };
         let db = state.db.lock();
         if !same_vault() {
             return Ok(None);
         }
         let mut touched = apply(&db, &device, batches)?;
+        if pending_sweep {
+            // senza tutti i file si rinuncia: rileggere da capo a ogni giro costa troppo, e
+            // «Rileggi i log» ci riprova
+            if let Some(named) = named {
+                touched.extend(sweep(&db, &device, &named)?);
+            }
+            state_set(db.conn(), "sweep", "0")?;
+        }
         if !touched.is_empty() {
             // un meeting arrivato sotto la privacy minima del vault si alza subito
             crate::vaults::enforce(&db, &vault_dir, min).map_err(anyhow::Error::msg)?;
@@ -1423,6 +1605,80 @@ mod tests {
     }
 
     #[test]
+    fn a_log_file_is_never_written_twice() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Prima", None, &[], None).unwrap();
+        a.sync(&dir);
+        let first = std::fs::read_to_string(dir.join("log/aaa/0000000001.jsonl")).unwrap();
+        // il contatore torna indietro (un database ripristinato, un altro processo): il file
+        // nuovo prende il numero dopo l'ultimo che c'è
+        state_set(a.db.conn(), "seq", "0").unwrap();
+        a.db.update_meeting(&m.id, Some("Dopo"), None, None, None).unwrap();
+        a.sync(&dir);
+        assert_eq!(std::fs::read_to_string(dir.join("log/aaa/0000000001.jsonl")).unwrap(), first);
+        assert!(dir.join("log/aaa/0000000002.jsonl").is_file());
+        assert_eq!(state_get(a.db.conn(), "seq").unwrap().as_deref(), Some("2"));
+        // e neanche il nome di un file che iCloud non ha ancora scaricato
+        std::fs::write(dir.join("log/aaa/.0000000003.jsonl.icloud"), "").unwrap();
+        a.db.update_meeting(&m.id, Some("Ancora"), None, None, None).unwrap();
+        a.sync(&dir);
+        assert!(dir.join("log/aaa/0000000004.jsonl").is_file());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rows_of_a_log_file_written_again_leave_the_other_mac() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let kept = a.db.create_meeting("Resta", None, &[], None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        let mine = b.db.create_meeting("Scritta da B", None, &[], None).unwrap();
+        b.sync(&dir);
+        a.sync(&dir);
+
+        // A scrive un file che B legge, poi lo riscrive con lo stesso numero (come faceva la
+        // 0.2.17 con il contatore indietro): le righe della prima versione restano solo a B
+        let ghost = a.db.create_meeting("Fantasma", None, &[], None).unwrap();
+        a.db.add_segment(&ghost.id, "them", 0, 1000, "testo").unwrap();
+        a.sync(&dir);
+        b.sync(&dir);
+        assert!(b.meeting(&ghost.id).is_some());
+        let files: Vec<u64> = std::fs::read_dir(dir.join("log/aaa"))
+            .unwrap()
+            .filter_map(|f| log_seq(f.ok()?.file_name().to_str()?))
+            .collect();
+        let last = files.into_iter().max().unwrap();
+        let other = Op { hlc: "9999999999999.00000.aaa".into(), e: "meeting".into(), k: kept.id.clone(), f: Map::from_iter([("title".into(), Value::from("Resta"))]), ..Default::default() };
+        std::fs::write(dir.join(format!("log/aaa/{last:010}.jsonl")), serde_json::to_string(&other).unwrap() + "\n").unwrap();
+
+        // un file non ancora scaricato: non si può dire che la nota non è nominata, si rinuncia
+        std::fs::write(dir.join(format!("log/aaa/.{:010}.jsonl.icloud", last + 1)), "").unwrap();
+        reread(b.db.conn()).unwrap();
+        b.sync(&dir);
+        assert!(b.meeting(&ghost.id).is_some());
+        assert_eq!(state_get(b.db.conn(), "sweep").unwrap().as_deref(), Some("0"));
+
+        // arrivati tutti i file, rileggendo la nota fantasma se ne va, solo da B e senza
+        // scriverlo nel log; e la rilettura parte da sola, anche senza averla chiesta
+        std::fs::remove_file(dir.join(format!("log/aaa/.{:010}.jsonl.icloud", last + 1))).unwrap();
+        state_set(b.db.conn(), "sweep", "1").unwrap();
+        let touched = b.sync(&dir);
+        assert!(touched.contains(&ghost.id));
+        assert!(b.meeting(&ghost.id).is_none());
+        assert!(b.db.segments(&ghost.id).unwrap().is_empty());
+        assert!(b.meeting(&kept.id).is_some() && b.meeting(&mine.id).is_some());
+        assert!(read_journal(b.db.conn()).iter().any(|e| e.kind == "orphan" && e.label == "Fantasma"));
+        assert_eq!(state_get(b.db.conn(), "sweep").unwrap().as_deref(), Some("0"));
+        let pending: i64 = b.db.conn().query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| r.get(0)).unwrap();
+        assert_eq!(pending, 0);
+        a.sync(&dir);
+        assert!(a.meeting(&ghost.id).is_some(), "la copia di A resta");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn rereading_the_logs_brings_what_an_older_version_skipped() {
         let dir = folder();
         let a = Mac::new("aaa", &dir);
@@ -1447,6 +1703,8 @@ mod tests {
         let b = Mac::new("bbb", &dir);
         let last = std::fs::read_dir(dir.join("log/aaa")).unwrap().count();
         state_set(b.db.conn(), "cursor:aaa", &last.to_string()).unwrap();
+        // (la versione vecchia non cercava le righe orfane, che fanno rileggere tutto)
+        state_set(b.db.conn(), "sweep", "0").unwrap();
         b.sync(&dir);
         assert!(b.db.list_groups().unwrap().is_empty());
 

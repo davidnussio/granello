@@ -75,7 +75,8 @@ export interface SyncStatus {
 /** Una voce del registro del sync. */
 export interface SyncEvent {
   at: number;
-  kind: "sent" | "received" | "file-sent" | "file-received" | "error";
+  /** "orphan": una riga tolta da questo Mac perché veniva da un file del log riscritto. */
+  kind: "sent" | "received" | "file-sent" | "file-received" | "error" | "orphan";
   /** Il dispositivo da cui arriva una modifica ricevuta. */
   device: string | null;
   /** "meeting", "segment", "person", "group", "project", "chat", "file". */
@@ -83,7 +84,7 @@ export interface SyncEvent {
   /** Il titolo della nota, il nome della persona o del gruppo, il nome del file, l'errore. */
   label: string;
   fields: string[];
-  /** Com'è andata: "new", "applied", "changed", "conflict", "deleted", "already", "older", "missing", "unknown", "ok", "error"… */
+  /** Com'è andata: "new", "applied", "changed", "conflict", "deleted", "already", "older", "missing", "unknown", "ok", "error", "removed"… */
   outcome: string;
 }
 
