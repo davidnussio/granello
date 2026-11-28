@@ -59,11 +59,13 @@ Per ora c'è un'anteprima: il sync di un vault tra i tuoi Mac attraverso una car
 
 - **Si sincronizza solo il vault aperto**, non tutti. La cartella di sync non è un vault: il vault resta dov'è, e nella cartella ogni Mac scrive le sue modifiche, che gli altri Mac leggono e applicano.
 - **Conflitti**: per ogni campo vince la modifica più recente. Se la stessa nota cambia su due Mac insieme, la versione rimasta indietro viene tenuta da parte.
-- **Viaggiano**: note con il loro testo, note AI, partecipanti, gruppi e tag, trascrizioni, le immagini e i file allegati alle note, progetti e persone. Un allegato grande può comparire sull'altro Mac qualche secondo dopo la sua nota.
+- **Viaggiano**: note con il loro testo, note AI, partecipanti, gruppi e tag, trascrizioni, le immagini e i file allegati alle note, le chat (quella di ogni nota e *Chiedi alle note*), progetti e persone. Un allegato grande può comparire sull'altro Mac qualche secondo dopo la sua nota.
 - **Non viaggiano**: audio e registrazioni, file importati senza nota (per ora), impostazioni, template, calendari, API key e la rubrica del Mac, che Granello non copia mai.
-- **Non viaggiano mai**: le note blindate e i loro allegati. Un vault con privacy minima blindata non si sincronizza.
+- **Non viaggiano mai**: le note blindate, i loro allegati e una conversazione di *Chiedi alle note* che ha letto una nota blindata (con un modello locale): resta sul Mac finché non la svuoti. Un vault con privacy minima blindata non si sincronizza.
 
 Per aggiungere un altro Mac, accendi lì le anteprime per sviluppatori, apri il vault che deve ricevere i dati (per esempio il Principale) e, in **Impostazioni → Vault**, scegli la stessa cartella di sync. Quel vault si unisce al primo: riceve le sue note e manda le proprie. Per tenerli separati, sull'altro Mac usa un vault nuovo e vuoto.
+
+**Impostazioni → Vault** mostra le ultime operazioni del sync in **Ultime operazioni**: cosa è partito da questo Mac e cosa è arrivato, con com'è andata (applicata, c'era già, più vecchia di quella qui, un tipo sconosciuto da una versione più nuova…). **Rileggi i log** rilegge da capo i log degli altri Mac: arriva quello che una versione precedente aveva saltato, e niente di quello che c'è già cambia. Una versione nuova rilegge da sola quando sincronizza qualcosa di nuovo.
 
 Ogni cartella di sync appartiene a un solo vault. Per sincronizzare un altro vault, aprilo e scegli un'altra cartella vuota, per esempio `Granello-Clienti` accanto alla prima.
 

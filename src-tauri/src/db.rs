@@ -15,7 +15,16 @@ fn now_ms() -> i64 {
 /// Migrazioni in ordine: l'indice + 1 è la `user_version` del database.
 /// Mai modificare una migrazione già rilasciata: se ne aggiunge una nuova in coda.
 pub(crate) const MIGRATIONS: &[&str] =
-    &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15];
+    &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16];
+
+/// Messaggi della chat riconoscibili su ogni Mac (l'id numerico è di un database solo), e
+/// segnati come privati quando una risposta ha letto note blindate: allora non escono dal Mac.
+const SCHEMA_V16: &str = r#"
+ALTER TABLE chat_messages ADD COLUMN uid TEXT;
+ALTER TABLE chat_messages ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+UPDATE chat_messages SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL;
+CREATE UNIQUE INDEX idx_chat_uid ON chat_messages(uid);
+"#;
 
 /// Ruolo e altri nomi di una persona (soprannomi, come la scrive il calendario, i nomi uniti a
 /// lei), e gli indirizzi email di un gruppo (la mailing list che il calendario invita).
@@ -2498,7 +2507,8 @@ impl Db {
 
     pub fn chat_history(&self, scope: &str) -> Result<Vec<ChatMessage>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, scope, role, content, created_at FROM chat_messages WHERE scope = ?1 ORDER BY id",
+            // in ordine di tempo: i messaggi arrivati da un altro Mac hanno un id più alto
+            "SELECT id, scope, role, content, created_at FROM chat_messages WHERE scope = ?1 ORDER BY created_at, id",
         )?;
         let rows = stmt.query_map([scope], |r| {
             Ok(ChatMessage {
@@ -2512,11 +2522,24 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    #[cfg(test)]
     pub fn add_chat_message(&self, scope: &str, role: &str, content: &str) -> Result<ChatMessage> {
-        let ts = now_ms();
+        self.add_chat_message_as(scope, role, content, false)
+    }
+
+    /// Un messaggio della chat; `private` non esce mai dal Mac (una risposta che ha letto note
+    /// blindate, e il resto di quella conversazione).
+    pub fn add_chat_message_as(&self, scope: &str, role: &str, content: &str, private: bool) -> Result<ChatMessage> {
+        // sempre dopo il messaggio precedente: l'ordine della chat è lo stesso su ogni Mac
+        let last: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(created_at), 0) FROM chat_messages WHERE scope = ?1",
+            [scope],
+            |r| r.get(0),
+        )?;
+        let ts = now_ms().max(last + 1);
         self.conn.execute(
-            "INSERT INTO chat_messages (scope, role, content, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![scope, role, content, ts],
+            "INSERT INTO chat_messages (scope, role, content, created_at, uid, private) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![scope, role, content, ts, uuid::Uuid::new_v4().simple().to_string(), private],
         )?;
         Ok(ChatMessage {
             id: self.conn.last_insert_rowid(),
@@ -2525,6 +2548,15 @@ impl Db {
             content: content.into(),
             created_at: ts,
         })
+    }
+
+    /// La conversazione è già privata: un messaggio di prima ha letto note blindate.
+    pub fn chat_is_private(&self, scope: &str) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE scope = ?1 AND private = 1)",
+            [scope],
+            |r| r.get(0),
+        )?)
     }
 
     pub fn delete_chat_message(&self, id: i64) -> Result<()> {

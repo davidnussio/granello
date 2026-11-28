@@ -32,6 +32,19 @@ export default function ChatPanel({ scope, toast, suggestions = [], big, title, 
       .catch((e) => toast(errorText(e)));
   }, [scope, toast]);
 
+  // messaggi arrivati da un altro Mac: la chat si rilegge (non mentre arriva una risposta)
+  useEffect(
+    () =>
+      on("vault-synced", (ids) => {
+        if (streamRef.current === null && (ids.includes(scope) || ids.includes(`chat:${scope}`)))
+          api
+            .getChat(scope)
+            .then(setMessages)
+            .catch(() => {});
+      }),
+    [scope],
+  );
+
   useEffect(
     () =>
       on("llm-delta", (d) => {

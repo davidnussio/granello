@@ -83,6 +83,13 @@ const ENTITIES: &[Entity] = &[
     },
     Entity { name: "meeting", table: "meetings", key: "id", fields: MEETING_FIELDS, tracked: MEETING_FIELDS },
     Entity {
+        name: "chat",
+        table: "chat_messages",
+        key: "uid",
+        fields: &["scope", "role", "content", "created_at"],
+        tracked: &["content"],
+    },
+    Entity {
         name: "segment",
         table: "transcript_segments",
         key: "uid",
@@ -142,7 +149,143 @@ pub fn install(conn: &Connection) -> Result<()> {
         );
     }
     conn.execute_batch(&sql)?;
+    // una versione che sa sincronizzare tipi o campi nuovi rilegge i log degli altri: quello che
+    // la versione di prima ha saltato perché non lo conosceva ora si applica
+    let known = fingerprint();
+    let before = state_get(conn, "known")?;
+    if before.as_deref() != Some(known.as_str()) {
+        reread(conn)?;
+        // e manda quello che c'era già dei tipi e dei campi che prima non viaggiavano
+        if state_get(conn, "record")?.as_deref() == Some("1") {
+            // senza impronta (le versioni fino alla 0.2.16 non la scrivevano) di nuovo c'è solo la chat
+            let legacy: String = fingerprint().split(';').filter(|p| !p.starts_with("chat:")).collect::<Vec<_>>().join(";");
+            queue_new(conn, before.as_deref().unwrap_or(&legacy))?;
+        }
+        state_set(conn, "known", &known)?;
+    }
     Ok(())
+}
+
+/// Mette in coda tutte le righe dei tipi che `before` (l'impronta di prima) non sincronizzava, e
+/// i campi nuovi di quelli che c'erano: partono al primo giro.
+fn queue_new(conn: &Connection, before: &str) -> Result<()> {
+    let old: HashMap<&str, Vec<&str>> = before
+        .split(';')
+        .filter_map(|part| part.split_once(':'))
+        .map(|(name, fields)| (name, fields.split(',').collect()))
+        .collect();
+    for e in ENTITIES {
+        let (n, k, t) = (e.name, e.key, e.table);
+        match old.get(n) {
+            None => {
+                conn.execute(&format!("INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{n}', {k}, '*' FROM {t}"), [])?;
+            }
+            Some(fields) => {
+                for f in e.tracked.iter().filter(|f| !fields.contains(f)) {
+                    conn.execute(
+                        &format!("INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{n}', {k}, '{f}' FROM {t}"),
+                        [],
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// I tipi e i campi che questa versione sincronizza, in una riga: se cambiano, i log si rileggono.
+fn fingerprint() -> String {
+    ENTITIES.iter().map(|e| format!("{}:{}", e.name, e.fields.join(","))).collect::<Vec<_>>().join(";")
+}
+
+/// Fa rileggere da capo i log degli altri dispositivi. Rileggere è sicuro: ogni campo ha il suo
+/// orologio, e una modifica più vecchia di quella che c'è non passa. Ricorda fin dove si era già
+/// letto, perché le note rilette non diventino «versioni in conflitto».
+pub(crate) fn reread(conn: &Connection) -> Result<()> {
+    for (device, seq) in cursors(conn)? {
+        let before: u64 = state_get(conn, &format!("replay:{device}"))?.and_then(|v| v.parse().ok()).unwrap_or(0);
+        state_set(conn, &format!("replay:{device}"), &before.max(seq).to_string())?;
+    }
+    conn.execute("DELETE FROM sync_state WHERE key LIKE 'cursor:%'", [])?;
+    Ok(())
+}
+
+
+// ---------- registro ----------
+
+/// Quante voci tiene il registro del sync.
+const JOURNAL: usize = 30;
+
+/// Una voce del registro del sync: cosa è partito, cosa è arrivato e com'è andata. Sta nel
+/// database del vault, come il resto dello stato del sync: non nel log su file e non nella
+/// cartella di sync.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    pub at: i64,
+    /// "sent", "received", "file-sent", "file-received", "error"
+    pub kind: String,
+    /// Il dispositivo da cui arriva una modifica ricevuta.
+    #[serde(default)]
+    pub device: Option<String>,
+    /// "meeting", "segment", "person", "group", "project", "chat", "file"
+    #[serde(default)]
+    pub entity: String,
+    /// Come la si riconosce: il titolo della nota, il nome della persona o del gruppo.
+    #[serde(default)]
+    pub label: String,
+    /// I campi cambiati.
+    #[serde(default)]
+    pub fields: Vec<String>,
+    /// Per le ricevute: "new", "applied", "conflict", "deleted", "already", "older", "missing",
+    /// "unknown". Per gli invii: "new", "changed", "deleted". Per i file: "ok" o il motivo.
+    #[serde(default)]
+    pub outcome: String,
+}
+
+/// Le voci del registro, dalla più recente.
+fn read_journal(conn: &Connection) -> Vec<Event> {
+    state_get(conn, "journal").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+}
+
+/// Aggiunge voci al registro (`events` in ordine di tempo), tenendo solo le ultime.
+fn journal(conn: &Connection, events: Vec<Event>) -> Result<()> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let mut all = read_journal(conn);
+    for e in events {
+        all.insert(0, e);
+    }
+    all.truncate(JOURNAL);
+    state_set(conn, "journal", &serde_json::to_string(&all)?)
+}
+
+/// Come si riconosce una riga nel registro: il titolo della nota (anche per i segmenti della
+/// sua trascrizione), il nome di persona, gruppo o progetto.
+fn label(conn: &Connection, entity: &str, key: &str) -> String {
+    let one = |sql: &str| conn.query_row(sql, [key], |r| r.get::<_, String>(0)).optional().ok().flatten();
+    let found = match entity {
+        "meeting" => one("SELECT title FROM meetings WHERE id = ?1"),
+        "segment" => one(
+            "SELECT m.title FROM transcript_segments s JOIN meetings m ON m.id = s.meeting_id WHERE s.uid = ?1",
+        ),
+        "project" => one("SELECT name FROM projects WHERE id = ?1"),
+        "group" => one("SELECT name FROM people_groups WHERE id = ?1"),
+        "person" => Some(key.to_string()),
+        // la chat di una nota ha il titolo della nota; quella di tutte le note si chiama «global»
+        "chat" => one(
+            "SELECT CASE c.scope WHEN 'global' THEN 'global' ELSE COALESCE(m.title, c.scope) END
+             FROM chat_messages c LEFT JOIN meetings m ON m.id = c.scope WHERE c.uid = ?1",
+        ),
+        _ => None,
+    };
+    found.unwrap_or_else(|| key.chars().take(12).collect())
+}
+
+/// I campi di una modifica da mostrare: senza quelli che cambiano sempre insieme agli altri.
+fn shown_fields(fields: impl Iterator<Item = String>) -> Vec<String> {
+    fields.filter(|f| f != "updated_at" && f != "last_used_at").collect()
 }
 
 // ---------- stato e orologi ----------
@@ -283,7 +426,7 @@ fn sql_value(v: &Value) -> rusqlite::types::Value {
 }
 
 /// I meeting blindati, e i loro segmenti, non escono dal Mac.
-fn shareable(conn: &Connection, e: &Entity, row: &Map<String, Value>) -> Result<bool> {
+fn shareable(conn: &Connection, e: &Entity, key: &str, row: &Map<String, Value>) -> Result<bool> {
     let hardened = Value::String(Privacy::Hardened.as_str().into());
     Ok(match e.name {
         "meeting" => row.get("privacy") != Some(&hardened),
@@ -293,6 +436,22 @@ fn shareable(conn: &Connection, e: &Entity, row: &Map<String, Value>) -> Result<
                 .query_row("SELECT privacy FROM meetings WHERE id = ?1", [meeting], |r| r.get(0))
                 .optional()?;
             privacy.is_some_and(|p| p != Privacy::Hardened.as_str())
+        }
+        // la chat di una nota segue la nota; una conversazione che ha letto note blindate no
+        "chat" => {
+            // `private` non viaggia: si legge dalla riga
+            let private: bool = conn
+                .query_row("SELECT private FROM chat_messages WHERE uid = ?1", [key], |r| r.get(0))
+                .optional()?
+                .unwrap_or(true);
+            let scope = row.get("scope").and_then(Value::as_str).unwrap_or_default();
+            let meeting_ok = scope == "global" || {
+                let privacy: Option<String> = conn
+                    .query_row("SELECT privacy FROM meetings WHERE id = ?1", [scope], |r| r.get(0))
+                    .optional()?;
+                privacy.is_some_and(|p| p != Privacy::Hardened.as_str())
+            };
+            !private && meeting_ok
         }
         _ => true,
     })
@@ -329,7 +488,7 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
                 ops.push(Op { hlc, e: name, k: key, del: true, ..Default::default() });
             }
             Some(row) => {
-                if !shareable(conn, e, &row)? {
+                if !shareable(conn, e, &key, &row)? {
                     continue;
                 }
                 let new = fields.contains("*") || fields.contains("-");
@@ -358,6 +517,21 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
         let seq = state_get(conn, "seq")?.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) + 1;
         write_log(dir, device, seq, &ops)?;
         state_set(conn, "seq", &seq.to_string())?;
+        let at = now_ms();
+        let events = ops
+            .iter()
+            .skip(ops.len().saturating_sub(JOURNAL))
+            .map(|op| Event {
+                at,
+                kind: "sent".into(),
+                device: None,
+                entity: op.e.clone(),
+                label: label(conn, &op.e, &op.k),
+                fields: if op.new { Vec::new() } else { shown_fields(op.f.keys().cloned()) },
+                outcome: (if op.del { "deleted" } else if op.new { "new" } else { "changed" }).into(),
+            })
+            .collect();
+        journal(conn, events)?;
     }
     tx.commit()?;
     Ok(ops.len())
@@ -439,15 +613,43 @@ fn apply(db: &Db, device: &str, batches: Vec<Batch>) -> Result<Vec<String>> {
     // le modifiche ricevute non tornano nel log
     state_set(conn, "record", "0")?;
     let mut clock = Clock::load(conn, device)?;
-    let mut ops: Vec<&Op> = batches.iter().flat_map(|b| &b.ops).collect();
-    ops.sort_by(|a, b| a.hlc.cmp(&b.hlc));
+    // i file già letti prima di una rilettura: le loro note non diventano versioni in conflitto
+    let mut ops: Vec<(&Op, bool)> = Vec::new();
+    for b in &batches {
+        let replayed: u64 = state_get(conn, &format!("replay:{}", b.device))?.and_then(|v| v.parse().ok()).unwrap_or(0);
+        ops.extend(b.ops.iter().map(|op| (op, b.seq <= replayed)));
+    }
+    ops.sort_by(|a, b| a.0.hlc.cmp(&b.0.hlc));
+    let device_of: HashMap<*const Op, &str> =
+        batches.iter().flat_map(|b| b.ops.iter().map(move |op| (op as *const Op, b.device.as_str()))).collect();
     let mut touched = HashSet::new();
-    for op in ops {
+    let mut events: Vec<Event> = Vec::new();
+    let recorded = ops.len().saturating_sub(JOURNAL);
+    let at = now_ms();
+    for (i, (op, replay)) in ops.into_iter().enumerate() {
         clock.observe(&op.hlc);
-        if let Err(e) = apply_op(db, op, &mut touched) {
-            log::warn!("sync: una modifica di tipo {} non si applica: {e}", op.e);
+        // l'etichetta di una cancellazione si prende prima: dopo la nota non ha più un titolo
+        let before = (i >= recorded && op.del).then(|| label(conn, &op.e, &op.k));
+        let outcome = match apply_op(db, op, replay, &mut touched) {
+            Ok(o) => o.code().to_string(),
+            Err(e) => {
+                log::warn!("sync: una modifica di tipo {} non si applica: {e}", op.e);
+                "error".to_string()
+            }
+        };
+        if i >= recorded {
+            events.push(Event {
+                at,
+                kind: "received".into(),
+                device: device_of.get(&(op as *const Op)).map(|d| d.to_string()),
+                entity: op.e.clone(),
+                label: before.unwrap_or_else(|| label(conn, &op.e, &op.k)),
+                fields: if op.new || op.del { Vec::new() } else { shown_fields(op.f.keys().cloned()) },
+                outcome,
+            });
         }
     }
+    journal(conn, events)?;
     for b in &batches {
         state_set(conn, &format!("cursor:{}", b.device), &b.seq.to_string())?;
     }
@@ -468,6 +670,8 @@ fn meetings_of(conn: &Connection, e: &Entity, key: &str) -> Result<Vec<String>> 
         "meeting" => return Ok(vec![key.to_string()]),
         "segment" => "SELECT meeting_id FROM transcript_segments WHERE uid = ?1",
         "project" => "SELECT id FROM meetings WHERE project_id = ?1",
+        // la chat globale non è di una nota: l'interfaccia la riconosce da «chat:global»
+        "chat" => "SELECT CASE scope WHEN 'global' THEN 'chat:global' ELSE scope END FROM chat_messages WHERE uid = ?1",
         _ => return Ok(Vec::new()),
     };
     let mut stmt = conn.prepare(sql)?;
@@ -475,15 +679,63 @@ fn meetings_of(conn: &Connection, e: &Entity, key: &str) -> Result<Vec<String>> 
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn apply_op(db: &Db, op: &Op, touched: &mut HashSet<String>) -> Result<()> {
+/// Come è andata una modifica ricevuta, per il registro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    /// Una riga nuova.
+    New,
+    /// Almeno un campo è cambiato.
+    Applied,
+    /// Una nota cambiata anche qui: la versione rimasta indietro è tenuta da parte.
+    Conflict,
+    Deleted,
+    /// Tutti i campi erano già così (la stessa modifica letta di nuovo).
+    Already,
+    /// Qui c'è già una modifica più recente.
+    Older,
+    /// La riga qui non c'è (cancellata, o ne manca l'inizio).
+    Missing,
+    /// Un tipo che questa versione non conosce: viene da una versione più nuova.
+    Unknown,
+}
+
+impl Outcome {
+    fn code(self) -> &'static str {
+        match self {
+            Outcome::New => "new",
+            Outcome::Applied => "applied",
+            Outcome::Conflict => "conflict",
+            Outcome::Deleted => "deleted",
+            Outcome::Already => "already",
+            Outcome::Older => "older",
+            Outcome::Missing => "missing",
+            Outcome::Unknown => "unknown",
+        }
+    }
+}
+
+fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Result<Outcome> {
     let conn = db.conn();
     // un tipo che questa versione non conosce: viene da una versione più nuova
-    let Some(e) = entity(&op.e) else { return Ok(()) };
+    let Some(e) = entity(&op.e) else { return Ok(Outcome::Unknown) };
     let tomb = clock_get(conn, e.name, &op.k, "-")?;
     if tomb.as_deref().is_some_and(|t| t >= op.hlc.as_str()) {
-        return Ok(());
+        return Ok(Outcome::Older);
     }
     if op.del {
+        // scritta dopo la cancellazione (una persona tolta e poi aggiunta di nuovo con lo stesso
+        // nome): la riga resta
+        let newer: Option<String> = conn
+            .query_row(
+                "SELECT MAX(hlc) FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field != '-'",
+                params![e.name, op.k],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        if newer.as_deref().is_some_and(|n| n > op.hlc.as_str()) {
+            return Ok(Outcome::Older);
+        }
         touched.extend(meetings_of(conn, e, &op.k)?);
         if e.name == "meeting" {
             db.delete_meeting_rows(&op.k)?;
@@ -492,25 +744,35 @@ fn apply_op(db: &Db, op: &Op, touched: &mut HashSet<String>) -> Result<()> {
         }
         clock_forget(conn, e.name, &op.k, None)?;
         clock_set(conn, e.name, &op.k, "-", &op.hlc)?;
-        return Ok(());
+        return Ok(Outcome::Deleted);
     }
 
+    let mut outcome = Outcome::Already;
     let mut fields: Map<String, Value> =
         op.f.iter().filter(|(f, _)| e.fields.contains(&f.as_str())).map(|(f, v)| (f.clone(), v.clone())).collect();
     match read_row(conn, e, &op.k)? {
         None => {
             // una modifica di una riga che qui non c'è (cancellata, o di cui manca l'inizio)
             if !op.new {
-                return Ok(());
+                return Ok(Outcome::Missing);
+            }
+            if e.name == "chat" {
+                let scope = fields.get("scope").and_then(Value::as_str).unwrap_or_default();
+                let exists: bool = scope == "global"
+                    || conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)", [scope], |r| r.get(0))?;
+                if !exists {
+                    return Ok(Outcome::Missing);
+                }
             }
             if e.name == "segment" {
                 let meeting = fields.get("meeting_id").and_then(Value::as_str).unwrap_or_default();
                 let exists: bool =
                     conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)", [meeting], |r| r.get(0))?;
                 if !exists {
-                    return Ok(());
+                    return Ok(Outcome::Missing);
                 }
             }
+            outcome = Outcome::New;
             for (f, v) in fields.iter_mut() {
                 *v = fit(db, e, &op.k, f, v.clone(), touched)?;
             }
@@ -533,10 +795,14 @@ fn apply_op(db: &Db, op: &Op, touched: &mut HashSet<String>) -> Result<()> {
                 if local.as_deref() == Some(op.hlc.as_str()) {
                     continue; // già applicata
                 }
+                if outcome == Outcome::Already {
+                    outcome = Outcome::Older;
+                }
                 let remote_wins = local.as_deref().is_none_or(|l| op.hlc.as_str() > l);
                 if e.name == "meeting" && KEPT.contains(&f.as_str()) {
                     let base = op.base.get(&f).and_then(Value::as_str);
-                    let concurrent = local.is_some() && local.as_deref() != base;
+                    // rileggendo, una modifica vecchia non è concorrente: è solo già superata
+                    let concurrent = !replay && local.is_some() && local.as_deref() != base;
                     if concurrent && current.get(&f) != Some(&value) {
                         // la versione che resta indietro si tiene da parte
                         let (lost, hlc) = if remote_wins {
@@ -550,6 +816,7 @@ fn apply_op(db: &Db, op: &Op, touched: &mut HashSet<String>) -> Result<()> {
                                     "INSERT INTO sync_conflicts (meeting_id, field, value, hlc, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
                                     params![op.k, f, text, hlc, now_ms()],
                                 )?;
+                                outcome = Outcome::Conflict;
                             }
                         }
                     }
@@ -563,11 +830,14 @@ fn apply_op(db: &Db, op: &Op, touched: &mut HashSet<String>) -> Result<()> {
                     params![sql_value(&value), op.k],
                 )?;
                 clock_set(conn, e.name, &op.k, &f, &op.hlc)?;
+                if outcome != Outcome::Conflict {
+                    outcome = Outcome::Applied;
+                }
             }
         }
     }
     touched.extend(meetings_of(conn, e, &op.k)?);
-    Ok(())
+    Ok(outcome)
 }
 
 /// Adatta un valore ricevuto ai vincoli del database: un progetto che qui non c'è più, un
@@ -734,15 +1004,29 @@ fn sync_files(
     device: &str,
     outgoing: &HashMap<String, Vec<String>>,
     wanted: &HashMap<String, Vec<String>>,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<Event>) {
+    let mut events: Vec<Event> = Vec::new();
+    let file_event = |kind: &str, name: &str, outcome: String| Event {
+        at: now_ms(),
+        kind: kind.into(),
+        device: None,
+        entity: "file".into(),
+        label: name.into(),
+        fields: Vec::new(),
+        outcome,
+    };
     let local = vault_dir.join("attachments");
     let remote = dir.join(FILES);
     for name in outgoing.keys() {
         let (from, to) = (local.join(name), remote.join(name));
         let fits = std::fs::metadata(&from).is_ok_and(|m| m.is_file() && m.len() <= crate::attachments::MAX_BYTES);
         if fits && !to.exists() {
-            if let Err(e) = copy_whole(&from, &to, device) {
-                log::warn!("sync: allegato non inviato: {e}");
+            match copy_whole(&from, &to, device) {
+                Ok(()) => events.push(file_event("file-sent", name, "ok".into())),
+                Err(e) => {
+                    log::warn!("sync: allegato non inviato: {e}");
+                    events.push(file_event("file-sent", name, e.to_string()));
+                }
             }
         }
     }
@@ -759,11 +1043,15 @@ fn sync_files(
                         touched.push(id.clone());
                     }
                 }
+                events.push(file_event("file-received", name, "ok".into()));
             }
-            Err(e) => log::warn!("sync: allegato non ricevuto: {e}"),
+            Err(e) => {
+                log::warn!("sync: allegato non ricevuto: {e}");
+                events.push(file_event("file-received", name, e.to_string()));
+            }
         }
     }
-    touched
+    (touched, events)
 }
 
 /// Un giro completo, con il database in mano: per i test.
@@ -825,7 +1113,8 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
         let (outgoing, wanted) = (attachment_refs(db.conn(), true)?, attachment_refs(db.conn(), false)?);
         drop(db);
         // gli allegati si copiano senza il database in mano
-        for id in sync_files(&dir, &vault_dir, &device, &outgoing, &wanted) {
+        let (arrived, events) = sync_files(&dir, &vault_dir, &device, &outgoing, &wanted);
+        for id in arrived {
             if !touched.contains(&id) {
                 touched.push(id);
             }
@@ -834,12 +1123,30 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
         if !same_vault() {
             return Ok(None);
         }
+        journal(db.conn(), events)?;
         state_set(db.conn(), "last_sync", &now_ms().to_string())?;
         Ok(Some(touched))
     })();
     if same_vault() {
         let message = result.as_ref().err().map(|e: &anyhow::Error| e.to_string()).unwrap_or_default();
-        let _ = state_set(state.db.lock().conn(), "last_error", &message);
+        let db = state.db.lock();
+        // un errore nuovo entra anche nel registro; lo stesso a ogni giro una volta sola
+        let before = state_get(db.conn(), "last_error").ok().flatten().unwrap_or_default();
+        if !message.is_empty() && message != before {
+            let _ = journal(
+                db.conn(),
+                vec![Event {
+                    at: now_ms(),
+                    kind: "error".into(),
+                    device: None,
+                    entity: String::new(),
+                    label: message.clone(),
+                    fields: Vec::new(),
+                    outcome: "error".into(),
+                }],
+            );
+        }
+        let _ = state_set(db.conn(), "last_error", &message);
     }
     result
 }
@@ -892,6 +1199,8 @@ pub struct Status {
     /// Versioni di note tenute da parte dopo una modifica concorrente.
     conflicts: usize,
     error: Option<String>,
+    /// Le ultime operazioni, dalla più recente.
+    journal: Vec<Event>,
 }
 
 fn status(state: &AppState) -> CmdResult<Status> {
@@ -924,6 +1233,7 @@ fn status(state: &AppState) -> CmdResult<Status> {
         pending: count("SELECT COUNT(DISTINCT entity || key) FROM sync_outbox")?,
         conflicts: count("SELECT COUNT(*) FROM sync_conflicts")?,
         error: state_get(conn, "last_error").map_err(err)?.filter(|e| !e.is_empty()),
+        journal: read_journal(conn),
     })
 }
 
@@ -984,6 +1294,13 @@ pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || run(&handle)).await.map_err(err)?;
     status(&app.state::<AppState>())
+}
+
+/// Rilegge da capo i log degli altri Mac e sincronizza: quello che era stato saltato arriva.
+#[tauri::command]
+pub async fn sync_reread(app: AppHandle) -> CmdResult<Status> {
+    reread(app.state::<AppState>().db.lock().conn()).map_err(err)?;
+    sync_now(app).await
 }
 
 #[cfg(test)]
@@ -1084,6 +1401,7 @@ mod tests {
                 &attachment_refs(conn, true).unwrap(),
                 &attachment_refs(conn, false).unwrap(),
             )
+            .0
         };
         a.sync(&dir);
         assert!(files(&a, &vault_a).is_empty());
@@ -1102,6 +1420,164 @@ mod tests {
         for d in [dir, vault_a, vault_b] {
             let _ = std::fs::remove_dir_all(d);
         }
+    }
+
+    #[test]
+    fn rereading_the_logs_brings_what_an_older_version_skipped() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let g = a.db.save_group("", "Mobile", "", "", None, crate::models::GroupKind::Team, &["Anna".into()], &[]).unwrap();
+        let m = a.db.create_meeting("Standup", None, &["Anna".into()], None).unwrap();
+        // una nota cambiata più volte: rileggendo, le versioni vecchie non sono conflitti
+        for text in ["prima", "seconda", "terza"] {
+            a.db.update_meeting(&m.id, None, Some(text), None, None).unwrap();
+            a.sync(&dir);
+        }
+        a.db.set_meeting_groups(&m.id, std::slice::from_ref(&g.id)).unwrap();
+        // una persona tolta e poi aggiunta di nuovo, con lo stesso nome
+        a.db.upsert_people(&[("Marco".into(), None)]).unwrap();
+        a.sync(&dir);
+        let marco = a.db.list_people().unwrap().into_iter().find(|p| p.name == "Marco").unwrap();
+        a.db.delete_person(marco.id).unwrap();
+        a.sync(&dir);
+        a.db.upsert_people(&[("Marco".into(), Some("marco@example.ch".into()))]).unwrap();
+        a.sync(&dir);
+
+        // B fa come una versione vecchia: legge tutto ma non applica niente
+        let b = Mac::new("bbb", &dir);
+        let last = std::fs::read_dir(dir.join("log/aaa")).unwrap().count();
+        state_set(b.db.conn(), "cursor:aaa", &last.to_string()).unwrap();
+        b.sync(&dir);
+        assert!(b.db.list_groups().unwrap().is_empty());
+
+        // aggiornata, rilegge: arriva tutto
+        reread(b.db.conn()).unwrap();
+        b.sync(&dir);
+        assert_eq!(b.db.list_groups().unwrap()[0].name, "Mobile");
+        let got = b.meeting(&m.id).unwrap();
+        assert_eq!((got.notes_md.as_str(), got.group_ids.clone()), ("terza", vec![g.id.clone()]));
+        let conflicts: i64 = b.db.conn().query_row("SELECT COUNT(*) FROM sync_conflicts", [], |r| r.get(0)).unwrap();
+        assert_eq!(conflicts, 0);
+        assert_eq!(b.db.person_email("Marco").unwrap().as_deref(), Some("marco@example.ch"));
+
+        // rileggere un'altra volta non cambia niente e non crea conflitti
+        reread(b.db.conn()).unwrap();
+        b.sync(&dir);
+        let conflicts: i64 = b.db.conn().query_row("SELECT COUNT(*) FROM sync_conflicts", [], |r| r.get(0)).unwrap();
+        assert_eq!(conflicts, 0);
+        assert_eq!(b.db.list_people().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_journal_keeps_the_last_operations_and_how_they_went() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Standup", None, &[], None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        let sent = read_journal(a.db.conn());
+        assert_eq!((sent[0].kind.as_str(), sent[0].label.as_str(), sent[0].outcome.as_str()), ("sent", "Standup", "new"));
+        let got = read_journal(b.db.conn());
+        let first = got.iter().find(|e| e.entity == "meeting").unwrap();
+        assert_eq!((first.kind.as_str(), first.label.as_str(), first.outcome.as_str()), ("received", "Standup", "new"));
+        assert_eq!(first.device.as_deref(), Some("aaa"));
+
+        // la stessa modifica letta di nuovo è «già presente»; una cambiata ha i suoi campi
+        a.db.update_meeting(&m.id, Some("Standup lunedì"), None, None, None).unwrap();
+        a.sync(&dir);
+        b.sync(&dir);
+        let last = &read_journal(b.db.conn())[0];
+        assert_eq!((last.label.as_str(), last.fields.clone(), last.outcome.as_str()), ("Standup lunedì", vec!["title".to_string()], "applied"));
+        reread(b.db.conn()).unwrap();
+        b.sync(&dir);
+        let replayed = read_journal(b.db.conn());
+        assert_eq!(replayed[0].outcome, "already");
+        // rileggendo non cambia niente: niente è nuovo, applicato o in conflitto
+        assert!(replayed.iter().take(2).all(|e| e.outcome == "already" || e.outcome == "older"));
+
+        // ne tiene solo le ultime
+        for i in 0..40 {
+            a.db.create_meeting(&format!("Nota {i}"), None, &[], None).unwrap();
+        }
+        a.sync(&dir);
+        assert_eq!(read_journal(a.db.conn()).len(), JOURNAL);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn chats_travel_except_those_that_read_hardened_notes() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let open = a.db.create_meeting("Lavagna", None, &[], None).unwrap();
+        let secret = a.db.create_meeting("Riservato", None, &[], None).unwrap();
+        a.db.set_privacy(&secret.id, Privacy::Hardened).unwrap();
+        a.db.add_chat_message_as("global", "user", "cosa abbiamo deciso?", false).unwrap();
+        a.db.add_chat_message_as("global", "assistant", "l'8% su due anni", false).unwrap();
+        a.db.add_chat_message_as(&open.id, "user", "riassumi", false).unwrap();
+        a.db.add_chat_message_as(&secret.id, "user", "e qui?", false).unwrap();
+        a.db.add_chat_message_as("global", "assistant", "nella nota blindata…", true).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        let texts = |scope: &str| b.db.chat_history(scope).unwrap().into_iter().map(|m| m.content).collect::<Vec<_>>();
+        assert_eq!(texts("global"), vec!["cosa abbiamo deciso?", "l'8% su due anni"]);
+        assert_eq!(texts(&open.id), vec!["riassumi"]);
+        assert!(texts(&secret.id).is_empty());
+        let folder_text: String = std::fs::read_dir(dir.join("log/aaa"))
+            .unwrap()
+            .filter_map(|f| std::fs::read_to_string(f.ok()?.path()).ok())
+            .collect();
+        assert!(!folder_text.contains("blindata") && !folder_text.contains("e qui?"), "una chat privata è uscita dal Mac");
+
+        // svuotare una chat la svuota anche sull'altro Mac
+        a.db.clear_chat("global").unwrap();
+        a.sync(&dir);
+        b.sync(&dir);
+        assert!(texts("global").is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn what_was_there_before_a_type_synced_leaves_at_the_next_turn() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        a.sync(&dir);
+        // una chat scritta quando la chat non viaggiava ancora
+        let conn = a.db.conn();
+        state_set(conn, "record", "0").unwrap();
+        a.db.add_chat_message_as("global", "user", "di prima", false).unwrap();
+        state_set(conn, "record", "1").unwrap();
+        // come al primo avvio dopo la 0.2.16: nessuna impronta salvata
+        conn.execute("DELETE FROM sync_state WHERE key = 'known'", []).unwrap();
+        install(conn).unwrap();
+        // parte solo la chat, non tutto il vault di nuovo
+        let queued: Vec<String> = {
+            let mut stmt = conn.prepare("SELECT DISTINCT entity FROM sync_outbox").unwrap();
+            stmt.query_map([], |r| r.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+        };
+        assert_eq!(queued, vec!["chat"]);
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        assert_eq!(b.db.chat_history("global").unwrap()[0].content, "di prima");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_new_version_rereads_on_its_own() {
+        let db = Db::open_in_memory().unwrap();
+        state_set(db.conn(), "cursor:altro", "42").unwrap();
+        // la versione di prima sincronizzava meno campi
+        state_set(db.conn(), "known", "meeting:title").unwrap();
+        install(db.conn()).unwrap();
+        assert!(cursors(db.conn()).unwrap().is_empty());
+        assert_eq!(state_get(db.conn(), "replay:altro").unwrap().as_deref(), Some("42"));
+        // la stessa versione al giro dopo non rilegge di nuovo
+        state_set(db.conn(), "cursor:altro", "50").unwrap();
+        install(db.conn()).unwrap();
+        assert_eq!(cursors(db.conn()).unwrap().get("altro"), Some(&50));
     }
 
     #[test]

@@ -121,7 +121,12 @@ transcripts in clear text.
 - [x] Attachments of the notes travel as `files/<name>` in the sync folder (a name is never
   reused, so a file is copied once), copied without holding the database; those of hardened
   notes stay on the Mac. A file deleted from a note stays in the folder for now.
-- [ ] Not in phase 0: audio, files imported without a note, chat, encryption, snapshots,
+- [x] Chats sync (note chats and the global one); a global conversation that read a hardened
+  note (local model) is private and stays on the Mac until cleared.
+- [x] A version that syncs new types or fields re-reads the other devices' logs (what an older
+  version skipped arrives) and sends what was already there; "Re-read the logs" does it by hand.
+  A journal of the last 30 operations, with their outcome, in Settings → Vaults.
+- [ ] Not in phase 0: audio, files imported without a note, encryption, snapshots,
   cleaning unused files out of the folder, watching the folder (it is polled).
 - Known limits: a meeting that becomes hardened after it synced stays on the other devices;
   an open meeting changed on another device is reloaded, and an edit typed in the last

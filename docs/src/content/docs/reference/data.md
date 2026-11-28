@@ -59,11 +59,13 @@ For now there is one preview: syncing a vault between your Macs through a folder
 
 - **Only the open vault syncs**, not all of them. The sync folder is not a vault: the vault stays where it is, and in the folder each Mac writes its changes, which the other Macs read and apply.
 - **Conflicts**: for each field the latest change wins. If the same note changes on two Macs at once, the version left behind is kept aside.
-- **Synced**: notes with their text, AI notes, attendees, groups and tags, transcripts, the images and files attached to notes, projects and people. A large attachment can take a few seconds more than its note to appear on the other Mac.
+- **Synced**: notes with their text, AI notes, attendees, groups and tags, transcripts, the images and files attached to notes, the chats (the one of each note and *Ask your notes*), projects and people. A large attachment can take a few seconds more than its note to appear on the other Mac.
 - **Not synced**: audio and recordings, files imported without a note (for now), settings, templates, calendars, API keys and your Mac's contacts, which Granello never copies.
-- **Never synced**: hardened notes and their attachments. A vault whose minimum privacy is hardened does not sync.
+- **Never synced**: hardened notes, their attachments, and an *Ask your notes* conversation that read a hardened note (with a local model): it stays on the Mac until you clear it. A vault whose minimum privacy is hardened does not sync.
 
 To add another Mac, turn on the developer previews there, open the vault that should receive the data (for example Main) and, in **Settings → Vaults**, choose the same sync folder. That vault joins the first one: it receives its notes and sends its own. To keep them apart, use a new, empty vault on the other Mac.
+
+**Settings → Vaults** shows the latest sync operations under **Latest operations**: what left this Mac and what arrived, with how it went (applied, already there, older than the one here, an unknown type from a newer version…). **Re-read the logs** reads the other Macs' logs again from the start: what an earlier version skipped arrives, and nothing that is already there changes. A new version re-reads on its own when it syncs something new.
 
 Each sync folder belongs to one vault. To sync another vault, open it and choose another empty folder, for example `Granello-Clients` next to the first one.
 

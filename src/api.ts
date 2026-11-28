@@ -110,6 +110,8 @@ export const api = {
   /** Smette di sincronizzare il vault aperto: la cartella resta com'è. */
   disableSync: () => invoke<SyncStatus>("disable_sync"),
   syncNow: () => invoke<SyncStatus>("sync_now"),
+  /** Rilegge da capo i log degli altri Mac e sincronizza. */
+  syncReread: () => invoke<SyncStatus>("sync_reread"),
   /** C'è dell'audio conservato per l'affinamento online di questo meeting? */
   keptAudio: (meetingId: string) => invoke<boolean>("kept_audio", { meetingId }),
   discardAudio: (meetingId: string) => invoke<void>("discard_audio", { meetingId }),

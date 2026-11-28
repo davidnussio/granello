@@ -5819,3 +5819,50 @@ button.people-chip.add.fresh {
   color: var(--accent);
   font-weight: 550;
 }
+
+/* ---------- registro del sync ---------- */
+.sync-journal {
+  margin-top: 12px;
+}
+.sync-journal summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.sync-journal ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.sync-event {
+  display: grid;
+  grid-template-columns: 42px 14px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.sync-event:nth-child(odd) {
+  background: var(--panel);
+}
+.sync-event.bad .sync-outcome,
+.sync-event.error .sync-label {
+  color: var(--rec);
+}
+.sync-dir {
+  color: var(--accent);
+  text-align: center;
+}
+.sync-what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-outcome {
+  white-space: nowrap;
+  color: var(--muted);
+}

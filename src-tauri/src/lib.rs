@@ -91,6 +91,7 @@ pub fn run() {
             sync::enable_sync,
             sync::disable_sync,
             sync::sync_now,
+            sync::sync_reread,
             imports::list_files,
             imports::delete_file,
             imports::pick_import_dir,

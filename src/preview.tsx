@@ -171,7 +171,78 @@ let sync = {
   pending: 0,
   conflicts: 0,
   error: null,
+  journal: [] as unknown[],
 };
+// ?sync: un sync già attivo, con qualche operazione nel registro
+if (params.has("sync")) {
+  // il sync si vede solo con le anteprime per sviluppatori accese
+  data.settings.developerPreviews = true;
+  const now = Date.now();
+  const at = (min: number) => now - min * 60_000;
+  const it = lang === "it";
+  sync = {
+    ...sync,
+    dir: "/Users/esempio/Library/Mobile Documents/com~apple~CloudDocs/Granello",
+    lastSync: now,
+    devices: 2,
+    journal: [
+      {
+        at: at(0),
+        kind: "received",
+        device: "25a1f08b2f17",
+        entity: "meeting",
+        label: it ? "Standup del lunedì" : "Monday standup",
+        fields: ["notes_md"],
+        outcome: "applied",
+      },
+      {
+        at: at(1),
+        kind: "file-received",
+        device: null,
+        entity: "file",
+        label: "b75810ae389d49f58690ead48e9b9777.png",
+        fields: [],
+        outcome: "ok",
+      },
+      {
+        at: at(2),
+        kind: "sent",
+        device: null,
+        entity: "group",
+        label: "Team Mobile",
+        fields: ["members"],
+        outcome: "changed",
+      },
+      {
+        at: at(3),
+        kind: "received",
+        device: "25a1f08b2f17",
+        entity: "chat",
+        label: "global",
+        fields: [],
+        outcome: "new",
+      },
+      {
+        at: at(5),
+        kind: "received",
+        device: "25a1f08b2f17",
+        entity: "person",
+        label: "Elena Rossi",
+        fields: ["role"],
+        outcome: "older",
+      },
+      {
+        at: at(8),
+        kind: "received",
+        device: "25a1f08b2f17",
+        entity: "meeting",
+        label: it ? "Rinnovo contratto Nord 2027" : "Nord contract renewal 2027",
+        fields: ["title"],
+        outcome: "already",
+      },
+    ],
+  };
+}
 
 interface PreviewPerson {
   id: number;

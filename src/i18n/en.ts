@@ -315,14 +315,8 @@ const en: Record<string, string> = {
   "Si sincronizza solo il vault aperto, non tutti. La cartella non è un vault: il vault resta dov'è, e nella cartella ogni Mac scrive le sue modifiche, che gli altri leggono e applicano. Per ogni campo vince la modifica più recente; se la stessa nota cambia su due Mac insieme, la versione rimasta indietro viene tenuta da parte.":
     "Only the open vault syncs, not all of them. The folder is not a vault: the vault stays where it is, and in the folder each Mac writes its changes, which the others read and apply. For each field the latest change wins; if the same note changes on two Macs at once, the version left behind is kept aside.",
   "Viaggiano:": "Synced:",
-  "note con il loro testo, note AI, partecipanti e tag, trascrizioni, progetti e persone.":
-    "notes with their text, AI notes, attendees and tags, transcripts, projects and people.",
   "Non viaggiano:": "Not synced:",
-  "audio, registrazioni e allegati (per ora), impostazioni, template, calendari e API key.":
-    "audio, recordings and attachments (for now), settings, templates, calendars and API keys.",
   "Mai:": "Never:",
-  "le note blindate. Un vault con privacy minima blindata non si sincronizza.":
-    "hardened notes. A vault whose minimum privacy is hardened does not sync.",
   "Su un altro Mac": "On another Mac",
   "Accendi Impostazioni → Dati e privacy → Anteprime per sviluppatori.":
     "Turn on Settings → Data and privacy → Developer previews.",
@@ -1003,6 +997,51 @@ const en: Record<string, string> = {
   "Collega una nota che non c'è ancora": "Link a note that doesn't exist yet",
   "Link a una nota": "Link to a note",
   "[[ + titolo": "[[ + title",
+  titolo: "title",
+  note: "notes",
+  "note AI": "AI notes",
+  partecipanti: "attendees",
+  gruppi: "groups",
+  tag: "tags",
+  privacy: "privacy",
+  progetto: "project",
+  fissata: "pinned",
+  membri: "members",
+  ruolo: "role",
+  "altri nomi": "other names",
+  email: "email",
+  "mailing list": "mailing list",
+  nome: "name",
+  testo: "text",
+  "Chiedi alle note": "Ask your notes",
+  "Rilegge da capo i log degli altri Mac: arriva anche quello che una versione precedente aveva saltato. Quello che c'è già non cambia.":
+    "Reads the other Macs' logs again from the start: what an earlier version skipped arrives too. What is already here doesn't change.",
+  "Rileggi i log": "Re-read the logs",
+  Nota: "Note",
+  Gruppo: "Group",
+  Progetto: "Project",
+  nuova: "new",
+  arrivata: "arrived",
+  cambiata: "changed",
+  applicata: "applied",
+  "versione tenuta da parte": "version kept aside",
+  cancellata: "deleted",
+  "c'era già": "already here",
+  "più vecchia di quella qui": "older than the one here",
+  "qui non c'è": "not here",
+  "tipo sconosciuto: aggiorna Granello": "unknown type: update Granello",
+  inviato: "sent",
+  ricevuto: "received",
+  errore: "error",
+  "Ultime operazioni ({n})": "Latest operations ({n})",
+  Inviata: "Sent",
+  Ricevuta: "Received",
+  "note con il loro testo, note AI, partecipanti, gruppi e tag, trascrizioni, immagini e file allegati alle note, le chat, progetti, persone e gruppi.":
+    "notes with their text, AI notes, attendees, groups and tags, transcripts, images and files attached to notes, chats, projects, people and groups.",
+  "audio e registrazioni, impostazioni, template, calendari, API key e la rubrica del Mac.":
+    "audio and recordings, settings, templates, calendars, API keys and your Mac's contacts.",
+  "le note blindate, i loro allegati e le chat che le hanno lette. Un vault con privacy minima blindata non si sincronizza.":
+    "hardened notes, their attachments and the chats that read them. A vault whose minimum privacy is hardened does not sync.",
   "Il gruppo entra anche nelle {n} note in cui si sono ritrovati":
     "The group also joins the {n} notes where they met",
   "Persone che si ritrovano spesso, o gli invitati di un evento ricorrente":

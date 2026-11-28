@@ -1916,9 +1916,11 @@ pub async fn chat(
         return Err(tr("Scrivi una domanda", "Type a question").into());
     }
     let work = state.work();
-    let (model, system, mut history, user_msg_id) = {
+    let (model, system, mut history, user_msg_id, private) = {
         let db = work.db()?;
         let settings = state.main.lock().get_settings().map_err(err)?;
+        // la conversazione resta sul Mac se ha letto (ora o prima) una nota blindata
+        let mut private = db.chat_is_private(&scope).map_err(err)?;
         let (model, system) = if scope == "global" {
             let model = resolve_model(&state, &settings, &settings.chat_model)?;
             let online = !provider_is_local(&model.provider);
@@ -1927,6 +1929,7 @@ pub async fn chat(
                 .into_iter()
                 // a un modello online non arrivano i meeting blindati né quelli con parti da verificare
                 .filter(|m| !online || !matches!(local_only(&db, m), Ok(Some(_)) | Err(_)))
+                .inspect(|m| private |= m.privacy == Privacy::Hardened)
                 .map(|m| {
                     let segs = db.segments(&m.id).unwrap_or_default();
                     let tr = prompts::transcript_text(&segs, &settings.user_name);
@@ -1948,8 +1951,8 @@ pub async fn chat(
             (model, prompts::chat_system_meeting(&m, &segs, &settings.user_name))
         };
         let history = db.chat_history(&scope).map_err(err)?;
-        let user_msg = db.add_chat_message(&scope, "user", &question).map_err(err)?;
-        (model, system, history, user_msg.id)
+        let user_msg = db.add_chat_message_as(&scope, "user", &question, private).map_err(err)?;
+        (model, system, history, user_msg.id, private)
     };
     // ultimi 20 messaggi come contesto conversazionale
     let skip = history.len().saturating_sub(20);
@@ -1987,7 +1990,7 @@ pub async fn chat(
             if done.truncated {
                 text.push_str(" […]");
             }
-            db.add_chat_message(&scope, "assistant", &text).map_err(err)
+            db.add_chat_message_as(&scope, "assistant", &text, private).map_err(err)
         }
         Ok(_) => {
             let _ = db.delete_chat_message(user_msg_id);

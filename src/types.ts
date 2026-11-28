@@ -68,6 +68,23 @@ export interface SyncStatus {
   /** Versioni di note tenute da parte dopo una modifica fatta in contemporanea su due Mac. */
   conflicts: number;
   error: string | null;
+  /** Le ultime operazioni, dalla più recente. */
+  journal: SyncEvent[];
+}
+
+/** Una voce del registro del sync. */
+export interface SyncEvent {
+  at: number;
+  kind: "sent" | "received" | "file-sent" | "file-received" | "error";
+  /** Il dispositivo da cui arriva una modifica ricevuta. */
+  device: string | null;
+  /** "meeting", "segment", "person", "group", "project", "chat", "file". */
+  entity: string;
+  /** Il titolo della nota, il nome della persona o del gruppo, il nome del file, l'errore. */
+  label: string;
+  fields: string[];
+  /** Com'è andata: "new", "applied", "changed", "conflict", "deleted", "already", "older", "missing", "unknown", "ok", "error"… */
+  outcome: string;
 }
 
 /** Una parte di trascrizione: un segmento intero, oppure i suoi caratteri da `start` a `end`. */
