@@ -241,19 +241,22 @@ fn sweep_due(conn: &Connection) -> Result<bool> {
 /// nella numerazione, un file che non si legge): senza tutti i file non si può dire che una riga
 /// non è nominata. I file di questo Mac non servono: una riga con tutti gli orologi di altri
 /// dispositivi è nominata nei loro.
-fn named(dir: &Path, device: &str, batches: &[Batch]) -> Result<Option<Named>> {
+fn named(dir: &Path, mine: &HashSet<String>, batches: &[Batch]) -> Result<Option<Named>> {
     let root = dir.join("log");
     let mut devices = HashSet::new();
     if root.is_dir() {
         for entry in std::fs::read_dir(&root)? {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().to_string();
-            if name == device || name.starts_with('.') || !entry.path().is_dir() {
+            if mine.contains(&name) || name.starts_with('.') || !entry.path().is_dir() {
                 continue;
             }
             let top = std::fs::read_dir(entry.path())?.filter_map(|f| log_seq(f.ok()?.file_name().to_str()?)).max();
+            // una cartella senza file (svuotata, o iCloud non li ha ancora elencati) non dice
+            // niente: le righe di quel dispositivo restano
+            let Some(top) = top else { continue };
             let read = batches.iter().filter(|b| b.device == name).map(|b| b.seq).max();
-            if read < top {
+            if read < Some(top) {
                 return Ok(None);
             }
             devices.insert(name);
@@ -269,7 +272,7 @@ fn named(dir: &Path, device: &str, batches: &[Batch]) -> Result<Option<Named>> {
 /// cancellazioni che seguivano. Una riga così ha tutti gli orologi di un altro dispositivo, che
 /// ha i suoi file nella cartella, e nessun file la nomina. Si toglie solo qui, senza scriverlo
 /// nel log: se l'altro Mac l'avesse ancora, la sua copia resta. Ritorna i meeting tolti.
-fn sweep(db: &Db, device: &str, named: &Named) -> Result<Vec<String>> {
+fn sweep(db: &Db, mine: &HashSet<String>, named: &Named) -> Result<Vec<String>> {
     let Named { devices, keys } = named;
     let conn = db.conn();
     let rows: Vec<(String, String, String)> = {
@@ -285,8 +288,28 @@ fn sweep(db: &Db, device: &str, named: &Named) -> Result<Vec<String>> {
     for (name, key, writers) in rows {
         let Some(e) = entity(&name) else { continue };
         // scritta qui, o da un dispositivo di cui non ci sono i file: non si può giudicare
-        if writers.split(',').any(|w| w == device || !devices.contains(w)) || keys.contains(&(name.clone(), key.clone())) {
+        if writers.split(',').any(|w| mine.contains(w) || !devices.contains(w)) || keys.contains(&(name.clone(), key.clone())) {
             continue;
+        }
+        // una nota blindata qui, o con segmenti o chat che non vengono da altri dispositivi
+        // (scritti qui, o mai partiti), è di questo Mac
+        if e.name == "meeting" {
+            // `?2`: i dispositivi di questo database, tra virgole
+            let ours = format!(",{},", mine.iter().map(String::as_str).collect::<Vec<_>>().join(","));
+            let own: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1 AND privacy = 'hardened')
+                     OR EXISTS(SELECT 1 FROM transcript_segments s WHERE s.meeting_id = ?1 AND NOT EXISTS
+                          (SELECT 1 FROM sync_clock c WHERE c.entity = 'segment' AND c.key = s.uid
+                             AND instr(?2, ',' || substr(c.hlc, 21) || ',') = 0))
+                     OR EXISTS(SELECT 1 FROM chat_messages m WHERE m.scope = ?1 AND NOT EXISTS
+                          (SELECT 1 FROM sync_clock c WHERE c.entity = 'chat' AND c.key = m.uid
+                             AND instr(?2, ',' || substr(c.hlc, 21) || ',') = 0))",
+                params![key, ours],
+                |r| r.get(0),
+            )?;
+            if own {
+                continue;
+            }
         }
         if read_row(conn, e, &key)?.is_some() {
             orphans.push((e, key));
@@ -632,25 +655,41 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
                 ops.push(Op { hlc, e: name, k: key, del: true, ..Default::default() });
             }
             Some(row) => {
+                let held = format!("held:{key}");
                 if !shareable(conn, e, &key, &row)? {
+                    // una nota blindata: quando torna condivisibile riparte tutta, con i suoi
+                    // segmenti e le sue chat
+                    if e.name == "meeting" {
+                        state_set(conn, &held, "1")?;
+                    }
                     continue;
                 }
-                let new = fields.contains("*") || fields.contains("-");
-                let hlc = clock.tick();
-                let mut op = Op { hlc: hlc.clone(), e: name, k: key, new, ..Default::default() };
-                for f in e.fields.iter().filter(|f| new || fields.contains(**f)) {
-                    if KEPT.contains(f) {
-                        let base = clock_get(conn, e.name, &op.k, f)?;
-                        op.base.insert((*f).into(), base.map(Value::String).unwrap_or(Value::Null));
-                    }
-                    op.f.insert((*f).into(), row.get(*f).cloned().unwrap_or(Value::Null));
-                    clock_set(conn, e.name, &op.k, f, &hlc)?;
-                }
-                if new {
-                    clock_forget(conn, e.name, &op.k, Some("-"))?;
-                }
-                if !op.f.is_empty() {
+                let released = e.name == "meeting" && state_get(conn, &held)?.is_some();
+                let new = released || fields.contains("*") || fields.contains("-");
+                if let Some(op) = row_op(conn, e, &key, &row, &fields, new, &mut clock)? {
                     ops.push(op);
+                }
+                if released {
+                    conn.execute("DELETE FROM sync_state WHERE key = ?1", [&held])?;
+                    for (child, sql) in [
+                        ("segment", "SELECT uid FROM transcript_segments WHERE meeting_id = ?1 ORDER BY start_ms"),
+                        ("chat", "SELECT uid FROM chat_messages WHERE scope = ?1 ORDER BY created_at, id"),
+                    ] {
+                        let Some(ce) = entity(child) else { continue };
+                        let keys: Vec<String> = {
+                            let mut stmt = conn.prepare(sql)?;
+                            let rows = stmt.query_map([&key], |r| r.get(0))?;
+                            rows.collect::<rusqlite::Result<_>>()?
+                        };
+                        for k in keys {
+                            let Some(row) = read_row(conn, ce, &k)? else { continue };
+                            if shareable(conn, ce, &k, &row)? {
+                                if let Some(op) = row_op(conn, ce, &k, &row, &HashSet::new(), true, &mut clock)? {
+                                    ops.push(op);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -683,6 +722,33 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
 
 /// Il numero di un file del log dal suo nome, anche quando iCloud ha lasciato solo il segnaposto
 /// (`.0000000012.jsonl.icloud`) di un file non ancora scaricato.
+/// L'operazione che porta una riga agli altri dispositivi: tutti i campi se è nuova (`new`), se
+/// no quelli cambiati. Segna l'orologio di ogni campo.
+fn row_op(
+    conn: &Connection,
+    e: &Entity,
+    key: &str,
+    row: &Map<String, Value>,
+    fields: &HashSet<&str>,
+    new: bool,
+    clock: &mut Clock,
+) -> Result<Option<Op>> {
+    let hlc = clock.tick();
+    let mut op = Op { hlc: hlc.clone(), e: e.name.into(), k: key.into(), new, ..Default::default() };
+    for f in e.fields.iter().filter(|f| new || fields.contains(**f)) {
+        if KEPT.contains(f) {
+            let base = clock_get(conn, e.name, key, f)?;
+            op.base.insert((*f).into(), base.map(Value::String).unwrap_or(Value::Null));
+        }
+        op.f.insert((*f).into(), row.get(*f).cloned().unwrap_or(Value::Null));
+        clock_set(conn, e.name, key, f, &hlc)?;
+    }
+    if new {
+        clock_forget(conn, e.name, key, Some("-"))?;
+    }
+    Ok((!op.f.is_empty()).then_some(op))
+}
+
 fn log_seq(name: &str) -> Option<u64> {
     let name = name.strip_suffix(".icloud").and_then(|n| n.strip_prefix('.')).unwrap_or(name);
     name.strip_suffix(".jsonl")?.parse().ok()
@@ -690,12 +756,14 @@ fn log_seq(name: &str) -> Option<u64> {
 
 /// Scrive le operazioni in un file nuovo del log e ritorna il suo numero: dopo `last` e dopo
 /// tutti quelli che la cartella ha già. Un file del log non si riscrive mai: chi l'ha già letto
-/// non lo rilegge, e quello che c'era nella versione nuova non gli arriverebbe più.
+/// non lo rilegge, e quello che c'era nella versione nuova non gli arriverebbe più. Una cartella
+/// ancora vuota (il sync acceso in una cartella nuova, un vault passato a un altro Mac) parte da
+/// 1: chi legge comincia da lì.
 fn write_log(dir: &Path, device: &str, last: u64, ops: &[Op]) -> Result<u64> {
     let folder = dir.join("log").join(device);
     std::fs::create_dir_all(&folder)?;
     let top = std::fs::read_dir(&folder)?.filter_map(|f| log_seq(f.ok()?.file_name().to_str()?)).max();
-    let mut seq = top.unwrap_or(0).max(last) + 1;
+    let mut seq = top.map_or(0, |top| top.max(last)) + 1;
     let mut text = String::new();
     for op in ops {
         text += &serde_json::to_string(op)?;
@@ -727,8 +795,10 @@ fn cursors(conn: &Connection) -> Result<HashMap<String, u64>> {
 }
 
 /// I file degli altri dispositivi non ancora letti, senza buchi: se ne manca uno (non ancora
-/// arrivato dal servizio di sync) ci si ferma lì e si riprova al giro dopo.
-fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result<Vec<Batch>> {
+/// arrivato dal servizio di sync) ci si ferma lì e si riprova al giro dopo. `mine` sono i
+/// dispositivi con cui ha scritto questo database (un vault su un disco esterno passa da un Mac
+/// all'altro): quello che c'è nei loro file c'è già qui.
+fn read_logs(dir: &Path, mine: &HashSet<String>, cursors: &HashMap<String, u64>) -> Result<Vec<Batch>> {
     let root = dir.join("log");
     if !root.is_dir() {
         return Ok(Vec::new());
@@ -737,29 +807,50 @@ fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result
     for entry in std::fs::read_dir(&root)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == device || name.starts_with('.') || !entry.path().is_dir() {
+        if mine.contains(&name) || name.starts_with('.') || !entry.path().is_dir() {
             continue;
         }
         let mut seqs: Vec<u64> = std::fs::read_dir(entry.path())?
             .filter_map(|f| f.ok()?.file_name().to_str()?.strip_suffix(".jsonl")?.parse().ok())
             .collect();
         seqs.sort_unstable();
-        let first = cursors.get(&name).copied().unwrap_or(0) + 1;
+        let read = cursors.get(&name).copied().unwrap_or(0);
+        // un log che ricomincia (la cartella svuotata e il sync acceso di nuovo): si rilegge
+        // da capo, è sicuro
+        let first = if seqs.last().is_some_and(|top| *top < read) { 1 } else { read + 1 };
         for (next, seq) in (first..).zip(seqs.into_iter().filter(|s| *s >= first)) {
             if seq != next {
                 break;
             }
-            let text = std::fs::read_to_string(entry.path().join(format!("{seq:010}.jsonl")))?;
+            // un file che non si legge (iCloud non riesce a scaricarlo) ferma solo il suo dispositivo
+            let Ok(text) = std::fs::read_to_string(entry.path().join(format!("{seq:010}.jsonl"))) else {
+                log::warn!("sync: un file del log non si legge ancora, riprovo più tardi");
+                break;
+            };
             let ops: Result<Vec<Op>, _> =
                 text.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str).collect();
             match ops {
                 Ok(ops) => out.push(Batch { device: name.clone(), seq, ops }),
                 Err(e) => {
-                    log::warn!("sync: un file del log non si legge, riprovo più tardi: {e}");
+                    // solo la posizione: il messaggio di serde può citare il testo di una nota
+                    log::warn!("sync: un file del log non si legge (riga {}), riprovo più tardi", e.line());
                     break;
                 }
             }
         }
+    }
+    Ok(out)
+}
+
+/// I dispositivi con cui ha scritto questo database: questo, e quelli di prima se il vault è
+/// passato da un altro Mac.
+fn mine(conn: &Connection, device: &str) -> Result<HashSet<String>> {
+    let mut out: HashSet<String> =
+        state_get(conn, "devices")?.unwrap_or_default().split(',').filter(|d| !d.is_empty()).map(String::from).collect();
+    if out.insert(device.to_string()) {
+        let mut list: Vec<&String> = out.iter().collect();
+        list.sort();
+        state_set(conn, "devices", &list.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(","))?;
     }
     Ok(out)
 }
@@ -790,14 +881,21 @@ fn apply(db: &Db, device: &str, batches: Vec<Batch>) -> Result<Vec<String>> {
     let recorded = ops.len().saturating_sub(JOURNAL);
     let at = now_ms();
     for (i, (op, replay)) in ops.into_iter().enumerate() {
-        clock.observe(&op.hlc);
+        // un orologio che non si legge, o più di un giorno nel futuro (un Mac con la data
+        // sbagliata): vincerebbe su tutto, e trascinerebbe avanti gli orologi di tutti
+        let sane = op.hlc.len() > 20 && parse_hlc(&op.hlc).is_some_and(|(ms, _)| ms <= at + 86_400_000);
         // l'etichetta di una cancellazione si prende prima: dopo la nota non ha più un titolo
         let before = (i >= recorded && op.del).then(|| label(conn, &op.e, &op.k));
-        let outcome = match apply_op(db, op, replay, &mut touched) {
-            Ok(o) => o.code().to_string(),
-            Err(e) => {
-                log::warn!("sync: una modifica di tipo {} non si applica: {e}", op.e);
-                "error".to_string()
+        let outcome = if !sane {
+            "clock".to_string()
+        } else {
+            clock.observe(&op.hlc);
+            match apply_op(db, op, replay, &mut touched) {
+                Ok(o) => o.code().to_string(),
+                Err(e) => {
+                    log::warn!("sync: una modifica di tipo {} non si applica: {e}", op.e);
+                    "error".to_string()
+                }
             }
         };
         if i >= recorded {
@@ -860,6 +958,8 @@ enum Outcome {
     Missing,
     /// Un tipo che questa versione non conosce: viene da una versione più nuova.
     Unknown,
+    /// Una nota blindata qui (o un suo segmento, una sua chat): non cambia da fuori.
+    Private,
 }
 
 impl Outcome {
@@ -873,6 +973,7 @@ impl Outcome {
             Outcome::Older => "older",
             Outcome::Missing => "missing",
             Outcome::Unknown => "unknown",
+            Outcome::Private => "private",
         }
     }
 }
@@ -881,9 +982,41 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
     let conn = db.conn();
     // un tipo che questa versione non conosce: viene da una versione più nuova
     let Some(e) = entity(&op.e) else { return Ok(Outcome::Unknown) };
+    // una nota blindata qui resta com'è: né le modifiche né la privacy di un altro Mac la toccano
+    let meeting: Option<String> = match e.name {
+        "meeting" => Some(op.k.clone()),
+        "segment" => conn
+            .query_row("SELECT meeting_id FROM transcript_segments WHERE uid = ?1", [&op.k], |r| r.get(0))
+            .optional()?
+            .or_else(|| op.f.get("meeting_id").and_then(Value::as_str).map(String::from)),
+        "chat" => conn
+            .query_row("SELECT scope FROM chat_messages WHERE uid = ?1", [&op.k], |r| r.get(0))
+            .optional()?
+            .or_else(|| op.f.get("scope").and_then(Value::as_str).map(String::from)),
+        _ => None,
+    };
+    if let Some(meeting) = meeting {
+        let hardened: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1 AND privacy = 'hardened')",
+            [&meeting],
+            |r| r.get(0),
+        )?;
+        if hardened {
+            return Ok(Outcome::Private);
+        }
+    }
     let tomb = clock_get(conn, e.name, &op.k, "-")?;
     if tomb.as_deref().is_some_and(|t| t >= op.hlc.as_str()) {
         return Ok(Outcome::Older);
+    }
+    if op.del && e.name == "person" {
+        // «anna» rinominata «Anna»: la cancellazione del nome vecchio troverebbe (senza badare
+        // alle maiuscole) la riga nuova
+        let found: Option<String> =
+            conn.query_row("SELECT name FROM people WHERE name = ?1", [&op.k], |r| r.get(0)).optional()?;
+        if found.is_some_and(|n| n != op.k) {
+            return Ok(Outcome::Older);
+        }
     }
     if op.del {
         // scritta dopo la cancellazione (una persona tolta e poi aggiunta di nuovo con lo stesso
@@ -911,8 +1044,17 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
     }
 
     let mut outcome = Outcome::Already;
-    let mut fields: Map<String, Value> =
-        op.f.iter().filter(|(f, _)| e.fields.contains(&f.as_str())).map(|(f, v)| (f.clone(), v.clone())).collect();
+    // un numero o un orario che non è un numero (un file del log rovinato) diventa vuoto
+    let numeric = |f: &str| f.ends_with("_at") || f.ends_with("_ms");
+    let mut fields: Map<String, Value> = op
+        .f
+        .iter()
+        .filter(|(f, _)| e.fields.contains(&f.as_str()))
+        .map(|(f, v)| {
+            let v = if numeric(f) && !(v.is_number() || v.is_null()) { Value::Null } else { v.clone() };
+            (f.clone(), v)
+        })
+        .collect();
     match read_row(conn, e, &op.k)? {
         None => {
             // una modifica di una riga che qui non c'è (cancellata, o di cui manca l'inizio)
@@ -1035,8 +1177,39 @@ fn fit(db: &Db, e: &Entity, key: &str, field: &str, value: Value, touched: &mut 
                 Ok(Value::String(free_name(conn, name)?))
             }
         }
+        ("group", "parent_id", Value::String(parent)) => {
+            // come i progetti: un gruppo dentro sé stesso (spostati insieme su due Mac) resta in cima
+            let cycle = db.group_branch(key)?.iter().any(|g| g == parent);
+            Ok(if cycle { Value::Null } else { value })
+        }
+        ("group", "name", Value::String(name)) => {
+            let other: Option<String> = conn
+                .query_row("SELECT id FROM people_groups WHERE name = ?1 AND id != ?2", params![name, key], |r| r.get(0))
+                .optional()?;
+            let Some(other) = other else { return Ok(value) };
+            // due gruppi con lo stesso nome creati su due Mac: come i progetti
+            if key < other.as_str() {
+                let free = free_group_name(conn, name)?;
+                conn.execute("UPDATE people_groups SET name = ?1 WHERE id = ?2", params![free, other])?;
+                Ok(value)
+            } else {
+                Ok(Value::String(free_group_name(conn, name)?))
+            }
+        }
         _ => Ok(value),
     }
+}
+
+fn free_group_name(conn: &Connection, name: &str) -> Result<String> {
+    for n in 2.. {
+        let candidate = format!("{name} ({n})");
+        let taken: bool =
+            conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE name = ?1)", [&candidate], |r| r.get(0))?;
+        if !taken {
+            return Ok(candidate);
+        }
+    }
+    unreachable!()
 }
 
 fn free_name(conn: &Connection, name: &str) -> Result<String> {
@@ -1097,6 +1270,9 @@ pub(crate) fn enable(db: &Db, dir: &Path) -> Result<()> {
     }
     let tx = conn.unchecked_transaction()?;
     state_set(conn, "record", "1")?;
+    // il primo giro legge prima cosa hanno gli altri: se il sync era già stato acceso, quello
+    // che è cambiato altrove nel frattempo non viene coperto da questa copia
+    state_set(conn, "pull_first", "1")?;
     for e in ENTITIES {
         conn.execute(
             &format!("INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{}', {}, '*' FROM {}", e.name, e.key, e.table),
@@ -1116,19 +1292,22 @@ fn disable(db: &Db) -> Result<()> {
 
 // ---------- allegati ----------
 
-/// Gli allegati citati dalle note: nome del file → meeting che lo citano. Con `shared` solo
-/// quelli dei meeting che possono uscire dal Mac: gli allegati di una nota blindata restano qui.
-fn attachment_refs(conn: &Connection, shared: bool) -> Result<HashMap<String, Vec<String>>> {
-    let mut stmt = conn.prepare("SELECT id, notes_md, enhanced_md, privacy FROM meetings")?;
+/// Gli allegati citati dalle note, nome del file → meeting che lo citano: quelli che possono
+/// uscire dal Mac (gli allegati di una nota blindata restano qui) e tutti. Si leggono solo le
+/// note che citano un allegato.
+type Refs = HashMap<String, Vec<String>>;
+fn attachment_refs(conn: &Connection) -> Result<(Refs, Refs)> {
+    let (mut shared, mut all) = (Refs::new(), Refs::new());
+    let mut stmt = conn.prepare(
+        "SELECT id, notes_md, enhanced_md, privacy FROM meetings
+         WHERE instr(notes_md, 'attachments/') > 0 OR instr(COALESCE(enhanced_md, ''), 'attachments/') > 0",
+    )?;
     let rows = stmt.query_map([], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?))
     })?;
-    let mut out: HashMap<String, Vec<String>> = HashMap::new();
     for row in rows {
         let (id, notes, enhanced, privacy) = row?;
-        if shared && privacy == Privacy::Hardened.as_str() {
-            continue;
-        }
+        let hardened = privacy == Privacy::Hardened.as_str();
         let text = format!("{notes}\n{}", enhanced.unwrap_or_default());
         for path in crate::attachments::referenced(&text) {
             let name = path.trim_start_matches("attachments/").to_string();
@@ -1136,13 +1315,17 @@ fn attachment_refs(conn: &Connection, shared: bool) -> Result<HashMap<String, Ve
             if name.starts_with('.') || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
                 continue;
             }
-            let ids = out.entry(name).or_default();
-            if !ids.contains(&id) {
-                ids.push(id.clone());
+            for (refs, take) in [(&mut all, true), (&mut shared, !hardened)] {
+                if take {
+                    let ids = refs.entry(name.clone()).or_default();
+                    if !ids.contains(&id) {
+                        ids.push(id.clone());
+                    }
+                }
             }
         }
     }
-    Ok(out)
+    Ok((shared, all))
 }
 
 /// Copia un file passando da un nome temporaneo nella stessa cartella: chi legge (o il servizio
@@ -1161,6 +1344,10 @@ fn copy_whole(from: &Path, to: &Path, device: &str) -> Result<()> {
 /// che qui mancano arrivano. Si fa senza tenere il database: con iCloud leggere un file può
 /// voler dire aspettare che si scarichi. Un file che non si copia non ferma gli altri. Ritorna
 /// i meeting che hanno ricevuto un allegato, da ridisegnare.
+/// Gli allegati che ci sono già sia nel vault sia nella cartella di sync.
+static SETTLED: std::sync::LazyLock<parking_lot::Mutex<HashSet<PathBuf>>> =
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(HashSet::new()));
+
 fn sync_files(
     dir: &Path,
     vault_dir: &Path,
@@ -1180,10 +1367,21 @@ fn sync_files(
     };
     let local = vault_dir.join("attachments");
     let remote = dir.join(FILES);
+    // un allegato non cambia mai: quando c'è da tutte e due le parti non si guarda più
+    let mut settled = SETTLED.lock();
     for name in outgoing.keys() {
         let (from, to) = (local.join(name), remote.join(name));
+        if settled.contains(&to) {
+            continue;
+        }
+        if to.exists() {
+            if from.is_file() {
+                settled.insert(to);
+            }
+            continue;
+        }
         let fits = std::fs::metadata(&from).is_ok_and(|m| m.is_file() && m.len() <= crate::attachments::MAX_BYTES);
-        if fits && !to.exists() {
+        if fits {
             match copy_whole(&from, &to, device) {
                 Ok(()) => events.push(file_event("file-sent", name, "ok".into())),
                 Err(e) => {
@@ -1196,7 +1394,11 @@ fn sync_files(
     let mut touched: Vec<String> = Vec::new();
     for (name, ids) in wanted {
         let (from, to) = (remote.join(name), local.join(name));
-        if to.exists() || !from.is_file() {
+        if settled.contains(&from) || to.exists() || !from.is_file() {
+            continue;
+        }
+        // come quelli che partono: un file troppo grande nella cartella non entra
+        if std::fs::metadata(&from).is_ok_and(|m| m.len() > crate::attachments::MAX_BYTES) {
             continue;
         }
         match copy_whole(&from, &to, device) {
@@ -1220,16 +1422,55 @@ fn sync_files(
 /// Un giro completo, con il database in mano: per i test.
 #[cfg(test)]
 fn sync_once(db: &Db, device: &str, dir: &Path) -> Result<Vec<String>> {
-    flush(db.conn(), device, dir)?;
-    let due = sweep_due(db.conn())?;
-    let batches = read_logs(dir, device, &cursors(db.conn())?)?;
-    let named = if due { named(dir, device, &batches)? } else { None };
+    let plan = begin(db.conn(), device, dir)?;
+    let batches = read_logs(dir, &plan.mine, &plan.seen)?;
+    let named = if plan.sweep { named(dir, &plan.mine, &batches)? } else { None };
+    finish(db, device, dir, &plan, batches, named)
+}
+
+/// Quello che un giro sa prima di leggere i file degli altri.
+struct Plan {
+    /// Fin dove si era letto, per dispositivo.
+    seen: HashMap<String, u64>,
+    /// I dispositivi con cui ha scritto questo database.
+    mine: HashSet<String>,
+    /// Se cercare le righe orfane (vedi `sweep`).
+    sweep: bool,
+    /// Il sync appena acceso: prima si legge cosa hanno gli altri, poi si scrive.
+    pull_first: bool,
+}
+
+/// La prima parte di un giro, con il database: annota quello che parte e dice da dove leggere.
+/// Appena acceso il sync non scrive niente: le righe di questo Mac, magari vecchie, avrebbero
+/// orologi nuovi e vincerebbero su quelle più recenti degli altri.
+fn begin(conn: &Connection, device: &str, dir: &Path) -> Result<Plan> {
+    let pull_first = state_get(conn, "pull_first")?.as_deref() == Some("1");
+    if !pull_first {
+        flush(conn, device, dir)?;
+    }
+    let sweep = sweep_due(conn)?;
+    Ok(Plan { seen: cursors(conn)?, mine: mine(conn, device)?, sweep, pull_first })
+}
+
+/// La seconda parte, di nuovo con il database: applica quello che è arrivato, toglie le righe
+/// orfane, scrive quello che è cambiato qui intanto. Ritorna i meeting toccati.
+fn finish(db: &Db, device: &str, dir: &Path, plan: &Plan, batches: Vec<Batch>, named: Option<Named>) -> Result<Vec<String>> {
+    // quello che si è scritto qui mentre si leggevano i file parte prima: è più recente
+    if !plan.pull_first {
+        flush(db.conn(), device, dir)?;
+    }
     let mut touched = apply(db, device, batches)?;
-    if due {
+    if plan.sweep {
+        // senza tutti i file si rinuncia: rileggere da capo a ogni giro costa troppo, e
+        // «Rileggi i log» ci riprova
         if let Some(named) = named {
-            touched.extend(sweep(db, device, &named)?);
+            touched.extend(sweep(db, &plan.mine, &named)?);
         }
         state_set(db.conn(), "sweep", "0")?;
+    }
+    if plan.pull_first {
+        flush(db.conn(), device, dir)?;
+        state_set(db.conn(), "pull_first", "0")?;
     }
     Ok(touched)
 }
@@ -1257,6 +1498,10 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
         let v = state.vault.read();
         (v.id.clone(), v.min_privacy, v.dir.clone())
     };
+    // un vault diventato blindato dopo aver acceso il sync non manda più niente
+    if min == Privacy::Hardened {
+        return Ok(None);
+    }
     let (dir, device) = {
         let main = state.main.lock();
         let Some(dir) = crate::vaults::sync_dir(&main, &vault_id) else { return Ok(None) };
@@ -1264,35 +1509,26 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
     };
     let same_vault = || state.vault.read().id == vault_id;
     let result = (|| {
-        let (seen, pending_sweep) = {
+        let plan = {
             let db = state.db.lock();
             if !same_vault() {
                 return Ok(None);
             }
-            flush(db.conn(), &device, &dir)?;
-            let due = sweep_due(db.conn())?;
-            (cursors(db.conn())?, due)
+            begin(db.conn(), &device, &dir)?
         };
-        let batches = read_logs(&dir, &device, &seen)?;
-        let named = if pending_sweep { named(&dir, &device, &batches)? } else { None };
+        // i file si leggono senza il database: con iCloud può voler dire aspettare
+        let batches = read_logs(&dir, &plan.mine, &plan.seen)?;
+        let named = if plan.sweep { named(&dir, &plan.mine, &batches)? } else { None };
         let db = state.db.lock();
         if !same_vault() {
             return Ok(None);
         }
-        let mut touched = apply(&db, &device, batches)?;
-        if pending_sweep {
-            // senza tutti i file si rinuncia: rileggere da capo a ogni giro costa troppo, e
-            // «Rileggi i log» ci riprova
-            if let Some(named) = named {
-                touched.extend(sweep(&db, &device, &named)?);
-            }
-            state_set(db.conn(), "sweep", "0")?;
-        }
+        let mut touched = finish(&db, &device, &dir, &plan, batches, named)?;
         if !touched.is_empty() {
             // un meeting arrivato sotto la privacy minima del vault si alza subito
             crate::vaults::enforce(&db, &vault_dir, min).map_err(anyhow::Error::msg)?;
         }
-        let (outgoing, wanted) = (attachment_refs(db.conn(), true)?, attachment_refs(db.conn(), false)?);
+        let (outgoing, wanted) = attachment_refs(db.conn())?;
         drop(db);
         // gli allegati si copiano senza il database in mano
         let (arrived, events) = sync_files(&dir, &vault_dir, &device, &outgoing, &wanted);
@@ -1576,14 +1812,8 @@ mod tests {
 
         let files = |mac: &Mac, vault: &Path| {
             let conn = mac.db.conn();
-            sync_files(
-                &dir,
-                vault,
-                mac.id,
-                &attachment_refs(conn, true).unwrap(),
-                &attachment_refs(conn, false).unwrap(),
-            )
-            .0
+            let (shared, all) = attachment_refs(conn).unwrap();
+            sync_files(&dir, vault, mac.id, &shared, &all).0
         };
         a.sync(&dir);
         assert!(files(&a, &vault_a).is_empty());
@@ -1946,6 +2176,132 @@ mod tests {
         b.sync(&dir);
         assert!(b.meeting(&open.id).is_some());
         assert!(b.meeting(&hardened.id).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_note_hardened_here_does_not_change_from_outside_and_leaves_whole_when_opened() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Riunione", None, &[], None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        // A la blinda e ci scrive; B intanto la cambia
+        a.db.set_privacy(&m.id, Privacy::Hardened).unwrap();
+        a.db.update_meeting(&m.id, None, Some("solo qui"), None, None).unwrap();
+        a.db.add_segment(&m.id, "me", 0, 1000, "detto a voce").unwrap();
+        a.sync(&dir);
+        b.db.update_meeting(&m.id, Some("Titolo di B"), Some("testo di B"), None, None).unwrap();
+        b.sync(&dir);
+        a.sync(&dir);
+        let here = a.meeting(&m.id).unwrap();
+        assert_eq!((here.title.as_str(), here.notes_md.as_str()), ("Riunione", "solo qui"));
+        assert_eq!(here.privacy, Privacy::Hardened);
+        assert!(read_journal(a.db.conn()).iter().any(|e| e.outcome == "private"));
+        assert!(!std::fs::read_dir(dir.join("log/aaa"))
+            .unwrap()
+            .any(|f| std::fs::read_to_string(f.unwrap().path()).unwrap().contains("solo qui")));
+
+        // riaperta, parte tutta: testo, titolo e trascrizione
+        a.db.set_privacy(&m.id, Privacy::Open).unwrap();
+        a.sync(&dir);
+        b.sync(&dir);
+        let there = b.meeting(&m.id).unwrap();
+        assert_eq!((there.title.as_str(), there.notes_md.as_str()), ("Riunione", "solo qui"));
+        assert_eq!(b.db.segments(&m.id).unwrap()[0].text, "detto a voce");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn turning_sync_on_again_reads_first_and_does_not_cover_newer_changes() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Prima", None, &[], None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        // A spegne il sync; B cambia il titolo; A lo riaccende con la sua copia vecchia
+        disable(&a.db).unwrap();
+        b.db.update_meeting(&m.id, Some("Dopo"), None, None, None).unwrap();
+        b.sync(&dir);
+        enable(&a.db, &dir).unwrap();
+        a.sync(&dir);
+        b.sync(&dir);
+        assert_eq!(a.meeting(&m.id).unwrap().title, "Dopo");
+        assert_eq!(b.meeting(&m.id).unwrap().title, "Dopo");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_new_folder_starts_its_log_from_one() {
+        let (old, new) = (folder(), folder());
+        let a = Mac::new("aaa", &old);
+        for title in ["uno", "due", "tre"] {
+            a.db.create_meeting(title, None, &[], None).unwrap();
+            a.sync(&old);
+        }
+        disable(&a.db).unwrap();
+        enable(&a.db, &new).unwrap();
+        a.sync(&new);
+        assert!(new.join("log/aaa/0000000001.jsonl").is_file());
+        let b = Mac::new("bbb", &new);
+        b.sync(&new);
+        assert_eq!(b.db.list_meetings(None).unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(old);
+        let _ = std::fs::remove_dir_all(new);
+    }
+
+    #[test]
+    fn a_device_folder_without_files_removes_nothing() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Resta", None, &[], None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        // i file di A spariscono dalla cartella (svuotata, o iCloud non li elenca ancora)
+        for f in std::fs::read_dir(dir.join("log/aaa")).unwrap() {
+            std::fs::remove_file(f.unwrap().path()).unwrap();
+        }
+        reread(b.db.conn()).unwrap();
+        b.sync(&dir);
+        assert!(b.meeting(&m.id).is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn groups_with_the_same_name_from_two_macs_both_arrive() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let b = Mac::new("bbb", &dir);
+        let kind = crate::models::GroupKind::Team;
+        a.db.save_group("", "Team", "", "", None, kind, &["Anna".into()], &[]).unwrap();
+        b.db.save_group("", "Team", "", "", None, kind, &["Luca".into()], &[]).unwrap();
+        a.sync(&dir);
+        b.sync(&dir);
+        a.sync(&dir);
+        for mac in [&a, &b] {
+            let mut names: Vec<String> = mac.db.list_groups().unwrap().into_iter().map(|g| g.name).collect();
+            names.sort();
+            assert_eq!(names, vec!["Team", "Team (2)"]);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_clock_from_the_future_is_ignored() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Giusto", None, &[], None).unwrap();
+        a.sync(&dir);
+        let far = format!("{:013}.00000.ccc", now_ms() + 30 * 86_400_000);
+        let op = Op { hlc: far, e: "meeting".into(), k: m.id.clone(), f: Map::from_iter([("title".into(), Value::from("Dal futuro"))]), ..Default::default() };
+        std::fs::create_dir_all(dir.join("log/ccc")).unwrap();
+        std::fs::write(dir.join("log/ccc/0000000001.jsonl"), serde_json::to_string(&op).unwrap() + "\n").unwrap();
+        a.sync(&dir);
+        assert_eq!(a.meeting(&m.id).unwrap().title, "Giusto");
+        assert!(read_journal(a.db.conn()).iter().any(|e| e.outcome == "clock"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

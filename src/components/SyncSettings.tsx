@@ -168,6 +168,8 @@ const outcomeLabel = (e: SyncEvent) =>
     ok: e.kind === "file-sent" ? t("inviato") : t("ricevuto"),
     error: t("errore"),
     removed: t("tolta da questo Mac"),
+    private: t("blindata qui: non cambia"),
+    clock: t("ignorata: l'orologio dell'altro Mac è avanti"),
   })[e.outcome] ?? e.outcome;
 
 /**
@@ -183,7 +185,9 @@ function Journal({ events }: { events: SyncEvent[] }) {
           <li
             key={i}
             className={
-              "sync-event " + e.kind + (["error", "unknown", "missing"].includes(e.outcome) ? " bad" : "")
+              "sync-event " +
+              e.kind +
+              (["error", "unknown", "missing", "clock"].includes(e.outcome) ? " bad" : "")
             }
           >
             <span className="sync-when muted" title={`${dayLabel(e.at)} ${time(e.at)}`}>

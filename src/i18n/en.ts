@@ -1034,6 +1034,8 @@ const en: Record<string, string> = {
   ricevuto: "received",
   errore: "error",
   "tolta da questo Mac": "removed from this Mac",
+  "blindata qui: non cambia": "hardened here: unchanged",
+  "ignorata: l'orologio dell'altro Mac è avanti": "ignored: the other Mac's clock is ahead",
   "Ultime operazioni ({n})": "Latest operations ({n})",
   Inviata: "Sent",
   Ricevuta: "Received",

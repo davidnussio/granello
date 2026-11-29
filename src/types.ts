@@ -84,7 +84,7 @@ export interface SyncEvent {
   /** Il titolo della nota, il nome della persona o del gruppo, il nome del file, l'errore. */
   label: string;
   fields: string[];
-  /** Com'è andata: "new", "applied", "changed", "conflict", "deleted", "already", "older", "missing", "unknown", "ok", "error", "removed"… */
+  /** Com'è andata: "new", "applied", "changed", "conflict", "deleted", "already", "older", "missing", "unknown", "ok", "error", "removed", "private", "clock"… */
   outcome: string;
 }
 

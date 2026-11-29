@@ -1297,6 +1297,9 @@ impl Db {
             "UPDATE people_groups SET parent_id = (SELECT parent_id FROM people_groups WHERE id = ?1) WHERE parent_id = ?1",
             [id],
         )?;
+        // due gruppi uno dentro l'altro (spostati insieme su due Mac): quello che resta non sta
+        // dentro sé stesso
+        self.conn.execute("UPDATE people_groups SET parent_id = NULL WHERE parent_id = id", [])?;
         for m in self.group_meetings(id)? {
             let current: String = self.conn.query_row("SELECT group_ids FROM meetings WHERE id = ?1", [&m], |r| r.get(0))?;
             let mut ids: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
