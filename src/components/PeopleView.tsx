@@ -1566,6 +1566,11 @@ export default function PeopleView({
             setDetails(null);
             setScope(id);
           }}
+          onLeaveGroup={(g) => {
+            void changeMembers(g, [], [details.name]).then(
+              (saved) => saved && toast(t("1 persona tolta da «{name}»", { name: g.name })),
+            );
+          }}
           onSaved={(list) => {
             setDetails(null);
             setPeople(list);

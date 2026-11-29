@@ -14,6 +14,8 @@ interface Props {
   onSaved: (people: Person[]) => void;
   /** Apre un gruppo nella pagina Persone. */
   onOpenGroup: (id: string) => void;
+  /** Toglie la persona da un gruppo (e da quelli dentro). */
+  onLeaveGroup: (group: Group) => void;
 }
 
 const noSuggestions = async () => [];
@@ -23,7 +25,7 @@ const noSuggestions = async () => [];
  * soprannome, come la scrive il calendario). Gli altri nomi servono a riconoscerla: scritta così
  * tra i partecipanti, o arrivata così dal calendario, è lei.
  */
-export default function PersonDialog({ person, groups, onClose, onSaved, onOpenGroup }: Props) {
+export default function PersonDialog({ person, groups, onClose, onSaved, onOpenGroup, onLeaveGroup }: Props) {
   const [name, setName] = useState(person.name);
   const [email, setEmail] = useState(person.email ?? "");
   const [role, setRole] = useState(person.role);
@@ -110,18 +112,21 @@ export default function PersonDialog({ person, groups, onClose, onSaved, onOpenG
             <span>{t("Gruppi")}</span>
             <div className="people-chips wrap">
               {member.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className="people-chip"
-                  title={projectTitle(g.id, groups)}
-                  onClick={() => onOpenGroup(g.id)}
-                >
-                  <span className="people-chip-main">
+                <span key={g.id} className="people-chip" title={projectTitle(g.id, groups)}>
+                  <button type="button" className="people-chip-main" onClick={() => onOpenGroup(g.id)}>
                     <ProjectDot project={g} />
                     {groupLabel(g.id, groups)}
-                  </span>
-                </button>
+                  </button>
+                  <button
+                    type="button"
+                    className="people-chip-x"
+                    aria-label={t("Togli {person} da «{name}»", { person: person.name, name: g.name })}
+                    title={t("Togli da «{name}»", { name: g.name })}
+                    onClick={() => onLeaveGroup(g)}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
             </div>
           </div>
