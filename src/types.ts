@@ -152,6 +152,8 @@ export interface Group {
 }
 
 /** Fino a quanti membri un gruppo nuovo è un team (oltre, un pubblico). */
+/** Quante persone può avere un gruppo (come nel backend). */
+export const MAX_GROUP_MEMBERS = 2000;
 /** Quanti partecipanti può avere una nota (come `MAX_ATTENDEES` nel backend). */
 export const MAX_ATTENDEES = 100;
 export const TEAM_SIZE = 15;

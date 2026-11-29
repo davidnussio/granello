@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
-import type { Duplicate, Group, ImportedPerson, Person, SuggestedGroup } from "../types";
+import {
+  MAX_GROUP_MEMBERS,
+  type Duplicate,
+  type Group,
+  type ImportedPerson,
+  type Person,
+  type SuggestedGroup,
+} from "../types";
 import { dayLabel, sameDay, shortWhen } from "../format";
 import { t } from "../i18n";
 import {
@@ -595,9 +602,19 @@ export default function PeopleView({
       if (group) {
         const names = list.map((p) => all.find((x) => same(x.name, p.name))?.name ?? p.name);
         const before = group.members.length;
+        const intended = names.filter((n) => !group.members.some((m) => same(m, n))).length;
         const saved = await api.changeGroupMembers(group.id, names, []);
         await reloadGroups();
-        toast(added(saved.members.length - before, group.name));
+        const got = saved.members.length - before;
+        toast(
+          got < intended
+            ? t("{n} persone non aggiunte a «{name}»: un gruppo ha al massimo {max} persone.", {
+                n: intended - got,
+                name: group.name,
+                max: MAX_GROUP_MEMBERS,
+              })
+            : added(got, group.name),
+        );
       } else
         toast(fresh.length === 1 ? t("1 persona aggiunta") : t("{n} persone aggiunte", { n: fresh.length }));
       setQuery("");

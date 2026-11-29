@@ -1166,6 +1166,8 @@ const en: Record<string, string> = {
   "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.":
     "Paste the recipients of an email (even all on one line, as Outlook copies them), a spreadsheet column or one name per line. People already in your list are recognised by email or name.",
   "1 persona: {names}": "1 person: {names}",
+  "{n} persone non aggiunte a «{name}»: un gruppo ha al massimo {max} persone.":
+    "{n} people not added to “{name}”: a group has at most {max} people.",
   "{n} persone non aggiunte: una nota ha al massimo {max} partecipanti. Per un gruppo così grande scegli «pubblico».":
     "{n} people not added: a note has at most {max} attendees. For a group this large choose “audience”.",
   "{n} persone: {names}": "{n} people: {names}",

@@ -86,6 +86,7 @@ pub fn parse_csv(text: &str) -> Vec<Row> {
     let group = find(&["gruppo", "gruppi", "group", "groups", "team", "reparto", "department", "dipartimento"]);
     let has_head = full.is_some() || first_name.is_some() || email.is_some();
     let mut out: Vec<Row> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for line in lines.iter().skip(usize::from(has_head)) {
         let row = cells(line, sep);
         let at = |i: Option<usize>| i.and_then(|i| row.get(i)).map(String::as_str).unwrap_or("").to_string();
@@ -124,8 +125,11 @@ pub fn parse_csv(text: &str) -> Vec<Row> {
         } else {
             name
         };
-        if name.is_empty() || out.iter().any(|r| r.name.eq_ignore_ascii_case(&name)) {
+        if name.is_empty() || !seen.insert(name.to_lowercase()) {
             continue;
+        }
+        if out.len() >= MAX_ROWS {
+            break;
         }
         let groups = at(group).split(['|', ';']).map(str::trim).filter(|g| !g.is_empty()).map(String::from).collect();
         out.push(Row { name, email: mail, role: at(role), groups });
@@ -135,9 +139,19 @@ pub fn parse_csv(text: &str) -> Vec<Row> {
 
 // ---------- vCard ----------
 
+/// Al massimo tante persone da un file: una rubrica, non un elenco telefonico.
+pub const MAX_ROWS: usize = 20_000;
+
 /// Le persone di un file vCard (.vcf), anche esportato da Contatti, Google o Outlook: nome
 /// (FN, o N se manca) e la prima email. Senza doppioni e senza voci senza nome.
+#[cfg(test)]
 pub fn parse_vcard(text: &str) -> Vec<Found> {
+    parse_vcard_rows(text).into_iter().map(|r| (r.name, r.email)).collect()
+}
+
+/// Come `parse_vcard`, con il ruolo (TITLE) e i gruppi (CATEGORIES, le etichette di Google e di
+/// Contatti).
+pub fn parse_vcard_rows(text: &str) -> Vec<Row> {
     // le righe lunghe continuano nella riga dopo, che comincia con uno spazio o un tab
     let mut lines: Vec<String> = Vec::new();
     for raw in text.lines() {
@@ -150,8 +164,17 @@ pub fn parse_vcard(text: &str) -> Vec<Found> {
         lines.push(raw.to_string());
     }
 
-    let mut out: Vec<Found> = Vec::new();
-    let mut card: Option<(Option<String>, Option<String>, Option<String>)> = None;
+    #[derive(Default)]
+    struct Card {
+        full: Option<String>,
+        structured: Option<String>,
+        email: Option<String>,
+        title: String,
+        groups: Vec<String>,
+    }
+    let mut out: Vec<Row> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut card: Option<Card> = None;
     for line in lines {
         let Some((key, value)) = line.split_once(':') else { continue };
         // "item1.EMAIL;TYPE=INTERNET" → "EMAIL"
@@ -160,19 +183,37 @@ pub fn parse_vcard(text: &str) -> Vec<Found> {
         let quoted_printable = key.to_ascii_uppercase().contains("QUOTED-PRINTABLE");
         let value = if quoted_printable { decode_qp(value) } else { value.to_string() };
         match prop.as_str() {
-            "BEGIN" if value.trim().eq_ignore_ascii_case("VCARD") => card = Some((None, None, None)),
+            "BEGIN" if value.trim().eq_ignore_ascii_case("VCARD") => card = Some(Card::default()),
             "END" if value.trim().eq_ignore_ascii_case("VCARD") => {
-                if let Some((full, structured, email)) = card.take() {
-                    let name = full.filter(|n| !n.is_empty()).or(structured).unwrap_or_default();
+                if let Some(c) = card.take() {
+                    let name = c.full.filter(|n| !n.is_empty()).or(c.structured).unwrap_or_default();
                     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-                    if !name.is_empty() && name.chars().count() <= 80 && !out.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) {
-                        out.push((name, email));
+                    if !name.is_empty() && name.chars().count() <= 80 && seen.insert(name.to_lowercase()) {
+                        out.push(Row { name, email: c.email, role: c.title, groups: c.groups });
+                        if out.len() >= MAX_ROWS {
+                            break;
+                        }
                     }
                 }
             }
             "FN" => {
                 if let Some(c) = card.as_mut() {
-                    c.0 = Some(unescape(&value).trim().to_string());
+                    c.full = Some(unescape(&value).trim().to_string());
+                }
+            }
+            "TITLE" => {
+                if let Some(c) = card.as_mut() {
+                    c.title = unescape(&value).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
+                }
+            }
+            "CATEGORIES" => {
+                if let Some(c) = card.as_mut() {
+                    // «myContacts» è l'etichetta che Google mette a tutti: non è un gruppo
+                    c.groups = split_unescaped(&value, ',')
+                        .iter()
+                        .map(|g| unescape(g).trim().to_string())
+                        .filter(|g| !g.is_empty() && !g.eq_ignore_ascii_case("myContacts") && !g.eq_ignore_ascii_case("starred"))
+                        .collect();
                 }
             }
             "N" => {
@@ -183,15 +224,15 @@ pub fn parse_vcard(text: &str) -> Vec<Found> {
                     let family = parts.first().cloned().unwrap_or_default();
                     let joined = format!("{given} {family}").trim().to_string();
                     if !joined.is_empty() {
-                        c.1 = Some(joined);
+                        c.structured = Some(joined);
                     }
                 }
             }
             "EMAIL" => {
                 if let Some(c) = card.as_mut() {
                     let email = unescape(&value).trim().to_string();
-                    if c.2.is_none() && email.contains('@') {
-                        c.2 = Some(email);
+                    if c.email.is_none() && email.contains('@') {
+                        c.email = Some(email);
                     }
                 }
             }
@@ -424,6 +465,12 @@ BEGIN:VCARD\r\nVERSION:3.0\r\nTEL:+41 91 000 00 00\r\nEND:VCARD\r\n";
             ]
         );
         assert!(parse_vcard("non è una vcard").is_empty());
+
+        // ruolo ed etichette (Google, Contatti), senza quelle che Google mette a tutti
+        let rows = parse_vcard_rows(
+            "BEGIN:VCARD\r\nFN:Anna Villa\r\nTITLE:Supporto clienti\r\nCATEGORIES:Team Mobile,myContacts\r\nEND:VCARD\r\n",
+        );
+        assert_eq!((rows[0].role.as_str(), rows[0].groups.clone()), ("Supporto clienti", vec!["Team Mobile".to_string()]));
     }
 
     #[test]

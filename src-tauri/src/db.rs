@@ -1124,6 +1124,9 @@ impl Db {
                 .filter(|before| before != name)
         };
         let id = if id.is_empty() { uuid::Uuid::new_v4().to_string() } else { id.to_string() };
+        // un altro nome di una persona in rubrica diventa il suo nome
+        let members = self.canonical_names(members)?;
+        let members = members.as_slice();
         let tx = self.conn.unchecked_transaction()?;
         self.conn.execute(
             "INSERT INTO people_groups (id, name, color, description, parent_id, kind, members, created_at, emails)
@@ -1252,7 +1255,12 @@ impl Db {
             }
             out.push(SuggestedGroup {
                 name: suggested_name(&these.iter().map(|n| (n.title.as_str(), n.tags.as_slice())).collect::<Vec<_>>())
-                    .unwrap_or_else(|| set.iter().map(|p| display(p)).collect::<Vec<_>>().join(", ")),
+                    // senza un tag o una parola comune, un nome neutro: i nomi delle persone in un
+                    // nome di gruppo finirebbero nei prompt (dove vanno i gruppi, mai i membri)
+                    .unwrap_or_else(|| {
+                        let n = set.len();
+                        crate::trf!("Gruppo di {n} persone", "Group of {n} people")
+                    }),
                 members: set.iter().map(|p| display(p)).collect(),
                 meetings: these.len() as i64,
                 recurring: false,
@@ -1279,13 +1287,16 @@ impl Db {
 
     /// Aggiunge e toglie membri a un gruppo (la selezione multipla della pagina Persone).
     pub fn change_group_members(&self, id: &str, add: &[String], remove: &[String]) -> Result<Group> {
+        // un altro nome di una persona in rubrica diventa il suo nome
+        let add = self.canonical_names(add)?;
+        let add = add.as_slice();
         let tx = self.conn.unchecked_transaction()?;
         let current: String = self
             .conn
             .query_row("SELECT members FROM people_groups WHERE id = ?1", [id], |r| r.get(0))
             .optional()?
             .ok_or_else(|| crate::tra!("Gruppo non trovato: ricarica l'elenco.", "Group not found: reload the list."))?;
-        let out = |m: &String| remove.iter().any(|r| r.eq_ignore_ascii_case(m));
+        let out = |m: &String| remove.iter().any(|r| same_name(r, m));
         // chi esce da un gruppo esce anche da quelli dentro: chi è in «Leit» è anche in «AETD»
         if !remove.is_empty() {
             let inner: Vec<(String, String)> = {
@@ -1308,10 +1319,16 @@ impl Db {
                 }
             }
         }
-        let mut members: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
+        // un elenco che non si legge non si sovrascrive con i soli nomi nuovi: si perderebbero gli altri
+        let mut members: Vec<String> = serde_json::from_str(&current).map_err(|_| {
+            crate::tra!(
+                "I membri di questo gruppo non si leggono: ricarica l'elenco e riprova.",
+                "This group's members can't be read: reload the list and try again."
+            )
+        })?;
         members.retain(|m| !out(m));
         for name in add {
-            if !members.iter().any(|m| m.eq_ignore_ascii_case(name)) && members.len() < MAX_GROUP_MEMBERS {
+            if !members.iter().any(|m| same_name(m, name)) && members.len() < MAX_GROUP_MEMBERS {
                 members.push(name.clone());
             }
         }
@@ -1409,12 +1426,12 @@ impl Db {
         };
         for (id, json) in rows {
             let list: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
-            if !list.iter().any(|m| m.trim().eq_ignore_ascii_case(old)) {
+            if !list.iter().any(|m| same_name(m.trim(), old)) {
                 continue;
             }
             let mut renamed: Vec<String> = Vec::new();
             for m in list {
-                let m = if m.trim().eq_ignore_ascii_case(old) {
+                let m = if same_name(m.trim(), old) {
                     match new {
                         Some(n) => n.to_string(),
                         None => continue,
@@ -1422,7 +1439,7 @@ impl Db {
                 } else {
                     m
                 };
-                if !renamed.iter().any(|x| x.eq_ignore_ascii_case(&m)) {
+                if !renamed.iter().any(|x| same_name(x, &m)) {
                     renamed.push(m);
                 }
             }
@@ -1659,8 +1676,8 @@ impl Db {
                 let list: Vec<String> = serde_json::from_str(&attendees).unwrap_or_default();
                 let mut renamed: Vec<String> = Vec::new();
                 for a in list {
-                    let a = if a.trim().eq_ignore_ascii_case(old) { new.to_string() } else { a };
-                    if !renamed.iter().any(|x| x.eq_ignore_ascii_case(&a)) {
+                    let a = if same_name(a.trim(), old) { new.to_string() } else { a };
+                    if !renamed.iter().any(|x| same_name(x, &a)) {
                         renamed.push(a);
                     }
                 }
@@ -1700,27 +1717,47 @@ impl Db {
     /// Il nome in rubrica per chi è scritto in un altro modo: uno dei suoi altri nomi, o la sua
     /// email. Chi non si riconosce resta com'è.
     pub fn canonical_people(&self, people: &[(String, Option<String>)]) -> Result<Vec<(String, Option<String>)>> {
-        let known = self.list_people()?;
+        // solo nome, altri nomi ed email: contare le note di tutti (`list_people`) qui non serve,
+        // e succede a ogni modifica dei partecipanti
+        let known = self.directory()?;
         let mut out: Vec<(String, Option<String>)> = Vec::new();
         for (name, email) in people {
-            let found = known.iter().find(|p| p.name.eq_ignore_ascii_case(name.trim())).or_else(|| {
-                known
-                    .iter()
-                    .find(|p| p.aliases.iter().any(|a| a.eq_ignore_ascii_case(name.trim())))
-                    .or_else(|| {
-                        let email = email.as_deref()?;
-                        known.iter().find(|p| p.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(email)))
-                    })
+            let found = known.iter().find(|p| same_name(&p.0, name.trim())).or_else(|| {
+                known.iter().find(|p| p.1.iter().any(|a| same_name(a, name.trim()))).or_else(|| {
+                    let email = email.as_deref()?;
+                    known.iter().find(|p| p.2.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(email)))
+                })
             });
             let pair = match found {
-                Some(p) => (p.name.clone(), email.clone().or_else(|| p.email.clone())),
+                Some(p) => (p.0.clone(), email.clone().or_else(|| p.2.clone())),
                 None => (name.clone(), email.clone()),
             };
-            if !out.iter().any(|(n, _)| n.eq_ignore_ascii_case(&pair.0)) {
+            if !out.iter().any(|(n, _)| same_name(n, &pair.0)) {
                 out.push(pair);
             }
         }
         Ok(out)
+    }
+
+    /// La rubrica in breve: nome, altri nomi, email.
+    fn directory(&self) -> Result<Vec<Entry>> {
+        let mut stmt = self.conn.prepare("SELECT name, aliases, email FROM people")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (name, aliases, email) = row?;
+            out.push((name, serde_json::from_str(&aliases).unwrap_or_default(), email));
+        }
+        Ok(out)
+    }
+
+    /// I nomi come sono in rubrica: «E. Rossi», un altro nome di Elena Rossi, diventa «Elena
+    /// Rossi». Senza doppioni.
+    pub fn canonical_names(&self, names: &[String]) -> Result<Vec<String>> {
+        let pairs: Vec<(String, Option<String>)> = names.iter().map(|n| (n.clone(), None)).collect();
+        Ok(self.canonical_people(&pairs)?.into_iter().map(|(n, _)| n).collect())
     }
 
     /// Coppie di persone che sembrano la stessa: stessa email, stesso nome scritto diversamente
@@ -1778,40 +1815,36 @@ impl Db {
                     continue;
                 }
                 let leaf = path.join("/");
-                match members.iter_mut().find(|(p, _)| p.eq_ignore_ascii_case(&leaf)) {
+                match members.iter_mut().find(|(p, _)| same_name(p, &leaf)) {
                     Some((_, list)) => list.push(name.clone()),
                     None => members.push((leaf, vec![name.clone()])),
                 }
             }
         }
+        // quante persone ha ogni ramo del file: anche un gruppo di mezzo («Azienda» in
+        // «Azienda/Vendite») diventa un pubblico se è grande
+        let mut under: HashMap<String, HashSet<String>> = HashMap::new();
+        for (path, names) in &members {
+            let parts: Vec<&str> = path.split('/').collect();
+            for d in 1..=parts.len() {
+                under.entry(parts[..d].join("/").to_lowercase()).or_default().extend(names.iter().map(|n| n.to_lowercase()));
+            }
+        }
         for (path, names) in members {
             let mut parent: Option<String> = None;
-            let parts: Vec<&str> = path.split('/').collect();
+            // al massimo 8 livelli, nomi lunghi come quelli scritti a mano
+            let parts: Vec<String> = path.split('/').take(8).map(|p| p.chars().take(80).collect()).collect();
             for (depth, part) in parts.iter().enumerate() {
-                let existing: Option<(String, String)> = self
-                    .conn
-                    .query_row("SELECT id, members FROM people_groups WHERE name = ?1", [part], |r| Ok((r.get(0)?, r.get(1)?)))
-                    .optional()?;
                 let last = depth == parts.len() - 1;
-                let id = match existing {
-                    Some((id, _)) => id,
-                    None => {
-                        let id = uuid::Uuid::new_v4().to_string();
-                        let size = if last { names.len() } else { 0 };
-                        let kind = if size > crate::models::TEAM_SIZE { GroupKind::Audience } else { GroupKind::Team };
-                        self.conn.execute(
-                            "INSERT INTO people_groups (id, name, parent_id, kind, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                            params![id, part, parent, kind.as_str(), now],
-                        )?;
-                        id
-                    }
-                };
+                let size = under.get(&parts[..=depth].join("/").to_lowercase()).map_or(0, HashSet::len);
+                let kind = if size > crate::models::TEAM_SIZE { GroupKind::Audience } else { GroupKind::Team };
+                let id = self.import_group(part, parent.as_deref(), kind, now)?;
                 if last {
                     let current: String =
                         self.conn.query_row("SELECT members FROM people_groups WHERE id = ?1", [&id], |r| r.get(0))?;
                     let mut list: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
                     for n in &names {
-                        if !list.iter().any(|m| m.eq_ignore_ascii_case(n)) && list.len() < MAX_GROUP_MEMBERS {
+                        if !list.iter().any(|m| same_name(m, n)) && list.len() < MAX_GROUP_MEMBERS {
                             list.push(n.clone());
                         }
                     }
@@ -1825,6 +1858,45 @@ impl Db {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// Il gruppo di un percorso importato: quello con questo nome in questo posto, o uno nuovo.
+    /// Se il nome è già preso in un altro ramo, il gruppo nuovo porta il nome del genitore
+    /// («Vendite (Clienti)»): le persone di un file non finiscono nel gruppo di un altro ramo.
+    fn import_group(&self, name: &str, parent: Option<&str>, kind: GroupKind, now: i64) -> Result<String> {
+        let parent_name: Option<String> = match parent {
+            Some(p) => self.conn.query_row("SELECT name FROM people_groups WHERE id = ?1", [p], |r| r.get(0)).optional()?,
+            None => None,
+        };
+        let mut candidates = vec![name.to_string()];
+        if let Some(pn) = &parent_name {
+            candidates.push(format!("{name} ({pn})"));
+        }
+        candidates.extend((2..100).map(|n| format!("{name} ({n})")));
+        for candidate in candidates {
+            let found: Option<(String, Option<String>)> = self
+                .conn
+                .query_row("SELECT id, parent_id FROM people_groups WHERE name = ?1", [&candidate], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .optional()?;
+            match found {
+                Some((id, p)) if p.as_deref() == parent => return Ok(id),
+                Some(_) => continue,
+                None => {
+                    let id = uuid::Uuid::new_v4().to_string();
+                    self.conn.execute(
+                        "INSERT INTO people_groups (id, name, parent_id, kind, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![id, candidate, parent, kind.as_str(), now],
+                    )?;
+                    return Ok(id);
+                }
+            }
+        }
+        Err(crate::tra!(
+            "Troppi gruppi con il nome «{name}»: rinominane qualcuno e riprova.",
+            "Too many groups named \"{name}\": rename some of them and try again."
+        ))
     }
 
     /// Il meeting con la descrizione dei suoi gruppi, pronto per un prompt.
@@ -2267,7 +2339,7 @@ impl Db {
         let mut new_people: Vec<String> = Vec::new();
         for name in notes.iter().flat_map(|n| &n.attendees) {
             let known: bool = self.conn.query_row("SELECT COUNT(*) > 0 FROM people WHERE name = ?1", [name], |r| r.get(0))?;
-            if !known && !new_people.iter().any(|p| p.eq_ignore_ascii_case(name)) {
+            if !known && !new_people.iter().any(|p| same_name(p, name)) {
                 new_people.push(name.clone());
             }
         }
@@ -2737,7 +2809,7 @@ fn clean_aliases(list: Vec<String>, name: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for raw in list {
         let alias: String = raw.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
-        if alias.is_empty() || alias.eq_ignore_ascii_case(name) || out.iter().any(|o| o.eq_ignore_ascii_case(&alias)) {
+        if alias.is_empty() || same_name(&alias, name) || out.iter().any(|o| same_name(o, &alias)) {
             continue;
         }
         out.push(alias);
@@ -2750,22 +2822,42 @@ fn clean_aliases(list: Vec<String>, name: &str) -> Vec<String> {
 
 /// Un nome per confrontarlo con un altro: minuscolo, senza accenti né punteggiatura, con le parole
 /// in ordine («Rossi, Elena» e «elena rossi» sono uguali).
+/// Una persona della rubrica in breve: nome, altri nomi, email.
+type Entry = (String, Vec<String>, Option<String>);
+
 fn name_key(name: &str) -> String {
-    let plain: String = name
-        .to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' => 'a',
-            'è' | 'é' | 'ê' | 'ë' => 'e',
-            'ì' | 'í' | 'î' | 'ï' => 'i',
-            'ò' | 'ó' | 'ô' | 'ö' | 'õ' => 'o',
-            'ù' | 'ú' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            'ñ' => 'n',
-            c if c.is_alphanumeric() => c,
-            _ => ' ',
-        })
-        .collect();
+    let mut plain = String::new();
+    for c in name.to_lowercase().chars() {
+        // gli accenti scritti come segno a parte («u» + «¨», come li salvano alcune rubriche) si tolgono
+        if ('\u{0300}'..='\u{036f}').contains(&c) {
+            continue;
+        }
+        let folded: &str = match c {
+            'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => "e",
+            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => "i",
+            'ò' | 'ó' | 'ô' | 'ö' | 'õ' | 'ø' | 'ō' | 'ő' => "o",
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => "u",
+            'ç' | 'ć' | 'č' => "c",
+            'ñ' | 'ń' | 'ň' => "n",
+            'š' | 'ś' | 'ş' => "s",
+            'ž' | 'ź' | 'ż' => "z",
+            'ł' => "l",
+            'ř' => "r",
+            'ď' => "d",
+            'ť' => "t",
+            'ý' | 'ÿ' => "y",
+            'ß' => "ss",
+            'æ' => "ae",
+            'œ' => "oe",
+            c if c.is_alphanumeric() => {
+                plain.push(c);
+                continue;
+            }
+            _ => " ",
+        };
+        plain.push_str(folded);
+    }
     let mut words: Vec<&str> = plain.split_whitespace().collect();
     words.sort_unstable();
     words.join(" ")
@@ -3142,6 +3234,43 @@ mod tests {
         db.delete_group(&team.id).unwrap();
         assert!(db.get_meeting(&m.id).unwrap().unwrap().group_ids.is_empty());
         assert!(db.list_meetings(Some("Squadra")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn imported_paths_keep_their_place_and_aliases_join_as_the_person() {
+        let db = Db::open_in_memory().unwrap();
+        let row = |name: &str, group: &str| ImportedPerson {
+            name: name.into(),
+            email: None,
+            role: String::new(),
+            groups: vec![group.into()],
+            known: false,
+        };
+        db.import_people(&[row("Anna", "Azienda/Vendite"), row("Marco", "Clienti/Vendite")]).unwrap();
+        let groups = db.list_groups().unwrap();
+        let by = |n: &str| groups.iter().find(|g| g.name == n).unwrap().clone();
+        assert_eq!(by("Vendite").members, vec!["Anna"]);
+        assert_eq!(by("Vendite").parent_id, Some(by("Azienda").id));
+        // lo stesso nome in un altro ramo: un gruppo suo, non quello di «Azienda»
+        assert_eq!(by("Vendite (Clienti)").members, vec!["Marco"]);
+        assert_eq!(by("Vendite (Clienti)").parent_id, Some(by("Clienti").id));
+
+        // un altro nome di una persona entra nel gruppo come la persona
+        let elena = {
+            db.upsert_people(&[("Elena Rossi".into(), None)]).unwrap();
+            db.list_people().unwrap().into_iter().find(|p| p.name == "Elena Rossi").unwrap()
+        };
+        db.update_person_details(elena.id, "Elena Rossi", None, None, Some(&["E. Rossi".to_string()])).unwrap();
+        let g = db.change_group_members(&by("Vendite").id, &["E. Rossi".into()], &[]).unwrap();
+        assert_eq!(g.members, vec!["Anna", "Elena Rossi"]);
+        assert!(db.list_people().unwrap().iter().all(|p| p.name != "E. Rossi"));
+    }
+
+    #[test]
+    fn names_compare_with_accents_and_any_case() {
+        assert!(same_name("ÉLODIE", "élodie"));
+        assert_eq!(name_key("Müller Jürgen"), name_key("Jurgen Mu\u{0308}ller"));
+        assert_eq!(name_key("Łukasz Szczęsny"), name_key("Lukasz Szczesny"));
     }
 
     #[test]

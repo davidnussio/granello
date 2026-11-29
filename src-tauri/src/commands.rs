@@ -311,7 +311,7 @@ pub fn update_meeting_meta(
         let people: Vec<(String, Option<String>)> = normalize_names(names, 80, MAX_ATTENDEES)
             .into_iter()
             .map(|name| {
-                let email = known_emails.iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)).and_then(|(_, e)| e.clone());
+                let email = known_emails.iter().find(|(n, _)| same_name(n, &name)).and_then(|(_, e)| e.clone());
                 // con la rubrica del Mac attiva, l'email di chi in Granello non ne ha ancora una
                 let email = email.or_else(|| {
                     (from_contacts && db.person_email(&name).ok().flatten().is_none())
@@ -345,7 +345,7 @@ fn calendar_people(state: &AppState) -> Vec<(String, Option<String>)> {
             let mut people: Vec<(String, Option<String>)> = Vec::new();
             for ics in c.feeds.iter().filter(|f| f.enabled).filter_map(|f| f.ics.as_deref()) {
                 for (name, email) in calendar::all_attendees(ics) {
-                    if !people.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) {
+                    if !people.iter().any(|(n, _)| same_name(n, &name)) {
                         people.push((name, email));
                     }
                 }
@@ -648,17 +648,20 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
         )
         .into());
     }
-    let bytes = std::fs::read(&path).map_err(err)?;
-    let text = String::from_utf8_lossy(&bytes);
-    // un vCard comincia con BEGIN:VCARD; tutto il resto si legge come un elenco CSV
-    let rows: Vec<contacts::Row> = if text.trim_start().to_ascii_uppercase().starts_with("BEGIN:VCARD") {
-        contacts::parse_vcard(&text)
-            .into_iter()
-            .map(|(name, email)| contacts::Row { name, email, ..Default::default() })
-            .collect()
-    } else {
-        contacts::parse_csv(&text)
-    };
+    // leggere un file grande non ferma il resto dell'app
+    let rows: Vec<contacts::Row> = tokio::task::spawn_blocking(move || -> std::io::Result<Vec<contacts::Row>> {
+        let bytes = std::fs::read(&path)?;
+        let text = String::from_utf8_lossy(&bytes);
+        // un vCard comincia con BEGIN:VCARD; tutto il resto si legge come un elenco CSV
+        Ok(if text.trim_start().to_ascii_uppercase().starts_with("BEGIN:VCARD") {
+            contacts::parse_vcard_rows(&text)
+        } else {
+            contacts::parse_csv(&text)
+        })
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)?;
     if rows.is_empty() {
         return Err(tr(
             "Nel file non ci sono contatti con un nome: scegli un file .vcf (da Contatti, Google o Outlook) o un CSV con una colonna per il nome.",
@@ -670,7 +673,7 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     Ok(Some(
         rows.into_iter()
             .map(|r| ImportedPerson {
-                known: known.iter().any(|p| p.name.eq_ignore_ascii_case(&r.name)),
+                known: known.iter().any(|p| same_name(&p.name, &r.name)),
                 name: r.name,
                 email: r.email,
                 role: r.role,
@@ -754,7 +757,7 @@ pub fn suggest_people(state: State<AppState>, query: String) -> CmdResult<Vec<Pe
         }
         let matches = name.to_lowercase().contains(&q)
             || email.as_deref().map(|e| e.to_lowercase().contains(&q)).unwrap_or(false);
-        if matches && !out.iter().any(|o| o.name.eq_ignore_ascii_case(&name)) {
+        if matches && !out.iter().any(|o| same_name(&o.name, &name)) {
             out.push(PersonSuggestion { name, email, alias: None, source: "calendar".into() });
         }
     }
@@ -764,7 +767,7 @@ pub fn suggest_people(state: State<AppState>, query: String) -> CmdResult<Vec<Pe
             if out.len() >= LIMIT {
                 break;
             }
-            if !out.iter().any(|o| o.name.eq_ignore_ascii_case(&name)) {
+            if !out.iter().any(|o| same_name(&o.name, &name)) {
                 out.push(PersonSuggestion { name, email, alias: None, source: "contacts".into() });
             }
         }
@@ -1335,7 +1338,7 @@ fn start_session(app: &AppHandle, state: &AppState, meeting_id: String, file: Op
     if !settings.user_name.is_empty() {
         names.push(&settings.user_name);
     }
-    names.extend(meeting.attendees.iter().map(String::as_str).filter(|a| !a.eq_ignore_ascii_case(&settings.user_name)));
+    names.extend(meeting.attendees.iter().map(String::as_str).filter(|a| !same_name(a, &settings.user_name)));
     let mut prompt = String::new();
     if !names.is_empty() {
         prompt.push_str(&format!("Partecipanti: {}. ", names.join(", ")));

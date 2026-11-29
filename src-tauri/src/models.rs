@@ -250,6 +250,12 @@ pub struct SuggestedGroup {
 pub const TEAM_SIZE: usize = 15;
 
 pub const MAX_TAGS: usize = 12;
+/// Due nomi di persona uguali senza badare alle maiuscole, anche quelle accentate
+/// («ÉLODIE» ed «Élodie»): `eq_ignore_ascii_case` conosce solo l'alfabeto inglese.
+pub fn same_name(a: &str, b: &str) -> bool {
+    a == b || a.to_lowercase() == b.to_lowercase()
+}
+
 pub const MAX_ATTENDEES: usize = 100;
 /// I membri di un gruppo: anche tutta un'azienda di qualche centinaio di persone.
 pub const MAX_GROUP_MEMBERS: usize = 2000;
