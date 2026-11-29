@@ -47,6 +47,38 @@ if (params.has("shots")) {
   data.tags = (data.tags as { name: string }[]).filter((t) => t.name !== "faker");
 }
 
+// ?crowd: righe di partecipanti lunghe. Nella prima nota un team di 40 persone (due assenti) e
+// tre esterni, nella seconda 30 partecipanti senza gruppo. Nomi inventati, solo in anteprima.
+if (params.has("crowd")) {
+  const first = ["Aldo", "Bruna", "Carlo", "Dora", "Ezio", "Flavia", "Gino", "Ilaria"];
+  const last = ["Testa", "Ronchi", "Fumagalli", "Bassi", "Cattaneo", "Lurati", "Pedrazzi"];
+  const names = last.flatMap((l) => first.map((f) => `${f} ${l}`));
+  const team = names.slice(0, 40);
+  data.groups.push({
+    id: "azienda/sviluppo",
+    name: lang === "en" ? "Engineering" : "Sviluppo",
+    color: "",
+    description: "",
+    parentId: "azienda",
+    kind: "team",
+    members: team,
+    emails: [],
+    meetings: 0,
+    lastMeetingAt: null,
+  });
+  const set = (index: number, attendees: string[], groupIds: string[]) => {
+    const id = (data.meetings as { id: string }[])[index].id;
+    const detail = data.details[id] as { meeting: { attendees: string[]; groupIds: string[] } };
+    detail.meeting.attendees = attendees;
+    detail.meeting.groupIds = groupIds;
+    data.meetings = (data.meetings as { id: string }[]).map((m) =>
+      m.id === id ? { ...m, attendees, groupIds } : m,
+    );
+  };
+  set(0, [...team.slice(2), "Marco Bianchi", "Paolo Greco", "Elena Rossi"], ["azienda/sviluppo"]);
+  set(1, names.slice(26, 56), []);
+}
+
 // il modello consigliato risulta scaricato, così la Home non segnala passi mancanti
 const whisperModels = data.whisperModels.map((m, i) => ({ ...m, downloaded: i === 0 || m.downloaded }));
 if (whisperModels.length) data.settings.whisperModel = whisperModels[0].name;

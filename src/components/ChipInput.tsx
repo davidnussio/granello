@@ -22,6 +22,12 @@ interface Props {
   chipClass?: string;
   /** Ripulisce il testo digitato prima di aggiungerlo. */
   normalize?: (raw: string) => string;
+  /** Valori che restano nell'elenco ma non hanno un chip (i membri di un team della nota). */
+  hide?: (value: string) => boolean;
+  /** Oltre quanti chip l'elenco si accorcia a «+N altri». */
+  limit?: number;
+  /** Valori da mostrare per primi (chi ha parlato): restano visibili anche con l'elenco accorciato. */
+  ahead?: string[];
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -32,6 +38,7 @@ export default function ChipInput(p: Props) {
   const [text, setText] = useState("");
   const [items, setItems] = useState<ChipSuggestion[]>([]);
   const [selected, setSelected] = useState(-1);
+  const [all, setAll] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const requestId = useRef(0);
 
@@ -69,9 +76,16 @@ export default function ChipInput(p: Props) {
     setItems([]);
   };
 
+  const shown = p.values.filter((v) => !p.hide?.(v));
+  const first = (v: string) => !!p.ahead?.some((a) => same(a, v));
+  const ranked = p.ahead?.length ? [...shown.filter(first), ...shown.filter((v) => !first(v))] : shown;
+  // «+1 altri» non serve: un chip in più si mostra e basta
+  const long = p.limit !== undefined && shown.length > p.limit + 1;
+  const visible = long && !all ? ranked.slice(0, p.limit) : ranked;
+
   return (
     <span className="chip-input">
-      {p.values.map((v) => (
+      {visible.map((v) => (
         <span key={v} className={"chip " + (p.chipClass ?? "")}>
           {p.prefix}
           {v}
@@ -86,6 +100,17 @@ export default function ChipInput(p: Props) {
           </button>
         </span>
       ))}
+      {long && (
+        <button
+          type="button"
+          className="chip more"
+          aria-expanded={all}
+          title={all ? undefined : ranked.slice(visible.length).join(", ")}
+          onClick={() => setAll((now) => !now)}
+        >
+          {all ? t("Mostra meno") : t("+{n} altri", { n: shown.length - visible.length })}
+        </button>
+      )}
       {adding ? (
         <span className="chip-field">
           <input
@@ -117,8 +142,9 @@ export default function ChipInput(p: Props) {
                 e.stopPropagation();
                 setText("");
                 input.current?.blur();
-              } else if (e.key === "Backspace" && !text && p.values.length) {
-                p.onChange(p.values.slice(0, -1));
+              } else if (e.key === "Backspace" && !text && visible.length) {
+                // l'ultimo chip che si vede: chi è nascosto (un membro del team) non si toglie così
+                remove(visible[visible.length - 1]);
               }
             }}
           />

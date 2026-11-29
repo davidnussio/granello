@@ -1283,6 +1283,12 @@ const en: Record<string, string> = {
     "Browse notes by project, group, person, tag and period",
   "Le persone delle tue note e i loro gruppi": "The people in your notes and their groups",
   "☺ Persone": "☺ People",
+  "+{n} altri": "+{n} more",
+  "{names} e altri {n}": "{names} and {n} more",
+  "{n} partecipanti": "{n} participants",
+  "Mostra i partecipanti": "Show the participants",
+  Riduci: "Collapse",
+  "Riduci i partecipanti a una riga": "Collapse the participants into one line",
 };
 
 export default en;

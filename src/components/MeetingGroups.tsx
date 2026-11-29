@@ -432,7 +432,10 @@ function GroupChip({
         >
           <ProjectDot project={group} />
           <span className="group-chip-name">{group.name}</span>
-          <span className="group-chip-count">{count}</span>
+          {/* i membri di un team non hanno un chip loro: qui si vede se manca qualcuno */}
+          <span className="group-chip-count">
+            {group.kind === "team" && present < count ? `${present}/${count}` : count}
+          </span>
         </button>
         <button
           type="button"

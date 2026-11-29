@@ -23,7 +23,7 @@ import Recordings from "./Recordings";
 import PrivacyIcon, { privacyHint, privacyLabel } from "./PrivacyIcon";
 import PinIcon from "./PinIcon";
 import ChatPanel from "./ChatPanel";
-import ProjectDialog, { projectColor } from "./ProjectDialog";
+import ProjectDialog, { ProjectDot, projectColor } from "./ProjectDialog";
 import { projectOptions } from "../tree";
 import { dayLabel, longWhen, mmss, sameDay, shortWhen, time } from "../format";
 import { t } from "../i18n";
@@ -211,6 +211,8 @@ export default function MeetingView({
   const [busyRec, setBusyRec] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
+  /** Con tanti partecipanti la riga è un riassunto finché non la si apre. */
+  const [peopleOpen, setPeopleOpen] = useState(false);
   /** Stampa o copia in attesa di conferma: il meeting è riservato e il testo sta per uscire dall'app. */
   const [confirmOut, setConfirmOut] = useState<"print" | "copy" | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
@@ -842,6 +844,25 @@ export default function MeetingView({
         // a parità, il gruppo più piccolo: il più preciso
         .toSorted((a, b) => b.share - a.share || a.g.allMembers.length - b.g.allMembers.length)[0]?.g
     : undefined;
+  /**
+   * I membri dei team della nota non hanno un chip loro: li rappresenta il chip del gruppo, che
+   * dice anche chi manca. Restano tra i partecipanti (trascrizione, persone, ricerca).
+   */
+  const inTeam = new Set(
+    noteGroups.filter((g) => g.kind === "team").flatMap((g) => g.allMembers.map((m) => m.toLowerCase())),
+  );
+  const loose = meeting.attendees.filter((a) => !inTeam.has(a.toLowerCase()));
+  /** Chi ha parlato nella trascrizione: con l'elenco accorciato si vede per primo. */
+  const speakers = [...new Set(segments.map((s) => s.source))];
+  /** Tanti partecipanti: la riga diventa un riassunto, che si apre con un clic. */
+  const manyPeople = meeting.attendees.length > TEAM_SIZE;
+  const presentOf = (g: Group) =>
+    g.allMembers.filter((m) => meeting.attendees.some((a) => a.toLowerCase() === m.toLowerCase())).length;
+  /** Chi è fuori dai team, in breve: due nomi e quanti altri. */
+  const looseText =
+    loose.length <= 3
+      ? loose.join(", ")
+      : t("{names} e altri {n}", { names: loose.slice(0, 2).join(", "), n: loose.length - 2 });
   /** Chi parla dal pubblico (una domanda all'all-hands): uno per gruppo «pubblico» della nota. */
   const floor = noteGroups
     .filter((g) => g.kind === "audience")
@@ -1093,87 +1114,137 @@ export default function MeetingView({
               </button>
             </span>
           </div>
-          <div className="meta-row people-row">
-            <MeetingGroups
-              groupIds={meeting.groupIds ?? []}
-              attendees={meeting.attendees}
-              groups={groups}
-              onChange={(patch) => void saveMeta(patch)}
-              onOpenGroup={onOpenGroup}
-              onGroupsChanged={onGroupsChanged}
-              toast={toast}
-            />
-            <ChipInput
-              values={meeting.attendees}
-              onChange={(attendees) => saveMeta({ attendees })}
-              suggest={suggestPeople}
-              addLabel={t("+ Partecipante")}
-              placeholder={t("Nome del partecipante")}
-              chipClass="person"
-            />
-            {calEvent &&
-              eventGroups.map((g) => (
-                <button
-                  key={g.id}
-                  className="chip import"
-                  title={t("«{title}» ha invitato la mailing list di «{name}»", {
-                    title: calEvent.title,
-                    name: g.name,
+          {manyPeople && !peopleOpen ? (
+            <div className="meta-row people-row">
+              <button
+                type="button"
+                className="people-summary"
+                aria-expanded={false}
+                title={t("Mostra i partecipanti")}
+                onClick={() => setPeopleOpen(true)}
+              >
+                <span className="people-summary-count">
+                  {t("{n} partecipanti", { n: meeting.attendees.length })}
+                </span>
+                <span className="people-summary-rest">
+                  {noteGroups.map((g) => {
+                    const present = presentOf(g);
+                    const total = g.allMembers.length;
+                    return (
+                      <span key={g.id} className="people-summary-group">
+                        <ProjectDot project={g} />
+                        {g.name}
+                        {g.kind === "team" && (
+                          <span className="people-summary-n">
+                            {present < total ? `${present}/${total}` : total}
+                          </span>
+                        )}
+                      </span>
+                    );
                   })}
-                  onClick={() => addGroup(g)}
-                >
-                  {t("+ {name} da «{title}»", { name: g.name, title: calEvent.title })}
-                </button>
-              ))}
-            {calEvent && crowd && covering && (
-              <button
-                className="chip import"
-                title={t("Quasi tutti gli invitati di «{title}» sono in «{name}»", {
-                  title: calEvent.title,
-                  name: covering.name,
-                })}
-                onClick={() => addGroup(covering)}
-              >
-                {t("+ {name} da «{title}»", { name: covering.name, title: calEvent.title })}
+                  {loose.length > 0 && <span className="people-summary-names">{looseText}</span>}
+                </span>
+                <span className="people-summary-caret" aria-hidden="true">
+                  ▸
+                </span>
               </button>
-            )}
-            {calEvent && crowd && !covering && (
-              <button
-                className="chip import"
-                title={t("Un gruppo con i {n} invitati di «{title}», invece di {n} partecipanti", {
-                  n: calEvent.attendees.length,
-                  title: calEvent.title,
-                })}
-                onClick={() => setCrowdGroup(true)}
-              >
-                {t("Gruppo con i {n} invitati…", { n: calEvent.attendees.length })}
-              </button>
-            )}
-            {missingFromEvent.length > 0 && calEvent && !crowdCovered && (
-              <button
-                className="chip import"
-                title={missingFromEvent.join(", ")}
-                onClick={() =>
-                  saveMeta({ attendees: [...meeting.attendees, ...missingFromEvent].slice(0, 100) })
-                }
-              >
-                {t("Importa {n} da «{title}»", { n: missingFromEvent.length, title: calEvent.title })}
-              </button>
-            )}
-            {crowdGroup && calEvent && (
-              <GroupDialog
+            </div>
+          ) : (
+            <div className="meta-row people-row">
+              <MeetingGroups
+                groupIds={meeting.groupIds ?? []}
+                attendees={meeting.attendees}
                 groups={groups}
-                members={calEvent.attendees}
-                initialName={calEvent.title}
-                onClose={() => setCrowdGroup(false)}
-                onSaved={(saved) => {
-                  setCrowdGroup(false);
-                  onGroupsChanged();
-                  void saveMeta({ groupIds: [...(meeting.groupIds ?? []), saved.id] });
-                }}
+                onChange={(patch) => void saveMeta(patch)}
+                onOpenGroup={onOpenGroup}
+                onGroupsChanged={onGroupsChanged}
+                toast={toast}
               />
-            )}
-          </div>
+              <ChipInput
+                values={meeting.attendees}
+                onChange={(attendees) => saveMeta({ attendees })}
+                suggest={suggestPeople}
+                addLabel={t("+ Partecipante")}
+                placeholder={t("Nome del partecipante")}
+                chipClass="person"
+                hide={(name) => inTeam.has(name.toLowerCase())}
+                limit={8}
+                ahead={speakers}
+              />
+              {calEvent &&
+                eventGroups.map((g) => (
+                  <button
+                    key={g.id}
+                    className="chip import"
+                    title={t("«{title}» ha invitato la mailing list di «{name}»", {
+                      title: calEvent.title,
+                      name: g.name,
+                    })}
+                    onClick={() => addGroup(g)}
+                  >
+                    {t("+ {name} da «{title}»", { name: g.name, title: calEvent.title })}
+                  </button>
+                ))}
+              {calEvent && crowd && covering && (
+                <button
+                  className="chip import"
+                  title={t("Quasi tutti gli invitati di «{title}» sono in «{name}»", {
+                    title: calEvent.title,
+                    name: covering.name,
+                  })}
+                  onClick={() => addGroup(covering)}
+                >
+                  {t("+ {name} da «{title}»", { name: covering.name, title: calEvent.title })}
+                </button>
+              )}
+              {calEvent && crowd && !covering && (
+                <button
+                  className="chip import"
+                  title={t("Un gruppo con i {n} invitati di «{title}», invece di {n} partecipanti", {
+                    n: calEvent.attendees.length,
+                    title: calEvent.title,
+                  })}
+                  onClick={() => setCrowdGroup(true)}
+                >
+                  {t("Gruppo con i {n} invitati…", { n: calEvent.attendees.length })}
+                </button>
+              )}
+              {missingFromEvent.length > 0 && calEvent && !crowdCovered && (
+                <button
+                  className="chip import"
+                  title={missingFromEvent.join(", ")}
+                  onClick={() =>
+                    saveMeta({ attendees: [...meeting.attendees, ...missingFromEvent].slice(0, 100) })
+                  }
+                >
+                  {t("Importa {n} da «{title}»", { n: missingFromEvent.length, title: calEvent.title })}
+                </button>
+              )}
+              {crowdGroup && calEvent && (
+                <GroupDialog
+                  groups={groups}
+                  members={calEvent.attendees}
+                  initialName={calEvent.title}
+                  onClose={() => setCrowdGroup(false)}
+                  onSaved={(saved) => {
+                    setCrowdGroup(false);
+                    onGroupsChanged();
+                    void saveMeta({ groupIds: [...(meeting.groupIds ?? []), saved.id] });
+                  }}
+                />
+              )}
+              {manyPeople && (
+                <button
+                  type="button"
+                  className="chip add"
+                  title={t("Riduci i partecipanti a una riga")}
+                  onClick={() => setPeopleOpen(false)}
+                >
+                  {t("Riduci")}
+                </button>
+              )}
+            </div>
+          )}
           <div className="meta-row">
             <ChipInput
               values={meeting.tags}
