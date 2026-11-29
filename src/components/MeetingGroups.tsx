@@ -177,21 +177,15 @@ export default function MeetingGroups({
         />
       ))}
       {asking && (
-        <span className="chip import group-hint group-ask" role="group" aria-label={t("Togliere il gruppo")}>
+        // su una riga sua: la domanda e tre bottoni che dicono cosa fanno
+        <div className="group-ask" role="group" aria-label={t("Togliere il gruppo")}>
           <span className="group-ask-text">
-            {asking.names.length === 1
-              ? t("Togliere anche {person}, di «{name}»?", {
-                  person: asking.names[0],
-                  name: asking.group.name,
-                })
-              : t("Togliere anche i {n} partecipanti di «{name}»?", {
-                  n: asking.names.length,
-                  name: asking.group.name,
-                })}
+            {t("Togliere «{name}» dalla nota?", { name: asking.group.name })}
           </span>
           <button
             type="button"
-            className="group-hint-main"
+            className="btn small"
+            title={asking.names.join(", ")}
             onClick={() => {
               onChange({
                 groupIds: groupIds.filter((id) => id !== asking.group.id),
@@ -200,28 +194,24 @@ export default function MeetingGroups({
               setAsking(null);
             }}
           >
-            {t("Sì, anche loro")}
+            {asking.names.length === 1
+              ? t("Togli il gruppo e {person}", { person: asking.names[0] })
+              : t("Togli il gruppo e {n} partecipanti", { n: asking.names.length })}
           </button>
           <button
             type="button"
-            className="group-hint-main"
+            className="btn small ghost"
             onClick={() => {
               onChange({ groupIds: groupIds.filter((id) => id !== asking.group.id) });
               setAsking(null);
             }}
           >
-            {t("Solo il gruppo")}
+            {t("Togli solo il gruppo")}
           </button>
-          <button
-            type="button"
-            className="chip-x"
-            aria-label={t("Annulla")}
-            title={t("Annulla")}
-            onClick={() => setAsking(null)}
-          >
-            ×
+          <button type="button" className="btn small ghost" onClick={() => setAsking(null)}>
+            {t("Annulla")}
           </button>
-        </span>
+        </div>
       )}
       {newcomer && !adding && !asking && (
         <span className="chip import group-hint">
