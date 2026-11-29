@@ -140,16 +140,20 @@ export interface Group {
   description: string;
   parentId: string | null;
   kind: GroupKind;
-  /** I nomi dei membri, come in rubrica. */
+  /** I nomi dei membri messi in questo gruppo, come in rubrica. */
   members: string[];
+  /** Tutti i membri, anche quelli dei gruppi dentro (chi è in «Leit» è anche in «AETD»). */
+  allMembers: string[];
   /** Gli indirizzi del gruppo (la mailing list): un invito del calendario a uno di questi è un invito al gruppo. */
   emails: string[];
-  /** In quante note compare. */
+  /** In quante note compare, lui o un gruppo dentro. */
   meetings: number;
   lastMeetingAt: number | null;
 }
 
 /** Fino a quanti membri un gruppo nuovo è un team (oltre, un pubblico). */
+/** Quanti partecipanti può avere una nota (come `MAX_ATTENDEES` nel backend). */
+export const MAX_ATTENDEES = 100;
 export const TEAM_SIZE = 15;
 
 /** Una persona letta da un file vCard; `known` se è già in rubrica. */

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { dayLabel } from "../format";
 import { t } from "../i18n";
+import { projectBranch } from "../tree";
 import type { Group, LibraryItem, MeetingSummary } from "../types";
 
 interface Props {
@@ -48,22 +49,26 @@ export default function SinceLast({ meetingId, when, groups, onOpenMeeting }: Pr
       return;
     }
     let live = true;
-    Promise.all([api.listMeetings(), api.listItems()])
-      .then(([meetings, items]) => {
+    Promise.all([api.listMeetings(), api.listItems(), api.listGroups()])
+      .then(([meetings, items, everyGroup]) => {
         if (!live) return;
         const before = meetings.filter((m) => m.id !== meetingId && m.createdAt < when);
+        // il gruppo della nota e quelli dentro: una riunione di «Leit» è anche una riunione di «AETD»
+        const branchOf = new Map(groups.map((g) => [g.id, projectBranch(g.id, everyGroup)]));
+        const inBranch = (id: string) => [...branchOf.values()].some((b) => b.has(id));
         const last =
-          before
-            .filter((m) => m.groupIds.some((id) => groups.some((g) => g.id === id)))
-            .toSorted((a, b) => b.createdAt - a.createdAt)[0] ?? null;
-        const group = last ? (groups.find((g) => last.groupIds.includes(g.id)) ?? null) : null;
+          before.filter((m) => m.groupIds.some(inBranch)).toSorted((a, b) => b.createdAt - a.createdAt)[0] ??
+          null;
+        const group = last
+          ? (groups.find((g) => last.groupIds.some((id) => branchOf.get(g.id)?.has(id))) ?? null)
+          : null;
         const mine = last
           ? items.filter(
               (i) => i.meetingId === last.id && (i.kind === "decision" || (i.kind === "action" && !i.done)),
             )
           : [];
         const earlier = new Set(before.map((m) => m.id));
-        const tags = groups.map((g) => `@[${g.name}]`);
+        const tags = everyGroup.filter((g) => inBranch(g.id)).map((g) => `@[${g.name}]`);
         const assigned = items.filter(
           (i) =>
             i.kind === "action" &&

@@ -2,6 +2,7 @@ use crate::models::*;
 use crate::i18n::tr;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub struct Db {
@@ -979,11 +980,7 @@ impl Db {
     /// I gruppi in ordine alfabetico, con il numero di note in cui compaiono.
     pub fn list_groups(&self) -> Result<Vec<Group>> {
         let mut stmt = self.conn.prepare(
-            "SELECT g.id, g.name, g.color, g.description, g.parent_id, g.kind, g.members, COUNT(m.id), MAX(m.created_at),
-                    g.emails
-             FROM people_groups g
-             LEFT JOIN meetings m ON EXISTS (SELECT 1 FROM json_each(m.group_ids) j WHERE j.value = g.id)
-             GROUP BY g.id ORDER BY g.name",
+            "SELECT id, name, color, description, parent_id, kind, members, emails FROM people_groups ORDER BY name",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(Group {
@@ -994,12 +991,63 @@ impl Db {
                 parent_id: r.get(4)?,
                 kind: GroupKind::parse(&r.get::<_, String>(5)?),
                 members: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
-                emails: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
-                meetings: r.get(7)?,
-                last_meeting_at: r.get(8)?,
+                all_members: Vec::new(),
+                emails: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(),
+                meetings: 0,
+                last_meeting_at: None,
             })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut groups: Vec<Group> = rows.collect::<rusqlite::Result<_>>()?;
+        // le note di ogni gruppo, lette una volta sola
+        let mut notes: HashMap<String, Vec<(String, i64)>> = HashMap::new();
+        {
+            let mut stmt =
+                self.conn.prepare("SELECT id, group_ids, created_at FROM meetings WHERE group_ids NOT IN ('', '[]')")?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?;
+            for row in rows {
+                let (id, raw, at) = row?;
+                for g in serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default() {
+                    notes.entry(g).or_default().push((id.clone(), at));
+                }
+            }
+        }
+        // chi è in un gruppo dentro è anche in questo, e le sue note sono anche di questo
+        let mut children: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, g) in groups.iter().enumerate() {
+            if let Some(p) = &g.parent_id {
+                children.entry(p.clone()).or_default().push(i);
+            }
+        }
+        let summary: Vec<(Vec<String>, i64, Option<i64>)> = (0..groups.len())
+            .map(|i| {
+                let (mut members, mut seen, mut ids, mut last) = (Vec::new(), HashSet::new(), HashSet::new(), None);
+                let (mut stack, mut visited) = (vec![i], HashSet::new());
+                while let Some(j) = stack.pop() {
+                    if !visited.insert(j) {
+                        continue;
+                    }
+                    let g = &groups[j];
+                    for m in &g.members {
+                        if seen.insert(m.to_lowercase()) {
+                            members.push(m.clone());
+                        }
+                    }
+                    for (id, at) in notes.get(&g.id).map(Vec::as_slice).unwrap_or_default() {
+                        if ids.insert(id.as_str()) {
+                            last = last.max(Some(*at));
+                        }
+                    }
+                    stack.extend(children.get(&g.id).into_iter().flatten().copied());
+                }
+                (members, ids.len() as i64, last)
+            })
+            .collect();
+        for (g, (members, count, last)) in groups.iter_mut().zip(summary) {
+            g.all_members = members;
+            g.meetings = count;
+            g.last_meeting_at = last;
+        }
+        Ok(groups)
     }
 
     fn get_group(&self, id: &str) -> Result<Option<Group>> {
@@ -1193,7 +1241,7 @@ impl Db {
                 continue;
             }
             let exists = groups.iter().any(|g| {
-                let mut members: Vec<String> = g.members.iter().map(|m| m.to_lowercase()).collect();
+                let mut members: Vec<String> = g.all_members.iter().map(|m| m.to_lowercase()).collect();
                 members.sort();
                 members == *set
             });
@@ -1797,7 +1845,8 @@ impl Db {
                     GroupKind::Team => tr("team", "team"),
                     GroupKind::Audience => tr("pubblico", "audience"),
                 };
-                let n = g.members.len();
+                // tutti, anche quelli dei gruppi dentro: «Azienda» fatta di team non è vuota
+                let n = g.all_members.len();
                 let people = if n == 1 { tr("1 persona", "1 person").to_string() } else { crate::trf!("{n} persone", "{n} people") };
                 format!("{} ({kind}, {people})", g.name)
             })
@@ -3052,6 +3101,19 @@ mod tests {
         // membri aggiunti e tolti, senza doppioni
         let g = db.change_group_members(&team.id, &["Sara".into(), "anna".into()], &["Luca".into()]).unwrap();
         assert_eq!(g.members, vec!["Anna", "Sara"]);
+
+        // chi è in un gruppo dentro è anche in quello sopra, e le note del gruppo dentro contano
+        let inner0 = db.save_group("", "Alfa", "", "", Some(&team.id), GroupKind::Team, &["Zoe".into()], &[]).unwrap();
+        let note = db.create_meeting("Riunione Alfa", None, &[], None).unwrap();
+        db.set_meeting_groups(&note.id, std::slice::from_ref(&inner0.id)).unwrap();
+        let find = |id: &str| db.list_groups().unwrap().into_iter().find(|g| g.id == id).unwrap();
+        let top = find(&company.id);
+        assert!(top.all_members.contains(&"Zoe".to_string()) && top.all_members.contains(&"Anna".to_string()));
+        assert!(!top.members.contains(&"Zoe".to_string()));
+        assert_eq!(find(&team.id).meetings, 2, "la sua nota e quella di Alfa");
+        assert!(db.groups_brief(std::slice::from_ref(&company.id)).unwrap()[0].contains("3 persone"));
+        db.delete_group(&inner0.id).unwrap();
+        db.delete_meeting_rows(&note.id).unwrap();
 
         // chi esce da un gruppo esce anche da quelli dentro, a ogni livello
         let inner =

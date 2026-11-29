@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { t } from "../i18n";
-import type { Group } from "../types";
+import { MAX_ATTENDEES, type Group } from "../types";
 import { projectTitle } from "../tree";
 import { ProjectDot } from "./ProjectDialog";
 
@@ -21,7 +21,6 @@ interface Props {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** Come in backend: i partecipanti di una nota. */
-const MAX_ATTENDEES = 100;
 
 /**
  * Le proposte «aggiungi X al team» che l'utente ha scartato (un ospite, un consulente): su questo
@@ -86,9 +85,9 @@ export default function MeetingGroups({
       groups.find(
         (g) =>
           g.kind === "team" &&
-          g.members.length >= 2 &&
+          g.allMembers.length >= 2 &&
           !groupIds.includes(g.id) &&
-          g.members.every((m) => attendees.some((a) => same(a, m))),
+          g.allMembers.every((m) => attendees.some((a) => same(a, m))),
       ),
     [groups, groupIds, attendees],
   );
@@ -128,13 +127,29 @@ export default function MeetingGroups({
     }
   };
 
+  /** I partecipanti con quelli nuovi, fino al massimo di una nota; chi resta fuori si dice. */
+  const withCap = (more: string[]) => {
+    const left = more.length - Math.max(0, MAX_ATTENDEES - attendees.length);
+    if (left > 0)
+      toast(
+        t(
+          "{n} persone non aggiunte: una nota ha al massimo {max} partecipanti. Per un gruppo così grande scegli «pubblico».",
+          {
+            n: left,
+            max: MAX_ATTENDEES,
+          },
+        ),
+      );
+    return [...attendees, ...more].slice(0, MAX_ATTENDEES);
+  };
+
   const add = (g: Group) => {
     setText("");
     setAdding(false);
     const patch: { groupIds: string[]; attendees?: string[] } = { groupIds: [...groupIds, g.id] };
     if (g.kind === "team") {
-      const missing = g.members.filter((m) => !has(m));
-      if (missing.length) patch.attendees = [...attendees, ...missing].slice(0, MAX_ATTENDEES);
+      const missing = g.allMembers.filter((m) => !has(m));
+      if (missing.length) patch.attendees = withCap(missing);
     }
     onChange(patch);
   };
@@ -154,7 +169,7 @@ export default function MeetingGroups({
           group={g}
           groups={groups}
           open={openId === g.id}
-          present={g.members.filter(has).length}
+          present={g.allMembers.filter(has).length}
           has={has}
           onToggle={() => setOpenId((now) => (now === g.id ? null : g.id))}
           onClose={() => setOpenId(null)}
@@ -166,12 +181,12 @@ export default function MeetingGroups({
           onAll={(on) =>
             onChange({
               attendees: on
-                ? [...attendees, ...g.members.filter((m) => !has(m))].slice(0, MAX_ATTENDEES)
-                : attendees.filter((a) => !g.members.some((m) => same(m, a))),
+                ? withCap(g.allMembers.filter((m) => !has(m)))
+                : attendees.filter((a) => !g.allMembers.some((m) => same(m, a))),
             })
           }
           onOpenGroup={() => onOpenGroup(g.id)}
-          outsiders={attendees.filter((a) => !g.members.some((m) => same(m, a)))}
+          outsiders={attendees.filter((a) => !g.allMembers.some((m) => same(m, a)))}
           onAddMember={(name) => void addToGroup(g, name)}
         />
       ))}
@@ -269,8 +284,8 @@ export default function MeetingGroups({
                   <span className="chip-option-name">{projectTitle(g.id, groups)}</span>
                   <span className="chip-option-hint">
                     {g.kind === "team"
-                      ? t("team · {n}", { n: g.members.length })
-                      : t("pubblico · {n}", { n: g.members.length })}
+                      ? t("team · {n}", { n: g.allMembers.length })
+                      : t("pubblico · {n}", { n: g.allMembers.length })}
                   </span>
                 </button>
               ))}
@@ -343,7 +358,7 @@ function GroupChip({
           setProposals(
             list
               .map((p) => p.name)
-              .filter((n) => !group.members.some((m) => same(m, n)))
+              .filter((n) => !group.allMembers.some((m) => same(m, n)))
               .slice(0, 5),
           );
         })
@@ -353,7 +368,7 @@ function GroupChip({
       live = false;
       clearTimeout(timer);
     };
-  }, [newName, group.members]);
+  }, [newName, group.allMembers]);
 
   const addMember = (name: string) => {
     onAddMember(name);
@@ -372,8 +387,8 @@ function GroupChip({
   }, [open, onClose]);
 
   const q = filter.trim().toLowerCase();
-  const members = group.members.filter((m) => !q || m.toLowerCase().includes(q));
-  const count = group.members.length;
+  const members = group.allMembers.filter((m) => !q || m.toLowerCase().includes(q));
+  const count = group.allMembers.length;
   const summary =
     group.kind === "team"
       ? t("{n} di {total} presenti", { n: present, total: count })

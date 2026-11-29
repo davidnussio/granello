@@ -202,15 +202,19 @@ pub struct Group {
     /// Il gruppo che lo contiene; `None` = di primo livello.
     pub parent_id: Option<String>,
     pub kind: GroupKind,
-    /// I nomi dei membri, come in rubrica.
+    /// I nomi dei membri messi in questo gruppo, come in rubrica.
     pub members: Vec<String>,
+    /// Tutti i membri: questi e quelli dei gruppi dentro, a ogni livello (chi è in «Leit» è anche
+    /// in «AETD»). Calcolato, non si salva.
+    #[serde(default)]
+    pub all_members: Vec<String>,
     /// Gli indirizzi email del gruppo (la mailing list): un invito del calendario a uno di questi
     /// è un invito al gruppo.
     #[serde(default)]
     pub emails: Vec<String>,
-    /// In quante note compare.
+    /// In quante note compare, lui o un gruppo dentro.
     pub meetings: i64,
-    /// Quando è stata creata l'ultima nota in cui compare.
+    /// Quando è stata creata l'ultima di quelle note.
     pub last_meeting_at: Option<i64>,
 }
 

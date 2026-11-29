@@ -313,6 +313,29 @@ interface PreviewGroup {
   lastMeetingAt: number | null;
 }
 const groups = () => data.groups as PreviewGroup[];
+/** Se il gruppo `id` sta dentro `parent`, a qualunque livello. */
+const projectIn = (id: string, parent: string): boolean => {
+  const g = groups().find((x) => x.id === id);
+  return !!g?.parentId && (g.parentId === parent || projectIn(g.parentId, parent));
+};
+/** I gruppi come li dà il backend: con tutti i membri, anche quelli dei gruppi dentro. */
+const withAll = () =>
+  groups().map((g) => {
+    const branch = new Set([g.id]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const x of groups())
+        if (x.parentId && branch.has(x.parentId) && !branch.has(x.id)) {
+          branch.add(x.id);
+          grew = true;
+        }
+    }
+    const all: string[] = [];
+    for (const x of groups().filter((y) => branch.has(y.id)))
+      for (const m of x.members) if (!all.some((a) => a.toLowerCase() === m.toLowerCase())) all.push(m);
+    return { ...g, allMembers: all };
+  });
+const groupOut = (id: string) => withAll().find((g) => g.id === id);
 /** Un insieme di persone, per confrontarlo con un altro. */
 const key = (list: string[]) =>
   list
@@ -384,7 +407,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   list_people: () => data.people,
   list_projects: () => data.projects,
   // i gruppi si scrivono davvero, in memoria, come i progetti
-  list_groups: () => data.groups,
+  list_groups: () => withAll(),
   save_group: (a) => {
     const name = String(a.name).trim();
     if (groups().some((g) => g.id !== a.id && g.name.toLowerCase() === name.toLowerCase()))
@@ -404,7 +427,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     };
     addPeopleNamed(saved.members);
     data.groups = [...groups().filter((g) => g.id !== saved.id), saved].toSorted(byName);
-    return saved;
+    return groupOut(saved.id);
   },
   change_group_members: (a) => {
     const g = groups().find((x) => x.id === a.id)!;
@@ -414,7 +437,18 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     addPeopleNamed(add);
     const saved = { ...g, members: [...kept, ...add] };
     data.groups = groups().map((x) => (x.id === g.id ? saved : x));
-    return saved;
+    // come il backend: chi esce da un gruppo esce anche da quelli dentro
+    if (remove.length) {
+      const inner = new Set(
+        withAll()
+          .filter((x) => x.id !== g.id && projectIn(x.id, g.id))
+          .map((x) => x.id),
+      );
+      data.groups = groups().map((x) =>
+        inner.has(x.id) ? { ...x, members: x.members.filter((m) => !remove.includes(m.toLowerCase())) } : x,
+      );
+    }
+    return groupOut(g.id);
   },
   delete_group: (a) => {
     const gone = groups().find((g) => g.id === a.id);
@@ -427,7 +461,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     (data.meetings as { groupIds: string[] }[]).forEach(clear);
     for (const d of Object.values(data.details) as { meeting: { groupIds: string[] } }[]) clear(d.meeting);
     data.meetings = [...data.meetings];
-    return data.groups;
+    return withAll();
   },
   // partecipanti, gruppi e tag di una nota cambiano davvero, in memoria
   update_meeting_meta: (a) => {
@@ -639,7 +673,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
       add(d.meeting);
     data.meetings = [...data.meetings];
     recountGroups();
-    return data.groups;
+    return withAll();
   },
   // i gruppi proposti dal database vero; uno diventato un gruppo non si propone più
   suggested_groups: () => {

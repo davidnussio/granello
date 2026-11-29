@@ -561,7 +561,7 @@ pub async fn suggested_groups(state: State<'_, AppState>) -> CmdResult<Vec<Sugge
         k.sort();
         k
     };
-    let mut seen: Vec<Vec<String>> = groups.iter().map(|g| key(&g.members)).chain(out.iter().map(|s| key(&s.members))).collect();
+    let mut seen: Vec<Vec<String>> = groups.iter().map(|g| key(&g.all_members)).chain(out.iter().map(|s| key(&s.members))).collect();
     // un evento ricorrente compare più volte, con lo stesso UID prima della @
     let mut series: Vec<(String, &CalendarEvent, usize)> = Vec::new();
     for e in &events {

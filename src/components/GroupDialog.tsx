@@ -42,7 +42,7 @@ export default function GroupDialog({
   // non dentro sé stesso né dentro uno dei gruppi che contiene
   const mine = group ? projectBranch(group.id, groups) : new Set<string>();
   const places = groupOptions(groups).filter((g) => !mine.has(g.id));
-  const size = group?.members.length ?? members?.length ?? 0;
+  const size = group?.allMembers.length ?? members?.length ?? 0;
   const [kind, setKind] = useState<GroupKind>(group?.kind ?? (size > TEAM_SIZE ? "audience" : "team"));
   const [color, setColor] = useState(group?.color ?? "");
   const [description, setDescription] = useState(group?.description ?? "");
@@ -59,6 +59,9 @@ export default function GroupDialog({
     setBusy(true);
     setError("");
     try {
+      // i membri come sono ora (il sync o un'altra vista possono averli cambiati da quando la
+      // finestra è aperta): questa finestra non li tocca
+      const current = group ? (await api.listGroups()).find((g) => g.id === group.id)?.members : undefined;
       const saved = await api.saveGroup({
         id: group?.id,
         name,
@@ -66,7 +69,7 @@ export default function GroupDialog({
         description,
         parentId: parent || null,
         kind,
-        members: group?.members ?? members ?? [],
+        members: current ?? group?.members ?? members ?? [],
         emails: emails.split(/[\s,;]+/).filter((e) => e.includes("@")),
       });
       onSaved(saved, await api.listGroups());

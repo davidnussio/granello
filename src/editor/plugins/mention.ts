@@ -121,7 +121,7 @@ function mentionSuggest(menu: SuggestMenu) {
               .map((g) =>
                 person(
                   g.name,
-                  g.members.length === 1 ? t("1 membro") : t("{n} membri", { n: g.members.length }),
+                  g.allMembers.length === 1 ? t("1 membro") : t("{n} membri", { n: g.allMembers.length }),
                   "group",
                 ),
               );

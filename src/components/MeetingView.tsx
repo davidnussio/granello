@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, errorText, newStreamId, on, SYSTEM_AUDIO } from "../api";
-import { TEAM_SIZE } from "../types";
+import { MAX_ATTENDEES, TEAM_SIZE } from "../types";
 import type {
   CalendarEvent,
   Group,
@@ -826,7 +826,8 @@ export default function MeetingView({
    */
   /** Quanta parte degli invitati sta in un gruppo. */
   const share = (g: Group) => {
-    const members = new Set(g.members.map((m) => m.toLowerCase()));
+    // tutti, anche quelli dei gruppi dentro: l'all-hands è un invito a «Tutta l'azienda»
+    const members = new Set(g.allMembers.map((m) => m.toLowerCase()));
     const invited = calEvent?.attendees ?? [];
     return invited.filter((a) => members.has(a.toLowerCase())).length / Math.max(1, invited.length);
   };
@@ -838,7 +839,8 @@ export default function MeetingView({
         .filter((g) => !noteGroups.includes(g) && !eventGroups.includes(g))
         .map((g) => ({ g, share: share(g) }))
         .filter((x) => x.share >= 0.8)
-        .toSorted((a, b) => b.share - a.share)[0]?.g
+        // a parità, il gruppo più piccolo: il più preciso
+        .toSorted((a, b) => b.share - a.share || a.g.allMembers.length - b.g.allMembers.length)[0]?.g
     : undefined;
   /** Chi parla dal pubblico (una domanda all'all-hands): uno per gruppo «pubblico» della nota. */
   const floor = noteGroups
@@ -849,11 +851,22 @@ export default function MeetingView({
   const addGroup = (g: Group) => {
     const missing =
       g.kind === "team"
-        ? g.members.filter((m) => !meeting.attendees.some((a) => a.toLowerCase() === m.toLowerCase()))
+        ? g.allMembers.filter((m) => !meeting.attendees.some((a) => a.toLowerCase() === m.toLowerCase()))
         : [];
+    const left = missing.length - Math.max(0, MAX_ATTENDEES - meeting.attendees.length);
+    if (left > 0)
+      toast(
+        t(
+          "{n} persone non aggiunte: una nota ha al massimo {max} partecipanti. Per un gruppo così grande scegli «pubblico».",
+          {
+            n: left,
+            max: MAX_ATTENDEES,
+          },
+        ),
+      );
     void saveMeta({
       groupIds: [...(meeting.groupIds ?? []), g.id],
-      ...(missing.length ? { attendees: [...meeting.attendees, ...missing].slice(0, 100) } : {}),
+      ...(missing.length ? { attendees: [...meeting.attendees, ...missing].slice(0, MAX_ATTENDEES) } : {}),
     });
   };
 

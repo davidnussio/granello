@@ -305,7 +305,8 @@ export default function PeopleView({
   const [ignored, setIgnored] = useState(readIgnored);
   const [suggestions, setSuggestions] = useState<SuggestedGroup[]>([]);
   /** Le azioni ancora aperte nelle note di ogni gruppo (id → quante). */
-  const [openActions, setOpenActions] = useState<ReadonlyMap<string, number>>(new Map());
+  /** Le azioni aperte delle note di ogni gruppo (per nota e testo). */
+  const [openActions, setOpenActions] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const [dismissed, setDismissed] = useState(readDismissed);
   const table = useRef<HTMLDivElement>(null);
   /** La riga in modifica com'è adesso: chi salva uscendo dalla riga non deve leggerne una vecchia. */
@@ -335,11 +336,15 @@ export default function PeopleView({
   useEffect(() => {
     Promise.all([api.listMeetings(), api.listItems()])
       .then(([meetings, items]) => {
-        const open = new Map<string, number>();
+        const open = new Map<string, Set<string>>();
         const byMeeting = new Map(meetings.map((m) => [m.id, m.groupIds]));
         for (const i of items) {
           if (i.kind !== "action" || i.done) continue;
-          for (const g of byMeeting.get(i.meetingId) ?? []) open.set(g, (open.get(g) ?? 0) + 1);
+          for (const g of byMeeting.get(i.meetingId) ?? []) {
+            const set = open.get(g) ?? new Set<string>();
+            set.add(`${i.meetingId}\u0000${i.text}`);
+            open.set(g, set);
+          }
         }
         setOpenActions(open);
       })
@@ -380,17 +385,15 @@ export default function PeopleView({
   }, [groups]);
 
   /** Quante persone ha un gruppo contando anche quelli che contiene: «Clienti» non è vuoto. */
-  const branchSize = useMemo(() => {
-    const out = new Map<string, number>();
-    for (const g of groups) {
-      const branch = projectBranch(g.id, groups);
-      const names = new Set(
-        groups.filter((x) => branch.has(x.id)).flatMap((x) => x.members.map((m) => m.toLowerCase())),
-      );
-      out.set(g.id, names.size);
-    }
-    return out;
-  }, [groups]);
+  const branchSize = useMemo(() => new Map(groups.map((g) => [g.id, g.allMembers.length])), [groups]);
+
+  /** Le azioni aperte del gruppo aperto, anche quelle delle note dei gruppi dentro. */
+  const openHere = useMemo(() => {
+    if (!group) return 0;
+    const seen = new Set<string>();
+    for (const id of projectBranch(group.id, groups)) for (const a of openActions.get(id) ?? []) seen.add(a);
+    return seen.size;
+  }, [group, groups, openActions]);
 
   /** Il gruppo aperto e quelli che lo contengono (Leit dentro AETD dentro EOC). */
   const around = useMemo(() => new Set(projectPath(group?.id, groups).map((g) => g.id)), [group?.id, groups]);
@@ -402,12 +405,9 @@ export default function PeopleView({
     if (scope === "unused") return all.filter((p) => p.meetings === 0);
     if (scope === "dupes" || scope === "suggested") return [];
     // anche chi è nei gruppi dentro: chi è in «Leit» è in «AETD»
-    const branch = group ? projectBranch(group.id, groups) : new Set<string>();
-    const members = new Set(
-      groups.filter((g) => branch.has(g.id)).flatMap((g) => g.members.map((m) => m.toLowerCase())),
-    );
+    const members = new Set((group?.allMembers ?? []).map((m) => m.toLowerCase()));
     return all.filter((p) => members.has(p.name.toLowerCase()));
-  }, [all, scope, group, groups, groupsOf]);
+  }, [all, scope, group, groupsOf]);
 
   const q = query.trim().toLowerCase();
   const matches = (p: Person) =>
@@ -440,7 +440,8 @@ export default function PeopleView({
   const addable = useMemo(() => {
     if (!q || scope === "none" || scope === "dupes" || scope === "suggested")
       return { known: [] as Person[], fresh: "" };
-    const outside = group ? all.filter((p) => !group.members.some((m) => same(m, p.name))) : [];
+    // chi è già in un gruppo dentro c'è già
+    const outside = group ? all.filter((p) => !group.allMembers.some((m) => same(m, p.name))) : [];
     const known = outside.filter(matches).slice(0, 5);
     const typed = query.trim().replace(/\s+/g, " ");
     const exists = all.some((p) => same(p.name, typed));
@@ -448,7 +449,8 @@ export default function PeopleView({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- `matches` dipende solo da `q`
   }, [q, query, scope, group, all]);
 
-  const chosen = all.filter((p) => picked.has(p.id));
+  // solo chi si vede: chi la ricerca ha nascosto non viene tolto né spostato senza saperlo
+  const chosen = shown.filter((p) => picked.has(p.id));
   const byId = new Map(all.map((p) => [p.id, p]));
   /** Le coppie da controllare, senza quelle scartate e senza chi non c'è più. */
   const pairs = dupes.filter((d) => {
@@ -482,7 +484,11 @@ export default function PeopleView({
   const noGroup = all.filter((p) => !groupsOf.has(p.name.toLowerCase())).length;
 
   /** Un gruppo cambiato: si aggiorna nell'elenco di tutti. */
-  const replaceGroup = (saved: Group) => onGroupsChanged(groups.map((g) => (g.id === saved.id ? saved : g)));
+  /**
+   * I gruppi di nuovo dal database: cambiare i membri di uno cambia anche quelli che lo
+   * contengono (e, togliendo, quelli dentro). Si rilegge l'elenco intero, mai una copia vecchia.
+   */
+  const reloadGroups = async () => onGroupsChanged(await api.listGroups());
 
   const changeSort = (key: SortKey) =>
     setSort((now) =>
@@ -522,9 +528,7 @@ export default function PeopleView({
     setBusy(true);
     try {
       const saved = await api.changeGroupMembers(g.id, add, remove);
-      // chi esce da un gruppo esce anche da quelli dentro: cambiano anche loro
-      if (remove.length && groups.some((x) => x.parentId === g.id)) onGroupsChanged(await api.listGroups());
-      else replaceGroup(saved);
+      await reloadGroups();
       return saved;
     } catch (e) {
       toast(errorText(e));
@@ -555,27 +559,35 @@ export default function PeopleView({
     const target = groups.find((x) => x.id === id);
     if (!target) return;
     const fresh = names.filter((n) => !target.members.some((m) => same(m, n)));
-    if ((await changeMembers(target, fresh, [])) === null) return;
     if (mode === "move" && group) {
+      // prima si tolgono (da qui e dai gruppi dentro), poi si mettono nell'altro: spostare in un
+      // gruppo dentro questo non li fa sparire da tutti e due
       if ((await changeMembers(group, [], names)) === null) return;
+      if ((await changeMembers(target, names, [])) === null) return;
       toast(
         names.length === 1
           ? t("1 persona spostata in «{name}»", { name: target.name })
           : t("{n} persone spostate in «{name}»", { n: names.length, name: target.name }),
       );
-    } else toast(added(fresh.length, target.name));
+    } else {
+      if ((await changeMembers(target, fresh, [])) === null) return;
+      toast(added(fresh.length, target.name));
+    }
     setPicked(new Set());
   };
 
   /** Aggiunge al gruppo aperto (o alla rubrica) chi è già in rubrica o un nome nuovo. */
-  const addPeople = async (list: ImportedPerson[]) => {
-    if (list.length === 0) return;
+  /** Ritorna se ha funzionato: la finestra che l'ha chiesto si chiude solo allora. */
+  const addPeople = async (list: ImportedPerson[]): Promise<boolean> => {
+    if (list.length === 0) return false;
     setBusy(true);
     try {
-      // chi è già in rubrica si riconosce dall'email, poi dal nome
+      // chi è già in rubrica si riconosce dall'email, poi da uno dei suoi altri nomi
       list = list.map((p) => {
-        const byEmail = p.email ? all.find((x) => x.email && same(x.email, p.email!)) : undefined;
-        return byEmail ? { ...p, name: byEmail.name } : p;
+        const known =
+          (p.email ? all.find((x) => x.email && same(x.email, p.email!)) : undefined) ??
+          all.find((x) => x.aliases.some((a) => same(a, p.name)));
+        return known ? { ...p, name: known.name } : p;
       });
       const fresh = list.filter((p) => !all.some((x) => same(x.name, p.name)));
       // chi è nuovo entra in rubrica (con l'email, se c'è); chi c'è riceve l'email se non l'aveva
@@ -584,15 +596,17 @@ export default function PeopleView({
         const names = list.map((p) => all.find((x) => same(x.name, p.name))?.name ?? p.name);
         const before = group.members.length;
         const saved = await api.changeGroupMembers(group.id, names, []);
-        replaceGroup(saved);
+        await reloadGroups();
         toast(added(saved.members.length - before, group.name));
       } else
         toast(fresh.length === 1 ? t("1 persona aggiunta") : t("{n} persone aggiunte", { n: fresh.length }));
       setQuery("");
       setPasted(null);
       void refreshDupes();
+      return true;
     } catch (e) {
       toast(errorText(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -692,8 +706,6 @@ export default function PeopleView({
     setBusy(true);
     try {
       for (const p of list) await api.deletePerson(p.id);
-      await load();
-      onGroupsChanged(await api.listGroups());
       setPicked(new Set());
       toast(
         list.length === 1
@@ -703,6 +715,9 @@ export default function PeopleView({
     } catch (e) {
       toast(errorText(e));
     } finally {
+      // anche se una non si toglie, l'elenco mostra com'è davvero
+      await load().catch(() => {});
+      await reloadGroups().catch(() => {});
       setBusy(false);
     }
   };
@@ -923,15 +938,13 @@ export default function PeopleView({
                     {t("Nessuna nota")}
                   </span>
                 )}
-                {(openActions.get(group.id) ?? 0) > 0 && (
+                {openHere > 0 && (
                   <button
                     className="people-link people-actions"
                     onClick={() => onOpenGroup(group.id, true)}
                     title={t("Le azioni delle note del gruppo, nella Libreria")}
                   >
-                    {openActions.get(group.id) === 1
-                      ? t("1 azione aperta →")
-                      : t("{n} azioni aperte →", { n: openActions.get(group.id)! })}
+                    {openHere === 1 ? t("1 azione aperta →") : t("{n} azioni aperte →", { n: openHere })}
                   </button>
                 )}
                 <span className="people-sep" aria-hidden="true" />
@@ -957,9 +970,9 @@ export default function PeopleView({
           )}
 
           {/* con delle persone scelte, al posto della ricerca: l'elenco sotto non si sposta */}
-          {scope === "dupes" || scope === "suggested" ? null : picked.size > 0 ? (
+          {scope === "dupes" || scope === "suggested" ? null : chosen.length > 0 ? (
             <div className="roster-tools people-bulk" role="toolbar" aria-label={t("Persone scelte")}>
-              <strong>{peopleCount(picked.size)}</strong>
+              <strong>{peopleCount(chosen.length)}</strong>
               <select
                 className="chip select"
                 value=""
@@ -989,7 +1002,7 @@ export default function PeopleView({
                 )}
                 {group && <option value={REMOVE_FROM}>{t("Togli da «{name}»", { name: group.name })}</option>}
               </select>
-              {picked.size === 2 && (
+              {chosen.length === 2 && (
                 <button
                   className="btn small ghost"
                   disabled={busy}
@@ -1006,7 +1019,7 @@ export default function PeopleView({
                 onBlur={() => setConfirming((c) => (c === "picked" ? null : c))}
                 title={t("Toglie le persone scelte dalla rubrica e dai gruppi: le note non cambiano")}
               >
-                {confirming === "picked" ? t("Rimuovere {n}?", { n: picked.size }) : t("Rimuovi")}
+                {confirming === "picked" ? t("Rimuovere {n}?", { n: chosen.length }) : t("Rimuovi")}
               </button>
               <div className="spacer" />
               <button
@@ -1554,7 +1567,7 @@ export default function PeopleView({
           target={group?.name ?? null}
           busy={busy}
           onClose={() => setAdding(false)}
-          onAdd={(list) => void addPeople(list).then(() => setAdding(false))}
+          onAdd={(list) => void addPeople(list).then((ok) => ok && setAdding(false))}
         />
       )}
       {details && (
