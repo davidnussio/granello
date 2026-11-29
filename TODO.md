@@ -37,7 +37,7 @@ brings its members into a note; an audience stays a single chip.
 - [x] A group's cadence in its header; a person's card with latest notes and open actions.
 - [x] Dismissed suggestions live in the vault and sync; group members changed on two Macs are merged.
 - [ ] Two people with the same name: today a person is their name (in groups, attendees and sync). Allow a distinguishing display name ("Marco Rossi (Sales)") and recognise people by email first; moving to person ids is a bigger change.
-- [ ] People who appear only in hardened notes still sync (name, email, role): decide whether to keep them on the Mac.
+- [x] People who appear only in hardened notes, and in no group, stay on the Mac (decided on 2026-11-29); they travel once they appear in another note or join a group.
 - [ ] Suggested groups consider only exact sets of attendees: three people who always meet with a rotating guest are not suggested.
 
 ## Import from other apps

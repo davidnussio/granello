@@ -621,13 +621,44 @@ fn shareable(conn: &Connection, e: &Entity, key: &str, row: &Map<String, Value>)
             };
             !private && meeting_ok
         }
+        "person" => !only_in_hardened(conn, key)?,
         _ => true,
     })
+}
+
+/// Una persona che compare solo in note blindate, e in nessun gruppo: il suo nome (con email e
+/// ruolo) direbbe già qualcosa di quelle note, quindi resta su questo Mac. Chi non è in nessuna
+/// nota (aggiunto a mano, importato) viaggia.
+fn only_in_hardened(conn: &Connection, name: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM meetings m, json_each(m.attendees) j WHERE lower(j.value) = lower(?1))
+            AND NOT EXISTS(SELECT 1 FROM meetings m, json_each(m.attendees) j
+                           WHERE lower(j.value) = lower(?1) AND m.privacy != 'hardened')
+            AND NOT EXISTS(SELECT 1 FROM people_groups g, json_each(g.members) j WHERE lower(j.value) = lower(?1))",
+        [name],
+        |r| r.get(0),
+    )?)
 }
 
 /// Le modifiche annotate diventano un file nuovo nel log di questo dispositivo. Ritorna
 /// quante operazioni ha scritto. Se il file non si scrive, le annotazioni restano.
 fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
+    // le persone tenute qui perché erano solo in note blindate: se ora compaiono in una nota
+    // normale o in un gruppo, partono
+    let held: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT substr(key, 13) FROM sync_state WHERE key LIKE 'held_person:%'")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for name in held {
+        let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM people WHERE name = ?1)", [&name], |r| r.get(0))?;
+        if !exists || !only_in_hardened(conn, &name)? {
+            conn.execute("DELETE FROM sync_state WHERE key = ?1", [format!("held_person:{name}")])?;
+            if exists {
+                conn.execute("INSERT OR IGNORE INTO sync_outbox (entity, key, field) VALUES ('person', ?1, '*')", [&name])?;
+            }
+        }
+    }
     let pending: Vec<(String, String, String)> = {
         let mut stmt = conn.prepare(
             "SELECT entity, key, group_concat(field, ',') FROM sync_outbox GROUP BY entity, key ORDER BY entity, key",
@@ -662,6 +693,9 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
                     // segmenti e le sue chat
                     if e.name == "meeting" {
                         state_set(conn, &held, "1")?;
+                    }
+                    if e.name == "person" {
+                        state_set(conn, &format!("held_person:{key}"), "1")?;
                     }
                     continue;
                 }
@@ -2452,6 +2486,34 @@ mod tests {
         std::fs::write(dir.join(format!("log/aaa/{next:010}.jsonl")), serde_json::to_string(&op).unwrap() + "\n").unwrap();
         sync_once(&a.db, "ccc", &dir).unwrap();
         assert_eq!(a.meeting(&m.id).unwrap().title, "Dal Mac di prima");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn people_only_in_hardened_notes_stay_until_they_appear_elsewhere() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        a.db.create_meeting_with("Riservata", None, &["Teresa Segreta".into(), "Anna".into()], None, "", Privacy::Hardened)
+            .unwrap();
+        let open = a.db.create_meeting("Aperta", None, &["Anna".into()], None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        let names = |mac: &Mac| mac.db.list_people().unwrap().into_iter().map(|p| p.name).collect::<Vec<_>>();
+        assert!(names(&b).contains(&"Anna".to_string()));
+        assert!(!names(&b).contains(&"Teresa Segreta".to_string()));
+        let logs: String = std::fs::read_dir(dir.join("log/aaa"))
+            .unwrap()
+            .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+            .collect();
+        assert!(!logs.contains("Teresa"));
+        // compare in una nota normale: parte
+        a.db.set_attendees(&open.id, &[("Anna".into(), None), ("Teresa Segreta".into(), None)]).unwrap();
+        for _ in 0..2 {
+            a.sync(&dir);
+            b.sync(&dir);
+        }
+        assert!(names(&b).contains(&"Teresa Segreta".to_string()));
         let _ = std::fs::remove_dir_all(dir);
     }
 

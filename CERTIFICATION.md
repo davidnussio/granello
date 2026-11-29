@@ -48,7 +48,7 @@ with its check, in the same change.
 | C-PRIV-04 | Only servers on this Mac count as local models. | `commands::only_servers_on_this_mac_are_local` |
 | C-PRIV-05 | Redaction is permanent, and parts to review are counted. | `db::redaction_is_permanent_and_reviews_are_counted` |
 | C-PRIV-06 | A vault's minimum privacy raises every meeting in it. | `db::a_vault_can_raise_the_privacy_of_its_meetings`, `vaults::a_vault_keeps_its_own_meetings_and_minimum_privacy` |
-| C-PRIV-07 | Hardened meetings, the attachments of their notes, and the chats that read them never reach the sync folder. | `sync::hardened_meetings_stay_on_the_mac`, `sync::attachments_travel_except_those_of_hardened_notes`, `sync::chats_travel_except_those_that_read_hardened_notes` |
+| C-PRIV-07 | Hardened meetings, the attachments of their notes, the chats that read them, and the people who appear only in hardened notes (and in no group) never reach the sync folder. | `sync::hardened_meetings_stay_on_the_mac`, `sync::people_only_in_hardened_notes_stay_until_they_appear_elsewhere`, `sync::attachments_travel_except_those_of_hardened_notes`, `sync::chats_travel_except_those_that_read_hardened_notes` |
 | C-PRIV-09 | The Mac's contacts are read only after the user turns them on (off by default), only to suggest participants and fill missing emails, and never copied whole into Granello. | `certify.mjs`, `contacts::contacts_stay_off_until_the_user_turns_them_on` |
 | C-PRIV-08 | Audio reaches Gladia only when the user presses *Refine online*: never automatically when a meeting ends. | `certify.mjs` |
 | C-PRIV-10 | A model gets a note's groups as name, kind and size (counting the groups inside), never their members. | `prompts::prompts_carry_groups_but_never_their_members` |
