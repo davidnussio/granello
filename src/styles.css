@@ -5137,6 +5137,24 @@ button.lib-twisty:hover {
 .people-groups-head {
   margin-top: 10px;
 }
+/* la domanda quando si toglie un gruppo: va a capo nella colonna stretta della nota */
+.chip.group-ask {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+.group-ask-text {
+  padding-left: 4px;
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .people-cadence.late {
   color: #b26a00;
 }

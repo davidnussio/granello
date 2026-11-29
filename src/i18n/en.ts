@@ -1232,7 +1232,13 @@ const en: Record<string, string> = {
   "1 membro": "1 member",
   "{n} membri": "{n} members",
   "Togli il gruppo {name}": "Remove the group {name}",
-  "Togli il gruppo dalla nota: i partecipanti restano": "Remove the group from the note: the attendees stay",
+  "Togli il gruppo dalla nota (chiede se togliere anche i suoi partecipanti)":
+    "Remove the group from the note (asks whether to remove its attendees too)",
+  "Togliere il gruppo": "Remove the group",
+  "Togliere anche {person}, di «{name}»?": "Also remove {person}, from “{name}”?",
+  "Togliere anche i {n} partecipanti di «{name}»?": "Also remove the {n} attendees from “{name}”?",
+  "Sì, anche loro": "Yes, them too",
+  "Solo il gruppo": "Just the group",
   "Togli la spunta a chi non c'era.": "Untick anyone who wasn't there.",
   "Spunta chi ha parlato o va citato: diventa un partecipante della nota.":
     "Tick who spoke or should be named: they become an attendee of the note.",

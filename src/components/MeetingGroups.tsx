@@ -47,6 +47,8 @@ export default function MeetingGroups({
   const [text, setText] = useState("");
   const [selected, setSelected] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** Un gruppo appena tolto con dei membri tra i partecipanti: si chiede se togliere anche loro. */
+  const [asking, setAsking] = useState<{ group: Group; names: string[] } | null>(null);
 
   const present = groupIds.map((id) => groups.find((g) => g.id === id)).filter((g): g is Group => !!g);
   const has = (name: string) => attendees.some((a) => same(a, name));
@@ -151,7 +153,15 @@ export default function MeetingGroups({
           onClose={() => setOpenId(null)}
           onRemove={() => {
             setOpenId(null);
-            onChange({ groupIds: groupIds.filter((id) => id !== g.id) });
+            // i suoi membri tra i partecipanti, tranne chi è anche in un altro gruppo della nota
+            const others = present.filter((x) => x.id !== g.id);
+            const names = attendees.filter(
+              (a) =>
+                g.allMembers.some((m) => same(m, a)) &&
+                !others.some((x) => x.allMembers.some((m) => same(m, a))),
+            );
+            if (names.length) setAsking({ group: g, names });
+            else onChange({ groupIds: groupIds.filter((id) => id !== g.id) });
           }}
           onToggleMember={toggleMember}
           onAll={(on) =>
@@ -166,7 +176,54 @@ export default function MeetingGroups({
           onAddMember={(name) => void addToGroup(g, name)}
         />
       ))}
-      {newcomer && !adding && (
+      {asking && (
+        <span className="chip import group-hint group-ask" role="group" aria-label={t("Togliere il gruppo")}>
+          <span className="group-ask-text">
+            {asking.names.length === 1
+              ? t("Togliere anche {person}, di «{name}»?", {
+                  person: asking.names[0],
+                  name: asking.group.name,
+                })
+              : t("Togliere anche i {n} partecipanti di «{name}»?", {
+                  n: asking.names.length,
+                  name: asking.group.name,
+                })}
+          </span>
+          <button
+            type="button"
+            className="group-hint-main"
+            onClick={() => {
+              onChange({
+                groupIds: groupIds.filter((id) => id !== asking.group.id),
+                attendees: attendees.filter((a) => !asking.names.some((n) => same(n, a))),
+              });
+              setAsking(null);
+            }}
+          >
+            {t("Sì, anche loro")}
+          </button>
+          <button
+            type="button"
+            className="group-hint-main"
+            onClick={() => {
+              onChange({ groupIds: groupIds.filter((id) => id !== asking.group.id) });
+              setAsking(null);
+            }}
+          >
+            {t("Solo il gruppo")}
+          </button>
+          <button
+            type="button"
+            className="chip-x"
+            aria-label={t("Annulla")}
+            title={t("Annulla")}
+            onClick={() => setAsking(null)}
+          >
+            ×
+          </button>
+        </span>
+      )}
+      {newcomer && !adding && !asking && (
         <span className="chip import group-hint">
           <button
             type="button"
@@ -391,7 +448,7 @@ function GroupChip({
           type="button"
           className="chip-x"
           aria-label={t("Togli il gruppo {name}", { name: group.name })}
-          title={t("Togli il gruppo dalla nota: i partecipanti restano")}
+          title={t("Togli il gruppo dalla nota (chiede se togliere anche i suoi partecipanti)")}
           onClick={onRemove}
         >
           ×
