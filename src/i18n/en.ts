@@ -937,10 +937,11 @@ const en: Record<string, string> = {
     "1 note moves to {into}; {from} leaves your people.",
   "{n} note passano a {into}; {from} sparisce dalla rubrica.":
     "{n} notes move to {into}; {from} leaves your people.",
-  "Seleziona tutti": "Select all",
+  "Scegli tutte": "Choose all",
+  Nessuna: "None",
   Nessuno: "None",
   "già in rubrica": "already in people",
-  "{n} di {total} scelti": "{n} of {total} chosen",
+  "{n} di {total} scelte": "{n} of {total} chosen",
   "Aggiungi 1 persona": "Add 1 person",
   "Aggiungi {n} persone": "Add {n} people",
   "Nessuna nota si chiama «{title}». Crea una nota con questo titolo e il link la apre.":
@@ -1165,12 +1166,15 @@ const en: Record<string, string> = {
     "Smith Anna <anna.smith@example.com>; Brown Paul <paul.brown@example.com>",
   "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.":
     "Paste the recipients of an email (even all on one line, as Outlook copies them), a spreadsheet column or one name per line. People already in your list are recognised by email or name.",
-  "1 persona: {names}": "1 person: {names}",
+  "Persone riconosciute": "People recognised",
+  "Cerca un gruppo": "Find a group",
+  "Apri «{name}»": "Open “{name}”",
+  "Chiudi «{name}»": "Close “{name}”",
+  "in rubrica": "in your list",
   "{n} persone non aggiunte a «{name}»: un gruppo ha al massimo {max} persone.":
     "{n} people not added to “{name}”: a group has at most {max} people.",
   "{n} persone non aggiunte: una nota ha al massimo {max} partecipanti. Per un gruppo così grande scegli «pubblico».":
     "{n} people not added: a note has at most {max} attendees. For a group this large choose “audience”.",
-  "{n} persone: {names}": "{n} people: {names}",
   "Aggiungi a «{name}»:": "Add to “{name}”:",
   "Una persona nuova, che entra anche in rubrica": "A new person, who also joins your people",
   "+ «{name}» (nuova)": "+ “{name}” (new)",

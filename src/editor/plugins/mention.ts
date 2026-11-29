@@ -6,6 +6,8 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 import { escAttr, once, type MdState } from "../markdown";
 import type { CommandItem, EditorPlugin, SuggestMenu } from "../types";
+import { projectTitle } from "../../tree";
+import type { Group } from "../../types";
 
 /** Una persona citata nella nota. In Markdown: `@[Nome Cognome]`. */
 const Mention = Node.create({
@@ -112,7 +114,7 @@ function mentionSuggest(menu: SuggestMenu) {
             if (typed.split(" ").length > 4) return [];
             const [found, groups] = await Promise.all([
               api.suggestPeople(typed).catch(() => []),
-              api.listGroups().catch(() => []),
+              recentGroups(),
             ]);
             const q = typed.toLowerCase();
             const teams = groups
@@ -121,7 +123,13 @@ function mentionSuggest(menu: SuggestMenu) {
               .map((g) =>
                 person(
                   g.name,
-                  g.allMembers.length === 1 ? t("1 membro") : t("{n} membri", { n: g.allMembers.length }),
+                  // il percorso aiuta a riconoscerlo: «EOC › AETD» · 9 membri
+                  [
+                    g.parentId ? projectTitle(g.parentId, groups) : "",
+                    g.allMembers.length === 1 ? t("1 membro") : t("{n} membri", { n: g.allMembers.length }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
                   "group",
                 ),
               );
@@ -151,6 +159,18 @@ function mentionSuggest(menu: SuggestMenu) {
     },
   });
 }
+
+/**
+ * I gruppi per il menu delle menzioni, riletti al massimo ogni pochi secondi: il menu chiede a
+ * ogni tasto, e i gruppi cambiano di rado.
+ */
+let cached: { at: number; groups: Group[] } | null = null;
+const recentGroups = async (): Promise<Group[]> => {
+  if (cached && Date.now() - cached.at < 5000) return cached.groups;
+  const groups = await api.listGroups().catch(() => [] as Group[]);
+  cached = { at: Date.now(), groups };
+  return groups;
+};
 
 export const mention: EditorPlugin = {
   name: "mention",

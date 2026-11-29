@@ -160,7 +160,7 @@ export function VcardImport({
             className="btn small ghost"
             onClick={() => setPicked(new Set([...picked, ...listed.map((p) => p.name)]))}
           >
-            {t("Seleziona tutti")}
+            {t("Scegli tutte")}
           </button>
           <button
             type="button"
@@ -171,7 +171,7 @@ export function VcardImport({
               setPicked(next);
             }}
           >
-            {t("Nessuno")}
+            {t("Nessuna")}
           </button>
         </div>
         <div className="vcard-list">
@@ -200,7 +200,7 @@ export function VcardImport({
         {error && <p className="warn small">{error}</p>}
         <div className="project-buttons">
           <span className="muted small">
-            {t("{n} di {total} scelti", { n: picked.size, total: found.length })}
+            {t("{n} di {total} scelte", { n: picked.size, total: found.length })}
           </span>
           <div className="spacer" />
           <button type="button" className="btn ghost" onClick={onClose}>

@@ -5134,8 +5134,39 @@ button.lib-twisty:hover {
 .people-groups-head {
   margin-top: 10px;
 }
+.people-group-item {
+  position: relative;
+}
 button.lib-row.people-group-row {
-  padding-left: calc(9px + var(--depth, 0) * 14px);
+  width: 100%;
+  padding-left: calc(18px + var(--depth, 0) * 14px);
+}
+/* la freccia per chiudere un ramo, a sinistra del pallino */
+.people-group-fold {
+  position: absolute;
+  left: calc(var(--depth, 0) * 14px + 1px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 16px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+.people-group-fold[aria-expanded="true"] {
+  transform: translateY(-50%) rotate(90deg);
+}
+.people-group-fold:hover {
+  color: var(--text);
+}
+.people-group-search {
+  width: 100%;
+  margin: 0 0 6px;
+  font-size: 12.5px;
 }
 .people-groups .lib-new {
   margin-top: 8px;
@@ -5267,6 +5298,33 @@ button.lib-row.people-group-row {
 .people-bulk-x {
   font-size: 16px;
   line-height: 1;
+}
+.add-people-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.add-people-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+.add-people-list li + li {
+  border-top: 1px solid var(--line);
+}
+.add-people-tag {
+  font-size: 11px;
+  color: var(--muted);
+}
+.add-people-tag.fresh {
+  color: var(--accent);
 }
 .add-people textarea {
   font-family: var(--mono, ui-monospace, monospace);

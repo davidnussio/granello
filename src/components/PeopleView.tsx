@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
+import { parseList } from "../pasteList";
 import {
   MAX_GROUP_MEMBERS,
   type Duplicate,
@@ -30,7 +31,7 @@ interface Props {
   onGroupsChanged: (groups: Group[]) => void;
   /** Il gruppo da mostrare all'apertura (dal chip di una nota). */
   initialGroup?: string;
-  toast: (text: string) => void;
+  toast: (text: string, action?: { label: string; run: () => void }) => void;
   /** Apre la Libreria sulle note di una persona. */
   onOpenPerson: (name: string) => void;
   /** Apre la Libreria sulle note di un gruppo, o sui loro elementi (`items`). */
@@ -114,76 +115,22 @@ const added = (n: number, name: string) =>
       ? t("1 persona aggiunta a «{name}»", { name })
       : t("{n} persone aggiunte a «{name}»", { n, name });
 
+/** Dove si ricordano i gruppi chiusi nell'albero. */
+const CLOSED_KEY = "granello.people.closed";
+/** Da quanti gruppi in su compare la ricerca tra i gruppi. */
+const GROUP_SEARCH_FROM = 12;
+
 /**
  * Il nome di un gruppo con quelli sopra (`EOC › AETD › Leit`), senza quelli in `skip`: se non c'è
  * posto si stringono quelli sopra, il nome del gruppo resta.
  */
-function GroupPath({ group, groups, skip }: { group: Group; groups: Group[]; skip?: Set<string> }) {
-  const above = groupLabel(group.parentId ?? "", groups, skip);
+function GroupPath({ group, above }: { group: Group; above: string }) {
   return (
     <span className="group-path">
       {above && <span className="group-path-above">{above + PATH_SEPARATOR.trimEnd()}</span>}
       <span className="group-path-name">{group.name}</span>
     </span>
   );
-}
-
-/** Un destinatario come lo copia un programma di posta: `Nome <email>`, anche più d'uno per riga. */
-const RECIPIENT = /([^<>;]*?)\s*<([^<>\s]+@[^<>\s]+)>/g;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Un elenco incollato: una persona per riga (da un foglio di calcolo: nome ed email separati da
- * tabulazione, punto e virgola o virgola), oppure i destinatari di un'email come li copia Outlook,
- * tutti su una riga: `Rossi Mario <mario.rossi@…>; Bianchi Paolo <…>`. Anche solo email, una
- * dopo l'altra.
- */
-function parseList(text: string): ImportedPerson[] {
-  const out: ImportedPerson[] = [];
-  const add = (raw: string, email: string | null) => {
-    let name = raw
-      .replace(/^[\s,;]+/, "")
-      .replace(/^["']|["']$/g, "")
-      .trim();
-    // solo l'email: il nome si ricava da quello che c'è prima della @ («marco.bianchi» → «Marco Bianchi»)
-    if (!name && email)
-      name = email
-        .split("@")[0]
-        .split(/[._-]+/)
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ");
-    name = name.replace(/\s+/g, " ").slice(0, 80);
-    if (name && !out.some((p) => same(p.name, name))) out.push({ name, email, known: false });
-  };
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const recipients = [...line.matchAll(RECIPIENT)];
-    if (recipients.length) {
-      for (const [, name, email] of recipients) add(name, email.trim());
-      // e gli indirizzi senza nome in mezzo agli altri
-      for (const part of line.replace(RECIPIENT, ";").split(/;|,|\s/)) if (EMAIL.test(part)) add("", part);
-      continue;
-    }
-    const parts = line
-      .split(/\t|;|,/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    // solo indirizzi, uno dopo l'altro: una persona ciascuno
-    if (parts.length > 1 && parts.every((p) => EMAIL.test(p))) {
-      for (const email of parts) add("", email);
-      continue;
-    }
-    let name = "";
-    let email: string | null = null;
-    for (const part of parts) {
-      if (!email && EMAIL.test(part)) email = part;
-      else if (!name) name = part;
-    }
-    add(name, email);
-  }
-  return out;
 }
 
 /**
@@ -193,9 +140,12 @@ function parseList(text: string): ImportedPerson[] {
 function AddPeopleDialog({
   target,
   busy,
+  known,
   onClose,
   onAdd,
 }: {
+  /** La persona in rubrica che corrisponde (per email, nome o altro nome), se c'è. */
+  known: (p: ImportedPerson) => Person | undefined;
   /** Il gruppo aperto, in cui entrano anche; `null` per la sola rubrica. */
   target: string | null;
   busy: boolean;
@@ -206,10 +156,6 @@ function AddPeopleDialog({
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => area.current?.focus(), []);
   const list = parseList(text);
-  const names = list
-    .slice(0, 4)
-    .map((p) => p.name)
-    .join(", ");
   const title = target ? t("Aggiungi persone a «{name}»", { name: target }) : t("Aggiungi persone");
   return (
     <div
@@ -240,15 +186,28 @@ function AddPeopleDialog({
             onChange={(e) => setText(e.target.value)}
             placeholder={t("Rossi Mario <mario.rossi@example.ch>; Bianchi Paolo <paolo.bianchi@example.ch>")}
           />
-          <small className="muted">
-            {list.length === 0
-              ? t(
-                  "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.",
-                )
-              : list.length === 1
-                ? t("1 persona: {names}", { names })
-                : t("{n} persone: {names}", { n: list.length, names: names + (list.length > 4 ? "…" : "") })}
-          </small>
+          {list.length === 0 ? (
+            <small className="muted">
+              {t(
+                "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.",
+              )}
+            </small>
+          ) : (
+            <ul className="add-people-list" aria-label={t("Persone riconosciute")}>
+              {list.map((p, i) => {
+                const match = known(p);
+                return (
+                  <li key={i}>
+                    <span className="ellipsis">{match?.name ?? p.name}</span>
+                    {p.email && <span className="muted small ellipsis">{p.email}</span>}
+                    <span className={"add-people-tag" + (match ? "" : " fresh")}>
+                      {match ? t("in rubrica") : t("nuova")}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </label>
         <div className="project-buttons">
           <button type="button" className="btn ghost" onClick={onClose}>
@@ -298,6 +257,26 @@ export default function PeopleView({
   const [importing, setImporting] = useState<ImportedPerson[] | null>(null);
   /** Un elenco incollato, in attesa di conferma. */
   const [pasted, setPasted] = useState<ImportedPerson[] | null>(null);
+  /** I gruppi chiusi nell'albero (ricordati su questo Mac) e la ricerca tra i gruppi. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const [groupQuery, setGroupQuery] = useState("");
+  const toggleFold = (id: string) =>
+    setClosed((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      try {
+        localStorage.setItem(CLOSED_KEY, JSON.stringify([...next]));
+      } catch {
+        // senza memoria del browser l'albero si riapre alla prossima volta
+      }
+      return next;
+    });
   /** La finestra per incollare tante persone insieme. */
   const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState<
@@ -404,6 +383,29 @@ export default function PeopleView({
 
   /** Il gruppo aperto e quelli che lo contengono (Leit dentro AETD dentro EOC). */
   const around = useMemo(() => new Set(projectPath(group?.id, groups).map((g) => g.id)), [group?.id, groups]);
+
+  /**
+   * Calcolati una volta per ogni cambio di gruppi, non per ogni riga a ogni tasto: il nome
+   * completo di ogni gruppo, i gruppi sopra da mostrare nelle pastiglie (senza quelli che il
+   * gruppo aperto già dice) e le pastiglie di ogni persona.
+   */
+  const titles = useMemo(() => new Map(groups.map((g) => [g.id, projectTitle(g.id, groups)])), [groups]);
+  const above = useMemo(
+    () => new Map(groups.map((g) => [g.id, groupLabel(g.parentId ?? "", groups, around)])),
+    [groups, around],
+  );
+  const chipsOf = useMemo(() => {
+    const out = new Map<string, Group[]>();
+    for (const [name, direct] of groupsOf)
+      out.set(
+        name,
+        innermostGroups(direct, groups).filter((g) => !around.has(g.id)),
+      );
+    return out;
+  }, [groupsOf, groups, around]);
+
+  /** I gruppi da offrire nel menu delle persone scelte, con il nome completo. */
+  const options = useMemo(() => groupOptions(groups), [groups]);
 
   const all = useMemo(() => people ?? [], [people]);
   const inScope = useMemo(() => {
@@ -545,6 +547,35 @@ export default function PeopleView({
     }
   };
 
+  /**
+   * Toglie delle persone da un gruppo (e da quelli dentro) e lo dice, con «Annulla»: annullare
+   * le rimette dov'erano, anche nei gruppi dentro, e toglie da `target` chi ci era entrato.
+   */
+  const leaveWithUndo = async (g: Group, names: string[], text: string, target?: Group) => {
+    const branch = projectBranch(g.id, groups);
+    const were = groups
+      .filter((x) => branch.has(x.id))
+      .map((x) => ({ id: x.id, names: names.filter((n) => x.members.some((m) => same(m, n))) }))
+      .filter((x) => x.names.length > 0);
+    const joined = target ? names.filter((n) => !target.members.some((m) => same(m, n))) : [];
+    if ((await changeMembers(g, [], names)) === null) return false;
+    if (target && (await changeMembers(target, names, [])) === null) return false;
+    toast(text, {
+      label: t("Annulla"),
+      run: () =>
+        void (async () => {
+          try {
+            if (target && joined.length) await api.changeGroupMembers(target.id, [], joined);
+            for (const w of were) await api.changeGroupMembers(w.id, w.names, []);
+          } catch (e) {
+            toast(errorText(e));
+          }
+          await reloadGroups();
+        })(),
+    });
+    return true;
+  };
+
   /** Il menu delle persone scelte: aggiungere, spostare o togliere da un gruppo. */
   const groupAction = async (value: string) => {
     if (value === NEW_GROUP) {
@@ -553,13 +584,12 @@ export default function PeopleView({
     }
     const names = chosen.map((p) => p.name);
     if (value === REMOVE_FROM) {
-      if (!group || (await changeMembers(group, [], names)) === null) return;
-      setPicked(new Set());
-      toast(
+      if (!group) return;
+      const text =
         names.length === 1
           ? t("1 persona tolta da «{name}»", { name: group.name })
-          : t("{n} persone tolte da «{name}»", { n: names.length, name: group.name }),
-      );
+          : t("{n} persone tolte da «{name}»", { n: names.length, name: group.name });
+      if (await leaveWithUndo(group, names, text)) setPicked(new Set());
       return;
     }
     const [mode, id] = value.split(":");
@@ -569,13 +599,11 @@ export default function PeopleView({
     if (mode === "move" && group) {
       // prima si tolgono (da qui e dai gruppi dentro), poi si mettono nell'altro: spostare in un
       // gruppo dentro questo non li fa sparire da tutti e due
-      if ((await changeMembers(group, [], names)) === null) return;
-      if ((await changeMembers(target, names, [])) === null) return;
-      toast(
+      const text =
         names.length === 1
           ? t("1 persona spostata in «{name}»", { name: target.name })
-          : t("{n} persone spostate in «{name}»", { n: names.length, name: target.name }),
-      );
+          : t("{n} persone spostate in «{name}»", { n: names.length, name: target.name });
+      if (!(await leaveWithUndo(group, names, text, target))) return;
     } else {
       if ((await changeMembers(target, fresh, [])) === null) return;
       toast(added(fresh.length, target.name));
@@ -754,9 +782,21 @@ export default function PeopleView({
     const at = shown.findIndex((p) => p.id === cursor);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const next = shown[Math.max(0, Math.min(shown.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      const to = Math.max(0, Math.min(shown.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
+      const next = shown[to];
       if (!next) return;
-      if (e.shiftKey && !picked.has(next.id)) pick(next.id, false);
+      if (e.shiftKey) {
+        // come nel Finder: la scelta va dall'ancora alla riga; tornando indietro si accorcia
+        const fromAnchor = anchor === null ? -1 : shown.findIndex((p) => p.id === anchor);
+        const base = fromAnchor >= 0 ? fromAnchor : Math.max(at, 0);
+        if (fromAnchor < 0 && at >= 0) setAnchor(shown[at].id);
+        const set = new Set(picked);
+        if (at >= 0) set.add(shown[at].id);
+        if (at >= 0 && at !== base && Math.abs(to - base) < Math.abs(at - base)) set.delete(shown[at].id);
+        else set.add(next.id);
+        setPicked(set);
+        setConfirming(null);
+      }
       setCursor(next.id);
     } else if (e.key === " " && at >= 0) {
       e.preventDefault();
@@ -774,6 +814,24 @@ export default function PeopleView({
   }, [cursor]);
 
   const tree = projectTree(groups);
+  // con una ricerca: i gruppi che corrispondono e quelli che li contengono, tutti aperti;
+  // senza: niente di quello che sta dentro un gruppo chiuso
+  const gq = groupQuery.trim().toLowerCase();
+  const visibleTree = gq
+    ? (() => {
+        const keep = new Set(
+          groups
+            .filter((g) => g.name.toLowerCase().includes(gq))
+            .flatMap((g) => projectPath(g.id, groups).map((x) => x.id)),
+        );
+        return tree.filter(({ project }) => keep.has(project.id));
+      })()
+    : tree.filter(
+        ({ project }) =>
+          !projectPath(project.id, groups)
+            .slice(0, -1)
+            .some((a) => closed.has(a.id)),
+      );
   const sortHead = (key: SortKey, label: string, className = "") => (
     <span
       role="columnheader"
@@ -847,20 +905,48 @@ export default function PeopleView({
             <span className="lib-count">{noGroup}</span>
           </button>
           <div className="lib-facet-head people-groups-head">{t("Gruppi")}</div>
-          {tree.map(({ project: g, depth }) => {
+          {groups.length > GROUP_SEARCH_FROM && (
+            <input
+              className="search people-group-search"
+              type="search"
+              value={groupQuery}
+              onChange={(e) => setGroupQuery(e.target.value)}
+              placeholder={t("Cerca un gruppo")}
+              aria-label={t("Cerca un gruppo")}
+            />
+          )}
+          {visibleTree.map(({ project: g, depth }) => {
             const size = branchSize.get(g.id) ?? 0;
+            const parent = groups.some((x) => x.parentId === g.id);
+            const shut = closed.has(g.id) && !gq;
             return (
-              <button
+              <div
                 key={g.id}
-                className={"lib-row people-group-row" + (scope === g.id ? " on" : "")}
+                className="people-group-item"
                 style={{ "--depth": depth } as React.CSSProperties}
-                title={`${projectTitle(g.id, groups)} · ${peopleCount(size)}${g.description ? `\n${g.description}` : ""}`}
-                onClick={() => setScope(g.id)}
               >
-                <ProjectDot project={g} />
-                <span className="lib-label">{g.name}</span>
-                <span className="lib-count">{size}</span>
-              </button>
+                {parent && (
+                  <button
+                    className="people-group-fold"
+                    aria-expanded={!shut}
+                    aria-label={
+                      shut ? t("Apri «{name}»", { name: g.name }) : t("Chiudi «{name}»", { name: g.name })
+                    }
+                    onClick={() => toggleFold(g.id)}
+                  >
+                    ›
+                  </button>
+                )}
+                <button
+                  className={"lib-row people-group-row" + (scope === g.id ? " on" : "")}
+                  title={`${titles.get(g.id)} · ${peopleCount(size)}${g.description ? `\n${g.description}` : ""}`}
+                  onClick={() => setScope(g.id)}
+                >
+                  <ProjectDot project={g} />
+                  <span className="lib-label">{g.name}</span>
+                  <span className="lib-count">{size}</span>
+                </button>
+              </div>
             );
           })}
           {groups.length === 0 && (
@@ -986,8 +1072,44 @@ export default function PeopleView({
             </header>
           )}
 
-          {/* con delle persone scelte, al posto della ricerca: l'elenco sotto non si sposta */}
-          {scope === "dupes" || scope === "suggested" ? null : chosen.length > 0 ? (
+          {/* la ricerca resta: si può cercare e scegliere insieme; le azioni sotto */}
+          {scope !== "dupes" && scope !== "suggested" && (
+            <form
+              className="roster-tools"
+              onSubmit={(e) => {
+                e.preventDefault();
+                // Invio: aggiunge l'unica proposta, o il nome nuovo scritto
+                if (addable.known.length === 1 && !addable.fresh)
+                  void addPeople([{ ...addable.known[0], known: true }]);
+                else if (addable.fresh && addable.known.length === 0)
+                  void addPeople([{ name: addable.fresh, email: null, known: false }]);
+              }}
+            >
+              <input
+                className="search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onPaste={(e) => {
+                  // un elenco di nomi (da un foglio di calcolo o un'email) non si cerca: si aggiunge
+                  const list = parseList(e.clipboardData.getData("text"));
+                  if (list.length < 2 || scope === "none") return;
+                  e.preventDefault();
+                  setPasted(list);
+                }}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                title={
+                  scope === "none"
+                    ? undefined
+                    : t(
+                        "Incolla un elenco (una persona per riga, anche da un foglio di calcolo) per aggiungerle tutte",
+                      )
+                }
+              />
+            </form>
+          )}
+          {scope !== "dupes" && scope !== "suggested" && chosen.length > 0 && (
             <div className="roster-tools people-bulk" role="toolbar" aria-label={t("Persone scelte")}>
               <strong>{peopleCount(chosen.length)}</strong>
               <select
@@ -999,7 +1121,7 @@ export default function PeopleView({
               >
                 <option value="">{t("Gruppo…")}</option>
                 <optgroup label={t("Aggiungi a")}>
-                  {groupOptions(groups).map((g) => (
+                  {options.map((g) => (
                     <option key={g.id} value={`add:${g.id}`}>
                       {g.label}
                     </option>
@@ -1008,7 +1130,7 @@ export default function PeopleView({
                 </optgroup>
                 {group && (
                   <optgroup label={t("Sposta da «{name}» a", { name: group.name })}>
-                    {groupOptions(groups)
+                    {options
                       .filter((g) => g.id !== group.id)
                       .map((g) => (
                         <option key={g.id} value={`move:${g.id}`}>
@@ -1048,41 +1170,6 @@ export default function PeopleView({
                 ×
               </button>
             </div>
-          ) : (
-            <form
-              className="roster-tools"
-              onSubmit={(e) => {
-                e.preventDefault();
-                // Invio: aggiunge l'unica proposta, o il nome nuovo scritto
-                if (addable.known.length === 1 && !addable.fresh)
-                  void addPeople([{ ...addable.known[0], known: true }]);
-                else if (addable.fresh && addable.known.length === 0)
-                  void addPeople([{ name: addable.fresh, email: null, known: false }]);
-              }}
-            >
-              <input
-                className="search"
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onPaste={(e) => {
-                  // un elenco di nomi (da un foglio di calcolo o un'email) non si cerca: si aggiunge
-                  const list = parseList(e.clipboardData.getData("text"));
-                  if (list.length < 2 || scope === "none") return;
-                  e.preventDefault();
-                  setPasted(list);
-                }}
-                placeholder={placeholder}
-                aria-label={placeholder}
-                title={
-                  scope === "none"
-                    ? undefined
-                    : t(
-                        "Incolla un elenco (una persona per riga, anche da un foglio di calcolo) per aggiungerle tutte",
-                      )
-                }
-              />
-            </form>
           )}
 
           {pasted && (
@@ -1243,6 +1330,7 @@ export default function PeopleView({
               className="roster-table people-roster"
               role="grid"
               aria-multiselectable="true"
+              aria-activedescendant={cursor !== null ? `person-row-${cursor}` : undefined}
               aria-label={t("Persone")}
               tabIndex={0}
               onKeyDown={onTableKey}
@@ -1273,13 +1361,12 @@ export default function PeopleView({
               {shown.map((p) => {
                 // i gruppi più interni, con quelli sopra; il gruppo aperto e quelli che lo
                 // contengono valgono per tutti e non si ripetono
-                const own = innermostGroups(groupsOf.get(p.name.toLowerCase()) ?? [], groups).filter(
-                  (g) => !around.has(g.id),
-                );
+                const own = chipsOf.get(p.name.toLowerCase()) ?? [];
                 const edit = editing?.id === p.id ? editing : null;
                 return (
                   <div
                     key={p.id}
+                    id={`person-row-${p.id}`}
                     data-person={p.id}
                     className={
                       "roster-group" +
@@ -1422,17 +1509,23 @@ export default function PeopleView({
                       )}
                       <span role="gridcell" className="col-groups people-chips">
                         {own.slice(0, CHIPS).map((g) => (
-                          <span key={g.id} className="people-chip" title={projectTitle(g.id, groups)}>
+                          <span key={g.id} className="people-chip" title={titles.get(g.id)}>
                             <button className="people-chip-main" onClick={() => setScope(g.id)}>
                               <ProjectDot project={g} />
-                              <GroupPath group={g} groups={groups} skip={around} />
+                              <GroupPath group={g} above={above.get(g.id) ?? ""} />
                             </button>
                             <button
                               className="people-chip-x"
                               aria-label={t("Togli {person} da «{name}»", { person: p.name, name: g.name })}
                               title={t("Togli da «{name}»", { name: g.name })}
                               disabled={busy}
-                              onClick={() => void changeMembers(g, [], [p.name])}
+                              onClick={() =>
+                                void leaveWithUndo(
+                                  g,
+                                  [p.name],
+                                  t("1 persona tolta da «{name}»", { name: g.name }),
+                                )
+                              }
                             >
                               ×
                             </button>
@@ -1447,7 +1540,7 @@ export default function PeopleView({
                                 className={"people-more" + (n === CHIPS ? " wide" : " narrow")}
                                 title={own
                                   .slice(n)
-                                  .map((g) => projectTitle(g.id, groups))
+                                  .map((g) => titles.get(g.id))
                                   .join("\n")}
                               >
                                 +{own.length - n}
@@ -1583,6 +1676,10 @@ export default function PeopleView({
         <AddPeopleDialog
           target={group?.name ?? null}
           busy={busy}
+          known={(p) =>
+            (p.email ? all.find((x) => x.email && same(x.email, p.email!)) : undefined) ??
+            all.find((x) => same(x.name, p.name) || x.aliases.some((a) => same(a, p.name)))
+          }
           onClose={() => setAdding(false)}
           onAdd={(list) => void addPeople(list).then((ok) => ok && setAdding(false))}
         />
@@ -1597,9 +1694,7 @@ export default function PeopleView({
             setScope(id);
           }}
           onLeaveGroup={(g) => {
-            void changeMembers(g, [], [details.name]).then(
-              (saved) => saved && toast(t("1 persona tolta da «{name}»", { name: g.name })),
-            );
+            void leaveWithUndo(g, [details.name], t("1 persona tolta da «{name}»", { name: g.name }));
           }}
           onSaved={(list) => {
             setDetails(null);
