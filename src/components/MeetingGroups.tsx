@@ -184,7 +184,7 @@ export default function MeetingGroups({
           </span>
           <button
             type="button"
-            className="btn small"
+            className="btn small primary"
             title={asking.names.join(", ")}
             onClick={() => {
               onChange({
