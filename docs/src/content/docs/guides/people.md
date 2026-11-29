@@ -9,7 +9,7 @@ description: "The people in your notes and their groups: teams, departments, cli
 
 ## Groups
 
-A group brings people together: a team, a department, a client, the whole company. Groups sit inside other groups, like projects (`Whole company › Mobile team`), and the column on the left shows them as a tree, with **All people** and **No group** above them. Pick a group to see its members. Whoever is in a group inside another is in that one too: a group lists the people of the groups inside it, a person shows the whole path (`Whole company › Mobile team`), and removing someone from a group removes them from the groups inside it as well. The arrow next to a group closes its branch, and with many groups a field above the tree finds one.
+A group brings people together: a team, a department, a client, the whole company. Groups sit inside other groups, like projects (`Whole company › Mobile team`), and the column on the left shows them as a tree, with **All people** and **No group** above them. Pick a group to see its members. Whoever is in a group inside another is in that one too: a group lists the people of the groups inside it, a person shows the whole path (`Whole company › Mobile team`), and removing someone from a group removes them from the groups inside it as well. The arrow next to a group closes its branch (← and → do it from the keyboard, ↑↓ move between groups), and with many groups a field above the tree finds one.
 
 **+ New group** asks for a name, the group that contains it, a color and how the group enters a note:
 

@@ -701,6 +701,7 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
         let last = state_get(conn, "seq")?.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
         let seq = write_log(dir, device, last, &ops)?;
         state_set(conn, "seq", &seq.to_string())?;
+        state_set(conn, &format!("wrote:{device}"), &seq.to_string())?;
         let at = now_ms();
         let events = ops
             .iter()
@@ -832,10 +833,10 @@ fn cursors(conn: &Connection) -> Result<HashMap<String, u64>> {
 }
 
 /// I file degli altri dispositivi non ancora letti, senza buchi: se ne manca uno (non ancora
-/// arrivato dal servizio di sync) ci si ferma lì e si riprova al giro dopo. `mine` sono i
-/// dispositivi con cui ha scritto questo database (un vault su un disco esterno passa da un Mac
-/// all'altro): quello che c'è nei loro file c'è già qui.
-fn read_logs(dir: &Path, mine: &HashSet<String>, cursors: &HashMap<String, u64>) -> Result<Vec<Batch>> {
+/// arrivato dal servizio di sync) ci si ferma lì e si riprova al giro dopo. La cartella di
+/// `device` non si legge; per un dispositivo con cui questo database ha scritto prima (un vault
+/// passato da un altro Mac, un Mac copiato) `cursors` parte già dopo quei file.
+fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result<Vec<Batch>> {
     let root = dir.join("log");
     if !root.is_dir() {
         return Ok(Vec::new());
@@ -844,7 +845,7 @@ fn read_logs(dir: &Path, mine: &HashSet<String>, cursors: &HashMap<String, u64>)
     for entry in std::fs::read_dir(&root)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_string();
-        if mine.contains(&name) || name.starts_with('.') || !entry.path().is_dir() {
+        if name == device || name.starts_with('.') || !entry.path().is_dir() {
             continue;
         }
         let mut seqs: Vec<u64> = std::fs::read_dir(entry.path())?
@@ -1492,7 +1493,7 @@ fn sync_files(
 #[cfg(test)]
 fn sync_once(db: &Db, device: &str, dir: &Path) -> Result<Vec<String>> {
     let plan = begin(db.conn(), device, dir)?;
-    let batches = read_logs(dir, &plan.mine, &plan.seen)?;
+    let batches = read_logs(dir, device, &plan.seen)?;
     let named = if plan.sweep { named(dir, &plan.mine, &batches)? } else { None };
     finish(db, device, dir, &plan, batches, named)
 }
@@ -1518,7 +1519,20 @@ fn begin(conn: &Connection, device: &str, dir: &Path) -> Result<Plan> {
         flush(conn, device, dir)?;
     }
     let sweep = sweep_due(conn)?;
-    Ok(Plan { seen: cursors(conn)?, mine: mine(conn, device)?, sweep, pull_first })
+    let mut seen = cursors(conn)?;
+    // i file scritti da questo database con un altro id ci sono già qui: si legge da dopo
+    let wrote: Vec<(String, String)> = {
+        let mut stmt = conn.prepare("SELECT substr(key, 7), value FROM sync_state WHERE key LIKE 'wrote:%'")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for (other, seq) in wrote {
+        let seq: u64 = seq.parse().unwrap_or(0);
+        if other != device && seen.get(&other).is_none_or(|s| *s < seq) {
+            seen.insert(other, seq);
+        }
+    }
+    Ok(Plan { seen, mine: mine(conn, device)?, sweep, pull_first })
 }
 
 /// La seconda parte, di nuovo con il database: applica quello che è arrivato, toglie le righe
@@ -1548,11 +1562,40 @@ fn finish(db: &Db, device: &str, dir: &Path, plan: &Plan, batches: Vec<Batch>, n
 /// esterno può passare da un Mac all'altro.
 pub(crate) fn device_id(main: &Db) -> Result<String> {
     if let Some(id) = main.setting("device_id")? {
-        return Ok(id);
+        // il database copiato su un altro Mac (Migrazione Assistita, un backup ripristinato) porta
+        // con sé l'id: due Mac con lo stesso id scriverebbero nella stessa cartella del log e non
+        // si leggerebbero mai. Legato al Mac, l'id cambia quando cambia il Mac.
+        match (hardware_uuid(), main.setting("device_hw")?) {
+            (Some(hw), Some(saved)) if hw != saved => {}
+            (Some(hw), None) => {
+                main.set_setting("device_hw", hw)?;
+                return Ok(id);
+            }
+            _ => return Ok(id),
+        }
+    }
+    if let Some(hw) = hardware_uuid() {
+        main.set_setting("device_hw", hw)?;
     }
     let id: String = uuid::Uuid::new_v4().simple().to_string().chars().take(12).collect();
     main.set_setting("device_id", &id)?;
     Ok(id)
+}
+
+/// L'identificativo hardware di questo Mac (`IOPlatformUUID`), letto una volta. Resta nel
+/// database dell'app: serve solo a capire se il database è passato su un altro Mac.
+fn hardware_uuid() -> Option<&'static str> {
+    static HW: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    HW.get_or_init(|| {
+        if cfg!(test) {
+            return None;
+        }
+        let out = std::process::Command::new("/usr/sbin/ioreg").args(["-rd1", "-c", "IOPlatformExpertDevice"]).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let line = text.lines().find(|l| l.contains("IOPlatformUUID"))?;
+        line.split('"').nth(3).map(str::to_string)
+    })
+    .as_deref()
 }
 
 /// Un giro alla volta, anche se "Sincronizza ora" arriva mentre gira quello automatico.
@@ -1586,7 +1629,7 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
             begin(db.conn(), &device, &dir)?
         };
         // i file si leggono senza il database: con iCloud può voler dire aspettare
-        let batches = read_logs(&dir, &plan.mine, &plan.seen)?;
+        let batches = read_logs(&dir, &device, &plan.seen)?;
         let named = if plan.sweep { named(&dir, &plan.mine, &batches)? } else { None };
         let db = state.db.lock();
         if !same_vault() {
@@ -2379,6 +2422,36 @@ mod tests {
             members.sort();
             assert_eq!(members, vec!["Anna", "Luca", "Sara"]);
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_database_on_a_new_mac_reads_only_what_the_old_one_writes_next() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Uno", None, &[], None).unwrap();
+        a.sync(&dir);
+        for text in ["prima", "dopo"] {
+            a.db.update_meeting(&m.id, None, Some(text), None, None).unwrap();
+            a.sync(&dir);
+        }
+        // lo stesso database su un Mac nuovo, con un altro id: i suoi file di prima non si rileggono
+        sync_once(&a.db, "ccc", &dir).unwrap();
+        let conflicts: i64 = a.db.conn().query_row("SELECT COUNT(*) FROM sync_conflicts", [], |r| r.get(0)).unwrap();
+        assert_eq!(conflicts, 0);
+        assert_eq!(a.meeting(&m.id).unwrap().notes_md, "dopo");
+        // il Mac di prima continua a scrivere: quello nuovo lo legge
+        let next = std::fs::read_dir(dir.join("log/aaa")).unwrap().count() as u64 + 1;
+        let op = Op {
+            hlc: format!("{:013}.00000.aaa", now_ms() + 1000),
+            e: "meeting".into(),
+            k: m.id.clone(),
+            f: Map::from_iter([("title".into(), Value::from("Dal Mac di prima"))]),
+            ..Default::default()
+        };
+        std::fs::write(dir.join(format!("log/aaa/{next:010}.jsonl")), serde_json::to_string(&op).unwrap() + "\n").unwrap();
+        sync_once(&a.db, "ccc", &dir).unwrap();
+        assert_eq!(a.meeting(&m.id).unwrap().title, "Dal Mac di prima");
         let _ = std::fs::remove_dir_all(dir);
     }
 

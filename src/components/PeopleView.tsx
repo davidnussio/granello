@@ -888,7 +888,30 @@ export default function PeopleView({
       </div>
 
       <div className="people-cols">
-        <nav className="lib-col people-groups" aria-label={t("Gruppi")}>
+        <nav
+          className="lib-col people-groups"
+          aria-label={t("Gruppi")}
+          onKeyDown={(e) => {
+            // ←→ chiudono e aprono il ramo, come nel Finder
+            const id = (e.target as HTMLElement).dataset.group;
+            if (
+              id &&
+              (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+              groups.some((x) => x.parentId === id)
+            ) {
+              e.preventDefault();
+              if (closed.has(id) === (e.key === "ArrowRight")) toggleFold(id);
+              return;
+            }
+            // ↑↓ da una riga all'altra: nell'albero si entra con un Tab, non uno per gruppo
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button.lib-row")];
+            const at = rows.indexOf(e.target as HTMLButtonElement);
+            if (at < 0) return;
+            e.preventDefault();
+            rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+          }}
+        >
           <button className={"lib-row" + (scope === "all" ? " on" : "")} onClick={() => setScope("all")}>
             <span className="lib-icon">☺</span>
             <span className="lib-label">{t("Tutte le persone")}</span>
@@ -923,6 +946,7 @@ export default function PeopleView({
                 {parent && (
                   <button
                     className="people-group-fold"
+                    tabIndex={-1}
                     aria-expanded={!shut}
                     aria-label={
                       shut ? t("Apri «{name}»", { name: g.name }) : t("Chiudi «{name}»", { name: g.name })
@@ -934,6 +958,8 @@ export default function PeopleView({
                 )}
                 <button
                   className={"lib-row people-group-row" + (scope === g.id ? " on" : "")}
+                  tabIndex={scope === g.id ? 0 : -1}
+                  data-group={g.id}
                   title={`${titles.get(g.id)} · ${peopleCount(size)}${g.description ? `\n${g.description}` : ""}`}
                   onClick={() => setScope(g.id)}
                 >

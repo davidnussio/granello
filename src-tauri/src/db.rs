@@ -1483,12 +1483,15 @@ impl Db {
     /// Rubrica completa, con il numero di meeting di ogni persona e la data dell'ultimo.
     pub fn list_people(&self) -> Result<Vec<Person>> {
         let mut stmt = self.conn.prepare(
-            "SELECT p.id, p.name, p.email, COUNT(m.id), MAX(m.created_at), p.role, p.aliases
-             FROM people p
-             LEFT JOIN meetings m ON EXISTS (
-                 SELECT 1 FROM json_each(m.attendees) j WHERE j.value = p.name COLLATE NOCASE
+            // le note di ogni partecipante contate una volta sola, poi unite alla rubrica: non
+            // per ogni persona tutte le note (con 500 persone e 2000 note era un terzo di secondo)
+            "WITH counts AS (
+                 SELECT lower(j.value) AS n, COUNT(DISTINCT m.id) AS c, MAX(m.created_at) AS last
+                 FROM meetings m, json_each(m.attendees) j GROUP BY lower(j.value)
              )
-             GROUP BY p.id ORDER BY p.name",
+             SELECT p.id, p.name, p.email, COALESCE(c.c, 0), c.last, p.role, p.aliases
+             FROM people p LEFT JOIN counts c ON c.n = lower(p.name)
+             ORDER BY p.name",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(Person {

@@ -9,7 +9,7 @@ description: "Le persone delle tue note e i loro gruppi: team, reparti, clienti,
 
 ## Gruppi
 
-Un gruppo riunisce delle persone: un team, un reparto, un cliente, tutta l'azienda. I gruppi stanno uno dentro l'altro come i progetti (`Tutta l'azienda › Team Mobile`) e la colonna a sinistra li mostra in albero, sotto **Tutte le persone** e **Senza gruppo**. Scegli un gruppo per vederne i membri. Chi è in un gruppo dentro un altro è anche in quello: un gruppo elenca le persone dei gruppi che contiene, una persona mostra il percorso intero (`Tutta l'azienda › Team Mobile`), e togliere qualcuno da un gruppo lo toglie anche da quelli dentro. La freccia accanto a un gruppo chiude il suo ramo, e con tanti gruppi un campo sopra l'albero ne trova uno.
+Un gruppo riunisce delle persone: un team, un reparto, un cliente, tutta l'azienda. I gruppi stanno uno dentro l'altro come i progetti (`Tutta l'azienda › Team Mobile`) e la colonna a sinistra li mostra in albero, sotto **Tutte le persone** e **Senza gruppo**. Scegli un gruppo per vederne i membri. Chi è in un gruppo dentro un altro è anche in quello: un gruppo elenca le persone dei gruppi che contiene, una persona mostra il percorso intero (`Tutta l'azienda › Team Mobile`), e togliere qualcuno da un gruppo lo toglie anche da quelli dentro. La freccia accanto a un gruppo chiude il suo ramo (← e → dalla tastiera, ↑↓ passano da un gruppo all'altro), e con tanti gruppi un campo sopra l'albero ne trova uno.
 
 **+ Nuovo gruppo** chiede il nome, il gruppo che lo contiene, un colore e come entra il gruppo in una nota:
 
