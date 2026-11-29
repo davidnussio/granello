@@ -13,7 +13,7 @@ Browse meetings by project, person, tag and period (cascading columns). A meetin
 - [x] A view of items across meetings (decisions, action items, quotes). It reads what the notes already have: decision callouts, checklists and transcript quotes. The dedicated decision and action-item blocks (see "Editor components") will feed the same view.
 - [ ] A board to arrange a selection of those items, if the first two views are not enough.
 
-- [ ] **Files**: a Library entry in place of "Recordings" that lists every file of the vault:
+- [x] **Files**: a Library entry in place of "Recordings" that lists every file of the vault:
   recordings, images and other attachments of the notes, and files imported without a note.
 
 ## People and groups
@@ -32,6 +32,13 @@ brings its members into a note; an audience stays a single chip.
 - [x] Possible duplicates (same email, similar names) and people with no notes.
 - [x] Suggest a group when the same set of people keeps meeting (in notes, or a recurring calendar event); created, it joins those notes.
 - [x] Action items assigned to a group (`@[Group]`, mentions follow a rename); "Since last time" per group in a note; open actions in the group header.
+- [x] A person in a group inside another is in that one too, everywhere (counts, prompts, calendar, notes); chips show the innermost group with its path; the tree folds; removing from a group removes from the groups inside it, with Undo.
+- [x] "+ Add people": paste names, a spreadsheet column or an email's recipients, with who is new; export people and groups to CSV; vCard TITLE and CATEGORIES.
+- [x] A group's cadence in its header; a person's card with latest notes and open actions.
+- [x] Dismissed suggestions live in the vault and sync; group members changed on two Macs are merged.
+- [ ] Two people with the same name: today a person is their name (in groups, attendees and sync). Allow a distinguishing display name ("Marco Rossi (Sales)") and recognise people by email first; moving to person ids is a bigger change.
+- [ ] People who appear only in hardened notes still sync (name, email, role): decide whether to keep them on the Mac.
+- [ ] Suggested groups consider only exact sets of attendees: three people who always meet with a rotating guest are not suggested.
 
 ## Import from other apps
 
@@ -110,14 +117,14 @@ A developer preview, with demo data: development builds, or published builds wit
 Data and privacy → Developer previews on. Without encryption the sync folder holds notes and
 transcripts in clear text.
 
-- [ ] Settings → Vaults, on the open vault: choose a sync folder (e.g. in iCloud Drive), sync
+- [x] Settings → Vaults, on the open vault: choose a sync folder (e.g. in iCloud Drive), sync
   now, stop syncing, with the status (last sync, devices, pending changes, conflicts).
-- [ ] SQLite triggers note every change to meetings, transcript segments, projects and people
+- [x] SQLite triggers note every change to meetings, transcript segments, projects and people
   in an outbox; every few seconds the outbox becomes a file in `log/<device>/`, and the files
   of the other devices are merged by clock and applied.
-- [ ] Last writer wins per field. For the notes and the AI notes, a concurrent edit keeps the
+- [x] Last writer wins per field. For the notes and the AI notes, a concurrent edit keeps the
   losing version in the database (`sync_conflicts`): no screen to resolve it yet.
-- [ ] Hardened meetings, and a vault whose minimum privacy is hardened, do not sync.
+- [x] Hardened meetings, and a vault whose minimum privacy is hardened, do not sync.
 - [x] Attachments of the notes travel as `files/<name>` in the sync folder (a name is never
   reused, so a file is copied once), copied without holding the database; those of hardened
   notes stay on the Mac. A file deleted from a note stays in the folder for now.
@@ -239,10 +246,10 @@ calendar and AI.
 - [x] **Transcript quote**: select a sentence said in the meeting and it becomes a quote with who said it and the minute. One click reopens the transcript at that point.
 - [x] **Moment marker**: press a key while recording and the note keeps a marker with the timestamp. When the meeting ends, the AI fills it in with what was being said.
 - [ ] **Decision**: a "we decided X" block with who was there and the transcript sentences that back it up. All decisions become searchable across meetings.
-- [ ] **Action item with an owner**: a checklist where each item has a person and a due date, and that reappears on its own in the next meeting with the same people until it is closed.
+- [ ] **Action item with an owner** (`@[Person]` and `@[Group]` work, and a person's card lists their open actions; still missing: the due date and carrying it over): a checklist where each item has a person and a due date, and that reappears on its own in the next meeting with the same people until it is closed.
 - [ ] **Open question**: a question left unanswered, which Granello brings up again at the next meeting with whoever was supposed to answer.
 - [x] **Live AI block**: a block holding a request ("summarize the client's objections") that recomputes as the transcript grows.
-- [ ] **"Since last time"**: at the top of the note, what was decided and what was left open in the last meeting with the same people or the same tag.
+- [ ] **"Since last time"** (done for groups): at the top of the note, what was decided and what was left open in the last meeting with the same people or the same tag.
 - [ ] **Poll filled in from the transcript**: write the question and the AI suggests who said what, with the minute as evidence. You confirm.
 - [ ] **Who spoke how much**: a bar showing speaking time. Today it only tells "You" from "Others"; per person it would need speaker recognition.
 - [ ] **Numbers mentioned**: a table of figures, dates and amounts said in the meeting, each with the minute it was said.

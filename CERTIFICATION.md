@@ -51,6 +51,8 @@ with its check, in the same change.
 | C-PRIV-07 | Hardened meetings, the attachments of their notes, and the chats that read them never reach the sync folder. | `sync::hardened_meetings_stay_on_the_mac`, `sync::attachments_travel_except_those_of_hardened_notes`, `sync::chats_travel_except_those_that_read_hardened_notes` |
 | C-PRIV-09 | The Mac's contacts are read only after the user turns them on (off by default), only to suggest participants and fill missing emails, and never copied whole into Granello. | `certify.mjs`, `contacts::contacts_stay_off_until_the_user_turns_them_on` |
 | C-PRIV-08 | Audio reaches Gladia only when the user presses *Refine online*: never automatically when a meeting ends. | `certify.mjs` |
+| C-PRIV-10 | A model gets a note's groups as name, kind and size (counting the groups inside), never their members. | `prompts::prompts_carry_groups_but_never_their_members` |
+| C-PRIV-11 | A note hardened on this Mac does not change through sync (not even its privacy), and a vault whose minimum privacy becomes hardened stops syncing. | `sync::a_note_hardened_here_does_not_change_from_outside_and_leaves_whole_when_opened` |
 
 ## Data
 
@@ -70,6 +72,7 @@ with its check, in the same change.
 | C-VAULT-01 | A long job (online refinement, AI, recordings) keeps the vault busy, and never writes into another vault if the vault changes anyway. | `certification::c_vault_01_…` |
 | C-VAULT-02 | A vault shows only its own meetings; one that cannot be reached falls back to the main vault without being forgotten. | `vaults::a_vault_keeps_its_own_meetings_and_minimum_privacy` |
 | C-VAULT-03 | A sync folder belongs to one vault. | `sync::a_folder_belongs_to_one_vault` |
+| C-VAULT-06 | Sync never loses changes: a log file is never written twice, turning sync on again reads the other Macs first, a new folder starts its log from one, group members changed on two Macs are merged, and rows left by a rewritten log are removed only on the Mac that has them, never when a device folder has no files. | `sync::a_log_file_is_never_written_twice`, `sync::turning_sync_on_again_reads_first_and_does_not_cover_newer_changes`, `sync::a_new_folder_starts_its_log_from_one`, `sync::group_members_changed_on_two_macs_are_merged`, `sync::rows_of_a_log_file_written_again_leave_the_other_mac`, `sync::a_device_folder_without_files_removes_nothing` |
 | C-VAULT-04 | A vault is open on one computer at a time: another computer sees who has it and opens it only with "Open anyway", and closing the vault frees it. | `vaults::a_vault_is_open_on_one_computer_at_a_time`, `vaults::a_vault_keeps_its_own_meetings_and_minimum_privacy` |
 | C-VAULT-05 | A vault's identity and minimum privacy are written in the vault: adding it again, on this or another computer, can raise its minimum but never lower it. | `vaults::identity_and_minimum_privacy_travel_with_the_vault` |
 

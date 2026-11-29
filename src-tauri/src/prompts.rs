@@ -466,6 +466,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn prompts_carry_groups_but_never_their_members() {
+        let db = crate::db::Db::open_in_memory().unwrap();
+        let kind = crate::models::GroupKind::Audience;
+        let company = db.save_group("", "Azienda", "", "", None, kind, &["Zoe Segreta".into()], &[]).unwrap();
+        let team = db
+            .save_group("", "Mobile", "", "", Some(&company.id), crate::models::GroupKind::Team, &["Ugo Nascosto".into()], &[])
+            .unwrap();
+        let m = db.create_meeting("Riunione", None, &["Anna Villa".into()], None).unwrap();
+        db.set_meeting_groups(&m.id, &[company.id.clone(), team.id.clone()]).unwrap();
+        let meeting = db.with_groups(db.get_meeting(&m.id).unwrap().unwrap()).unwrap();
+        let text = moments_user(&meeting, &[]);
+        assert!(text.contains("Azienda") && text.contains("Mobile") && text.contains("Anna Villa"));
+        assert!(!text.contains("Zoe") && !text.contains("Ugo"), "i membri non vanno ai modelli");
+    }
+
+    #[test]
     fn transcript_groups_by_speaker() {
         let seg = |src: &str, t: i64, txt: &str| TranscriptSegment {
             id: 0,

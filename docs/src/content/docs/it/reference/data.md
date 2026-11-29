@@ -11,7 +11,7 @@ Tutto quello che Granello salva è sul tuo Mac.
 
 | Voce | Cos'è |
 | --- | --- |
-| `granello.sqlite` | Il database: note, note AI, trascrizioni, tag, persone, template, impostazioni e indirizzi del calendario |
+| `granello.sqlite` | Il database: note, note AI, trascrizioni, tag, persone e gruppi, chat, template, impostazioni e indirizzi del calendario |
 | `models/` | I modelli whisper che hai scaricato |
 | `attachments/` | Le immagini incollate e i file allegati. Vengono tolti quando si elimina l'ultima nota che li usa |
 | `recordings/` | Le registrazioni salvate, se non hai scelto un'altra cartella |
@@ -59,11 +59,11 @@ Per ora c'è un'anteprima: il sync di un vault tra i tuoi Mac attraverso una car
 
 - **Si sincronizza solo il vault aperto**, non tutti. La cartella di sync non è un vault: il vault resta dov'è, e nella cartella ogni Mac scrive le sue modifiche, che gli altri Mac leggono e applicano.
 - **Conflitti**: per ogni campo vince la modifica più recente. Se la stessa nota cambia su due Mac insieme, la versione rimasta indietro viene tenuta da parte.
-- **Viaggiano**: note con il loro testo, note AI, partecipanti, gruppi e tag, trascrizioni, le immagini e i file allegati alle note, le chat (quella di ogni nota e *Chiedi alle note*), progetti e persone. Un allegato grande può comparire sull'altro Mac qualche secondo dopo la sua nota.
+- **Viaggiano**: note con il loro testo, note AI, partecipanti, gruppi e tag, trascrizioni, le immagini e i file allegati alle note, le chat (quella di ogni nota e *Chiedi alle note*), progetti, persone e le proposte che hai scartato. Se due Mac cambiano insieme i membri di un gruppo, restano tutte e due le modifiche. Un allegato grande può comparire sull'altro Mac qualche secondo dopo la sua nota.
 - **Non viaggiano**: audio e registrazioni, file importati senza nota (per ora), impostazioni, template, calendari, API key e la rubrica del Mac, che Granello non copia mai.
-- **Non viaggiano mai**: le note blindate, i loro allegati e una conversazione di *Chiedi alle note* che ha letto una nota blindata (con un modello locale): resta sul Mac finché non la svuoti. Un vault con privacy minima blindata non si sincronizza.
+- **Non viaggiano mai**: le note blindate, i loro allegati e una conversazione di *Chiedi alle note* che ha letto una nota blindata (con un modello locale): resta sul Mac finché non la svuoti. Un vault con privacy minima blindata non si sincronizza, anche se è diventato blindato dopo aver acceso il sync. Una nota blindata su questo Mac non cambia con il sync, neanche nella privacy; quando la riapri, parte tutta, con trascrizione e chat.
 
-Per aggiungere un altro Mac, accendi lì le anteprime per sviluppatori, apri il vault che deve ricevere i dati (per esempio il Principale) e, in **Impostazioni → Vault**, scegli la stessa cartella di sync. Quel vault si unisce al primo: riceve le sue note e manda le proprie. Per tenerli separati, sull'altro Mac usa un vault nuovo e vuoto.
+Per aggiungere un altro Mac, accendi lì le anteprime per sviluppatori, apri il vault che deve ricevere i dati (per esempio il Principale) e, in **Impostazioni → Vault**, scegli la stessa cartella di sync. Quel vault si unisce al primo: riceve le sue note e manda le proprie. Per tenerli separati, sull'altro Mac usa un vault nuovo e vuoto. Riaccendendo il sync su un Mac che l'aveva già, Granello legge prima cosa hanno cambiato gli altri Mac nel frattempo, così la copia più vecchia di questo Mac non lo copre.
 
 **Impostazioni → Vault** mostra le ultime operazioni del sync in **Ultime operazioni**: cosa è partito da questo Mac e cosa è arrivato, con com'è andata (applicata, c'era già, più vecchia di quella qui, un tipo sconosciuto da una versione più nuova…). **Rileggi i log** rilegge da capo i log degli altri Mac: arriva quello che una versione precedente aveva saltato, e niente di quello che c'è già cambia. Una versione nuova rilegge da sola quando sincronizza qualcosa di nuovo. Rileggendo, Granello toglie da questo Mac anche le note arrivate da un file del log che un altro Mac ha poi riscritto: fino alla 0.2.17 poteva succedere, e la loro cancellazione non arrivava mai. Si tolgono solo qui, e il registro le elenca.
 
