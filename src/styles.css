@@ -2319,6 +2319,9 @@ h3 {
 /* finestra del progetto */
 .project-dialog {
   width: min(460px, 92vw);
+  /* la scheda di una persona con note e azioni sta anche nella finestra più bassa */
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
 }
 .project-dialog h3 {
   margin: 0 0 16px;
@@ -5133,6 +5136,27 @@ button.lib-twisty:hover {
 }
 .people-groups-head {
   margin-top: 10px;
+}
+.people-cadence.late {
+  color: #b26a00;
+}
+@media (prefers-color-scheme: dark) {
+  .people-cadence.late {
+    color: #e0a84a;
+  }
+}
+.person-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  max-height: 140px;
+  overflow-y: auto;
+  font-size: 12.5px;
+}
+.person-notes .people-link {
+  text-align: left;
 }
 .people-group-item {
   position: relative;

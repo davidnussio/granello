@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { t } from "../i18n";
-import type { Group, Person } from "../types";
+import { dayLabel } from "../format";
+import type { Group, LibraryItem, MeetingSummary, Person } from "../types";
 import { groupLabel, innermostGroups, projectTitle } from "../tree";
 import ChipInput from "./ChipInput";
 import { ProjectDot } from "./ProjectDialog";
@@ -16,7 +17,18 @@ interface Props {
   onOpenGroup: (id: string) => void;
   /** Toglie la persona da un gruppo (e da quelli dentro). */
   onLeaveGroup: (group: Group) => void;
+  /** Le note e i loro elementi: le ultime in cui c'è e le azioni aperte assegnate a lei. */
+  notes: MeetingSummary[];
+  items: LibraryItem[];
+  onOpenMeeting: (id: string) => void;
 }
+
+/** Il testo di un'azione senza la sintassi Markdown. */
+const plain = (text: string) =>
+  text
+    .replace(/@\[([^\]]+)\]/g, "@$1")
+    .replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, "$1")
+    .replace(/\*\*|==|`/g, "");
 
 const noSuggestions = async () => [];
 
@@ -25,7 +37,17 @@ const noSuggestions = async () => [];
  * soprannome, come la scrive il calendario). Gli altri nomi servono a riconoscerla: scritta così
  * tra i partecipanti, o arrivata così dal calendario, è lei.
  */
-export default function PersonDialog({ person, groups, onClose, onSaved, onOpenGroup, onLeaveGroup }: Props) {
+export default function PersonDialog({
+  person,
+  groups,
+  onClose,
+  onSaved,
+  onOpenGroup,
+  onLeaveGroup,
+  notes,
+  items,
+  onOpenMeeting,
+}: Props) {
   const [name, setName] = useState(person.name);
   const [email, setEmail] = useState(person.email ?? "");
   const [role, setRole] = useState(person.role);
@@ -40,6 +62,17 @@ export default function PersonDialog({ person, groups, onClose, onSaved, onOpenG
     groups.filter((g) => g.members.some((m) => m.toLowerCase() === person.name.toLowerCase())),
     groups,
   );
+
+  // con il suo nome o uno degli altri
+  const names = [person.name, ...person.aliases].map((n) => n.toLowerCase());
+  const recent = notes
+    .filter((m) => m.attendees.some((a) => names.includes(a.toLowerCase())))
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 5);
+  const open = items.filter(
+    (i) => i.kind === "action" && !i.done && names.some((n) => i.text.toLowerCase().includes(`@[${n}]`)),
+  );
+  const titleOf = new Map(notes.map((m) => [m.id, m.title]));
 
   const save = async () => {
     if (!name.trim() || busy) return;
@@ -129,6 +162,38 @@ export default function PersonDialog({ person, groups, onClose, onSaved, onOpenG
                 </span>
               ))}
             </div>
+          </div>
+        )}
+        {recent.length > 0 && (
+          <div className="field">
+            <span>{t("Ultime note")}</span>
+            <ul className="person-notes">
+              {recent.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className="people-link" onClick={() => onOpenMeeting(m.id)}>
+                    {m.title}
+                  </button>
+                  <span className="muted small"> · {dayLabel(m.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {open.length > 0 && (
+          <div className="field">
+            <span>
+              {open.length === 1 ? t("1 azione aperta") : t("{n} azioni aperte", { n: open.length })}
+            </span>
+            <ul className="person-notes">
+              {open.slice(0, 5).map((i, k) => (
+                <li key={k}>
+                  <button type="button" className="people-link" onClick={() => onOpenMeeting(i.meetingId)}>
+                    {plain(i.text)}
+                  </button>
+                  <span className="muted small"> · {titleOf.get(i.meetingId)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {error && <p className="warn small">{error}</p>}

@@ -198,6 +198,11 @@ export const api = {
   requestContactsAccess: () => invoke<ContactsAccess>("request_contacts_access"),
   /** Fa scegliere un file vCard o CSV e ne legge le persone; null se la scelta viene annullata. */
   pickVcard: () => invoke<ImportedPerson[] | null>("pick_vcard"),
+  /** Le proposte scartate di un tipo, dal vault. */
+  listDismissals: (kind: string) => invoke<string[]>("list_dismissals", { kind }),
+  dismiss: (kind: string, keys: string[]) => invoke<void>("dismiss", { kind, keys }),
+  /** Salva rubrica e gruppi in un CSV scelto dall'utente; `null` se ha annullato. */
+  exportPeople: () => invoke<string | null>("export_people"),
   addPeople: (people: ImportedPerson[]) => invoke<Person[]>("add_people", { people }),
   /** Completa con la rubrica del Mac le email mancanti; restituisce quante ne ha aggiunte. */
   fillEmailsFromContacts: () => invoke<number>("fill_emails_from_contacts"),

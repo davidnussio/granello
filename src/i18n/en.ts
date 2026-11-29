@@ -1167,6 +1167,17 @@ const en: Record<string, string> = {
   "Incolla i destinatari di un'email (anche tutti su una riga, come li copia Outlook), una colonna di un foglio di calcolo o un nome per riga. Chi è già in rubrica si riconosce dall'email o dal nome.":
     "Paste the recipients of an email (even all on one line, as Outlook copies them), a spreadsheet column or one name per line. People already in your list are recognised by email or name.",
   "Persone riconosciute": "People recognised",
+  "L'ultima nota del gruppo (o di un gruppo dentro) e ogni quanto si vede di solito":
+    "The group's last note (or one of a group inside it) and how often it usually meets",
+  "non vi vedete da {n} settimane": "not met for {n} weeks",
+  "ultima {when}": "last {when}",
+  " · di solito ogni giorno": " · usually every day",
+  " · di solito ogni {n} giorni": " · usually every {n} days",
+  "Ultime note": "Latest notes",
+  "Un CSV con nome, email, ruolo e gruppi: lo stesso formato che si importa":
+    "A CSV with name, email, role and groups: the same format you can import",
+  "Persone e gruppi esportati in {path}": "People and groups exported to {path}",
+  "Esporta in CSV…": "Export as CSV…",
   "Cerca un gruppo": "Find a group",
   "Apri «{name}»": "Open “{name}”",
   "Chiudi «{name}»": "Close “{name}”",

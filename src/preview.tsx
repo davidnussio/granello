@@ -604,6 +604,9 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   },
   contacts_access: () => contactsAccess,
   request_contacts_access: () => (contactsAccess = "authorized"),
+  export_people: () => null,
+  list_dismissals: () => [],
+  dismiss: () => null,
   pick_vcard: () =>
     [
       ["Francesca Neri", "francesca.neri@example.ch"],

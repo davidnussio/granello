@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
+import { useDismissed } from "../dismissed";
 import { parseList } from "../pasteList";
 import {
   MAX_GROUP_MEMBERS,
@@ -7,6 +8,8 @@ import {
   type Group,
   type ImportedPerson,
   type Person,
+  type LibraryItem,
+  type MeetingSummary,
   type SuggestedGroup,
 } from "../types";
 import { dayLabel, sameDay, shortWhen } from "../format";
@@ -34,6 +37,8 @@ interface Props {
   toast: (text: string, action?: { label: string; run: () => void }) => void;
   /** Apre la Libreria sulle note di una persona. */
   onOpenPerson: (name: string) => void;
+  /** Apre una nota. */
+  onOpenMeeting: (id: string) => void;
   /** Apre la Libreria sulle note di un gruppo, o sui loro elementi (`items`). */
   onOpenGroup: (id: string, items?: boolean) => void;
   /** Apre Impostazioni → Persone (la rubrica del Mac). */
@@ -50,29 +55,9 @@ type Scope = "all" | "none" | "unused" | "dupes" | "suggested" | string;
 /** Le viste che non sono un gruppo. */
 const SPECIAL: readonly string[] = ["all", "none", "unused", "dupes", "suggested"];
 
-/** Le coppie scartate («non sono la stessa persona»): su questo Mac non tornano. */
+/** Dove le versioni di prima tenevano le coppie e i gruppi proposti scartati. */
 const IGNORED_KEY = "granello.duplicates.ignored";
-
-function readIgnored(): ReadonlySet<string> {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(IGNORED_KEY) ?? "[]");
-    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-/** I gruppi proposti e scartati: su questo Mac non tornano. */
 const DISMISSED_KEY = "granello.groups.dismissed";
-
-function readDismissed(): ReadonlySet<string> {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]");
-    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
 
 /** Un gruppo proposto si riconosce dai suoi membri. */
 const membersKey = (members: string[]) =>
@@ -235,6 +220,7 @@ export default function PeopleView({
   initialGroup,
   toast,
   onOpenPerson,
+  onOpenMeeting,
   onOpenGroup,
   onOpenSettings,
 }: Props) {
@@ -288,12 +274,15 @@ export default function PeopleView({
   /** La persona aperta nella finestra con tutti i suoi dati (ruolo, altri nomi). */
   const [details, setDetails] = useState<Person | null>(null);
   const [dupes, setDupes] = useState<Duplicate[]>([]);
-  const [ignored, setIgnored] = useState(readIgnored);
+  const [ignored, ignore] = useDismissed("dupe", IGNORED_KEY);
   const [suggestions, setSuggestions] = useState<SuggestedGroup[]>([]);
   /** Le azioni ancora aperte nelle note di ogni gruppo (id → quante). */
+  /** Le note e i loro elementi: per il ritmo dei gruppi e la scheda di una persona. */
+  const [notes, setNotes] = useState<MeetingSummary[]>([]);
+  const [items, setItems] = useState<LibraryItem[]>([]);
   /** Le azioni aperte delle note di ogni gruppo (per nota e testo). */
   const [openActions, setOpenActions] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-  const [dismissed, setDismissed] = useState(readDismissed);
+  const [dismissed, dismissKeys] = useDismissed("group", DISMISSED_KEY);
   const table = useRef<HTMLDivElement>(null);
   /** La riga in modifica com'è adesso: chi salva uscendo dalla riga non deve leggerne una vecchia. */
   const editRef = useRef(editing);
@@ -321,10 +310,12 @@ export default function PeopleView({
 
   useEffect(() => {
     Promise.all([api.listMeetings(), api.listItems()])
-      .then(([meetings, items]) => {
+      .then(([meetings, found]) => {
+        setNotes(meetings);
+        setItems(found);
         const open = new Map<string, Set<string>>();
         const byMeeting = new Map(meetings.map((m) => [m.id, m.groupIds]));
-        for (const i of items) {
+        for (const i of found) {
           if (i.kind !== "action" || i.done) continue;
           for (const g of byMeeting.get(i.meetingId) ?? []) {
             const set = open.get(g) ?? new Set<string>();
@@ -380,6 +371,29 @@ export default function PeopleView({
     for (const id of projectBranch(group.id, groups)) for (const a of openActions.get(id) ?? []) seen.add(a);
     return seen.size;
   }, [group, groups, openActions]);
+
+  /**
+   * Il ritmo del gruppo aperto (con i gruppi dentro): quando si è visto l'ultima volta, ogni quanto
+   * di solito, e se è passato molto più del solito.
+   */
+  const cadence = useMemo(() => {
+    if (!group) return null;
+    const branch = projectBranch(group.id, groups);
+    const dates = notes
+      .filter((m) => m.groupIds.some((id) => branch.has(id)))
+      .map((m) => m.createdAt)
+      .toSorted((a, b) => b - a);
+    if (!dates.length) return null;
+    const DAY = 86_400_000;
+    const gaps = dates
+      .slice(0, 8)
+      .slice(1)
+      .map((d, i) => (dates[i] - d) / DAY)
+      .toSorted((a, b) => a - b);
+    const usual = gaps.length >= 2 ? Math.max(1, Math.round(gaps[Math.floor(gaps.length / 2)])) : null;
+    const since = Math.floor((Date.now() - dates[0]) / DAY);
+    return { last: dates[0], usual, late: usual !== null && since > Math.max(7, usual * 2) ? since : null };
+  }, [group, groups, notes]);
 
   /** Il gruppo aperto e quelli che lo contengono (Leit dentro AETD dentro EOC). */
   const around = useMemo(() => new Set(projectPath(group?.id, groups).map((g) => g.id)), [group?.id, groups]);
@@ -469,27 +483,8 @@ export default function PeopleView({
   const unused = all.filter((p) => p.meetings === 0).length;
   const proposals = suggestions.filter((g) => !dismissed.has(membersKey(g.members)));
 
-  const dismiss = (g: SuggestedGroup) => {
-    const next = new Set(dismissed);
-    next.add(membersKey(g.members));
-    try {
-      localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next].slice(-500)));
-    } catch {
-      // senza memoria la proposta torna la prossima volta: niente di grave
-    }
-    setDismissed(next);
-  };
-
-  const ignorePair = (a: Person, b: Person) => {
-    const next = new Set(ignored);
-    next.add(pairKey(a.name, b.name));
-    try {
-      localStorage.setItem(IGNORED_KEY, JSON.stringify([...next].slice(-1000)));
-    } catch {
-      // senza memoria la coppia torna la prossima volta: niente di grave
-    }
-    setIgnored(next);
-  };
+  const dismiss = (g: SuggestedGroup) => dismissKeys([membersKey(g.members)]);
+  const ignorePair = (a: Person, b: Person) => ignore([pairKey(a.name, b.name)]);
   const noGroup = all.filter((p) => !groupsOf.has(p.name.toLowerCase())).length;
 
   /** Un gruppo cambiato: si aggiorna nell'elenco di tutti. */
@@ -1039,6 +1034,22 @@ export default function PeopleView({
                     title={t("Nessuna nota con questo gruppo: aggiungilo a una nota, sotto il titolo.")}
                   >
                     {t("Nessuna nota")}
+                  </span>
+                )}
+                {cadence && (
+                  <span
+                    className={"small people-cadence" + (cadence.late ? " late" : " muted")}
+                    title={t(
+                      "L'ultima nota del gruppo (o di un gruppo dentro) e ogni quanto si vede di solito",
+                    )}
+                  >
+                    {cadence.late
+                      ? t("non vi vedete da {n} settimane", { n: Math.floor(cadence.late / 7) })
+                      : t("ultima {when}", { when: dayLabel(cadence.last).toLowerCase() })}
+                    {cadence.usual !== null &&
+                      (cadence.usual === 1
+                        ? t(" · di solito ogni giorno")
+                        : t(" · di solito ogni {n} giorni", { n: cadence.usual }))}
                   </span>
                 )}
                 {openHere > 0 && (
@@ -1688,6 +1699,12 @@ export default function PeopleView({
         <PersonDialog
           person={details}
           groups={groups}
+          notes={notes}
+          items={items}
+          onOpenMeeting={(id) => {
+            setDetails(null);
+            onOpenMeeting(id);
+          }}
           onClose={() => setDetails(null)}
           onOpenGroup={(id) => {
             setDetails(null);

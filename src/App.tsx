@@ -503,6 +503,7 @@ export default function App() {
             initialGroup={view.group}
             toast={toast}
             onOpenPerson={(person) => setView({ kind: "library", person })}
+            onOpenMeeting={(id) => setView({ kind: "meeting", id })}
             onOpenGroup={(group, items) => setView({ kind: "library", group, items })}
             onOpenSettings={() => setView({ kind: "settings", section: "people" })}
           />

@@ -16,7 +16,17 @@ fn now_ms() -> i64 {
 /// Migrazioni in ordine: l'indice + 1 è la `user_version` del database.
 /// Mai modificare una migrazione già rilasciata: se ne aggiunge una nuova in coda.
 pub(crate) const MIGRATIONS: &[&str] =
-    &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16];
+    &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17];
+
+/// Le proposte che l'utente ha scartato («non sono la stessa persona», un gruppo suggerito, «aggiungi
+/// X al team»): stanno nel vault, così valgono solo per lui e arrivano anche sugli altri Mac.
+/// `id` è `tipo:chiave`.
+const SCHEMA_V17: &str = r#"
+CREATE TABLE dismissals (
+    id TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL
+);
+"#;
 
 /// Messaggi della chat riconoscibili su ogni Mac (l'id numerico è di un database solo), e
 /// segnati come privati quando una risposta ha letto note blindate: allora non escono dal Mac.
@@ -1739,6 +1749,71 @@ impl Db {
         Ok(out)
     }
 
+    /// La rubrica e i gruppi in un CSV che l'import rilegge così com'è: nome, email, ruolo e i
+    /// gruppi più interni di ogni persona con il percorso (`Azienda/Vendite`), separati da `|`.
+    pub fn export_people_csv(&self) -> Result<String> {
+        let groups = self.list_groups()?;
+        let by_id: HashMap<&str, &Group> = groups.iter().map(|g| (g.id.as_str(), g)).collect();
+        let path = |g: &Group| {
+            let (mut parts, mut seen, mut at) = (vec![g.name.clone()], HashSet::new(), g.parent_id.as_deref());
+            while let Some(p) = at.and_then(|id| by_id.get(id)) {
+                if !seen.insert(p.id.as_str()) {
+                    break;
+                }
+                parts.insert(0, p.name.clone());
+                at = p.parent_id.as_deref();
+            }
+            parts.join("/")
+        };
+        let cell = |v: &str| {
+            if v.contains([';', '"', '\n', '\r']) {
+                format!("\"{}\"", v.replace('"', "\"\""))
+            } else {
+                v.to_string()
+            }
+        };
+        let mut out = String::from("Nome;Email;Ruolo;Gruppi\n");
+        let mut stmt = self.conn.prepare("SELECT name, email, role FROM people ORDER BY name COLLATE NOCASE")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))?;
+        for row in rows {
+            let (name, email, role) = row?;
+            let mine: Vec<&Group> = groups.iter().filter(|g| g.members.iter().any(|m| same_name(m, &name))).collect();
+            // solo i più interni: «Azienda/Vendite» dice già «Azienda»
+            let inner: Vec<String> = mine
+                .iter()
+                .filter(|g| !mine.iter().any(|o| o.id != g.id && path(o).starts_with(&format!("{}/", path(g)))))
+                .map(|g| path(g))
+                .collect();
+            out += &format!(
+                "{};{};{};{}\n",
+                cell(&name),
+                cell(email.as_deref().unwrap_or("")),
+                cell(&role),
+                cell(&inner.join("|"))
+            );
+        }
+        Ok(out)
+    }
+
+    /// Le chiavi scartate di un tipo («dupe», «group», «hint»).
+    pub fn list_dismissals(&self, kind: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT substr(id, length(?1) + 2) FROM dismissals WHERE id LIKE ?1 || ':%'")?;
+        let rows = stmt.query_map([kind], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Scarta delle proposte: non tornano, su nessun Mac.
+    pub fn dismiss(&self, kind: &str, keys: &[String]) -> Result<()> {
+        let now = now_ms();
+        for key in keys.iter().take(2000) {
+            self.conn.execute(
+                "INSERT OR IGNORE INTO dismissals (id, created_at) VALUES (?1, ?2)",
+                params![format!("{kind}:{key}"), now],
+            )?;
+        }
+        Ok(())
+    }
+
     /// La rubrica in breve: nome, altri nomi, email.
     fn directory(&self) -> Result<Vec<Entry>> {
         let mut stmt = self.conn.prepare("SELECT name, aliases, email FROM people")?;
@@ -3267,6 +3342,28 @@ mod tests {
     }
 
     #[test]
+    fn exported_people_import_back_the_same() {
+        let db = Db::open_in_memory().unwrap();
+        let row = |name: &str, group: &str, role: &str| ImportedPerson {
+            name: name.into(),
+            email: Some(format!("{}@example.ch", name.to_lowercase().replace(' ', "."))),
+            role: role.into(),
+            groups: vec![group.into()],
+            known: false,
+        };
+        db.import_people(&[row("Anna Villa", "Azienda/Mobile", "Supporto; clienti"), row("Luca Ferri", "Azienda", "")]).unwrap();
+        let csv = db.export_people_csv().unwrap();
+        assert!(csv.contains("Anna Villa;anna.villa@example.ch;\"Supporto; clienti\";Azienda/Mobile"));
+        let again = Db::open_in_memory().unwrap();
+        let rows: Vec<ImportedPerson> = crate::contacts::parse_csv(&csv)
+            .into_iter()
+            .map(|r| ImportedPerson { name: r.name, email: r.email, role: r.role, groups: r.groups, known: false })
+            .collect();
+        again.import_people(&rows).unwrap();
+        assert_eq!(again.export_people_csv().unwrap(), csv);
+    }
+
+    #[test]
     fn names_compare_with_accents_and_any_case() {
         assert!(same_name("ÉLODIE", "élodie"));
         assert_eq!(name_key("Müller Jürgen"), name_key("Jurgen Mu\u{0308}ller"));
@@ -3855,6 +3952,16 @@ mod tests {
         let names: Vec<String> = db.list_projects().unwrap().into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["Lavoro"], "via solo il progetto creato dall'import");
         assert!(db.search_people("Giulia", 5).unwrap().is_empty(), "via la persona arrivata con l'import");
+    }
+
+    #[test]
+    fn dismissals_stay_in_the_vault_per_kind() {
+        let db = Db::open_in_memory().unwrap();
+        db.dismiss("dupe", &["1:2".into(), "1:2".into()]).unwrap();
+        db.dismiss("group", &["anna|luca".into()]).unwrap();
+        assert_eq!(db.list_dismissals("dupe").unwrap(), vec!["1:2"]);
+        assert_eq!(db.list_dismissals("group").unwrap(), vec!["anna|luca"]);
+        assert!(db.list_dismissals("hint").unwrap().is_empty());
     }
 
     #[test]

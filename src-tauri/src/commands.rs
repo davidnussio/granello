@@ -620,6 +620,45 @@ pub async fn request_contacts_access() -> CmdResult<contacts::Access> {
 }
 
 /// Fa scegliere un file vCard e ne legge le persone, senza aggiungerle: le sceglie l'utente.
+/// Le proposte scartate di un tipo («dupe», «group», «hint»).
+#[tauri::command]
+pub fn list_dismissals(state: State<AppState>, kind: String) -> CmdResult<Vec<String>> {
+    state.db.lock().list_dismissals(&kind).map_err(err)
+}
+
+/// Scarta delle proposte: non tornano, neanche sugli altri Mac.
+#[tauri::command]
+pub fn dismiss(state: State<AppState>, kind: String, keys: Vec<String>) -> CmdResult<()> {
+    state.db.lock().dismiss(&kind, &keys).map_err(err)
+}
+
+/// Esporta rubrica e gruppi in un file CSV scelto dall'utente. Ritorna dove l'ha salvato, o
+/// `None` se ha annullato.
+#[tauri::command]
+pub async fn export_people(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let csv = state.db.lock().export_people_csv().map_err(err)?;
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(tr("Esporta persone e gruppi", "Export people and groups"))
+        .set_file_name(tr("persone.csv", "people.csv"))
+        .add_filter("CSV", &["csv"]);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    dialog.save_file(move |picked| {
+        let _ = tx.send(picked);
+    });
+    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let path = picked.into_path().map_err(err)?;
+    // con il BOM Excel riconosce gli accenti
+    std::fs::write(&path, format!("\u{feff}{csv}")).map_err(err)?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[tauri::command]
 pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<Vec<ImportedPerson>>> {
     use tauri::Manager;

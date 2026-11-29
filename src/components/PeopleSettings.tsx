@@ -84,9 +84,23 @@ export default function PeopleSettings({ contacts, onContactsChanged, onOpenPeop
             "Le persone delle tue note e i loro gruppi (team, reparti, clienti, tutta l'azienda) stanno nella pagina Persone.",
           )}
         </p>
-        <button className="btn small" onClick={onOpenPeople}>
-          {t("Apri la pagina Persone")}
-        </button>
+        <div className="row gap">
+          <button className="btn small" onClick={onOpenPeople}>
+            {t("Apri la pagina Persone")}
+          </button>
+          <button
+            className="btn small ghost"
+            title={t("Un CSV con nome, email, ruolo e gruppi: lo stesso formato che si importa")}
+            onClick={() =>
+              void api
+                .exportPeople()
+                .then((path) => path && toast(t("Persone e gruppi esportati in {path}", { path })))
+                .catch((e: unknown) => toast(errorText(e)))
+            }
+          >
+            {t("Esporta in CSV…")}
+          </button>
+        </div>
       </section>
 
       {access !== "unsupported" && access !== null && (

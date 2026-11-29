@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
+import { useDismissed } from "../dismissed";
 import { t } from "../i18n";
 import { MAX_ATTENDEES, type Group } from "../types";
 import { projectTitle } from "../tree";
@@ -22,28 +23,8 @@ interface Props {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** Come in backend: i partecipanti di una nota. */
 
-/**
- * Le proposte «aggiungi X al team» che l'utente ha scartato (un ospite, un consulente): su questo
- * Mac non tornano. `gruppo:nome`.
- */
+/** Dove le versioni di prima tenevano le proposte «aggiungi X al team» scartate (`gruppo:nome`). */
 const HIDDEN_KEY = "granello.groupHints.hidden";
-
-function readHidden(): ReadonlySet<string> {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
-    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveHidden(hidden: ReadonlySet<string>) {
-  try {
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden].slice(-500)));
-  } catch {
-    // senza memoria la proposta torna la prossima volta: niente di grave
-  }
-}
 
 const hintKey = (groupId: string, name: string) => `${groupId}:${name.toLowerCase()}`;
 
@@ -62,7 +43,7 @@ export default function MeetingGroups({
   toast,
 }: Props) {
   const [adding, setAdding] = useState(false);
-  const [hidden, setHidden] = useState(readHidden);
+  const [hidden, hide] = useDismissed("hint", HIDDEN_KEY);
   const [text, setText] = useState("");
   const [selected, setSelected] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -106,12 +87,7 @@ export default function MeetingGroups({
     return name ? { name, team } : null;
   })();
 
-  const dismiss = (groupId: string, name: string) => {
-    const next = new Set(hidden);
-    next.add(hintKey(groupId, name));
-    saveHidden(next);
-    setHidden(next);
-  };
+  const dismiss = (groupId: string, name: string) => hide([hintKey(groupId, name)]);
 
   /** Mette una persona nel gruppo e, se non c'è già, tra i partecipanti della nota. */
   const addToGroup = async (g: Group, raw: string) => {

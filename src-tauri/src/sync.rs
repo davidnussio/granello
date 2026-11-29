@@ -89,6 +89,7 @@ const ENTITIES: &[Entity] = &[
         fields: &["scope", "role", "content", "created_at"],
         tracked: &["content"],
     },
+    Entity { name: "dismissal", table: "dismissals", key: "id", fields: &["created_at"], tracked: &["created_at"] },
     Entity {
         name: "segment",
         table: "transcript_segments",
@@ -722,6 +723,32 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
 
 /// Il numero di un file del log dal suo nome, anche quando iCloud ha lasciato solo il segnaposto
 /// (`.0000000012.jsonl.icloud`) di un file non ancora scaricato.
+/// I membri di un gruppo dopo una modifica arrivata da un altro Mac: quelli di qui (`ours`), senza
+/// chi l'altro ha tolto e con chi ha aggiunto rispetto a `base`, la lista che conosceva. Liste
+/// JSON di nomi, confrontati senza badare alle maiuscole.
+fn merge_members(base: &str, theirs: &str, ours: &str) -> String {
+    let parse = |s: &str| serde_json::from_str::<Vec<String>>(s).unwrap_or_default();
+    let (base, theirs, ours) = (parse(base), parse(theirs), parse(ours));
+    let has = |list: &[String], n: &str| list.iter().any(|m| crate::models::same_name(m, n));
+    let mut out: Vec<String> = ours.into_iter().filter(|m| !(has(&base, m) && !has(&theirs, m))).collect();
+    for m in theirs.iter().filter(|m| !has(&base, m)) {
+        if !has(&out, m) {
+            out.push(m.clone());
+        }
+    }
+    serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
+}
+
+/// Se due liste di membri non hanno le stesse persone.
+fn merge_differs(a: &str, b: &str) -> bool {
+    let parse = |s: &str| {
+        let mut v: Vec<String> = serde_json::from_str::<Vec<String>>(s).unwrap_or_default().iter().map(|m| m.to_lowercase()).collect();
+        v.sort();
+        v
+    };
+    parse(a) != parse(b)
+}
+
 /// L'operazione che porta una riga agli altri dispositivi: tutti i campi se è nuova (`new`), se
 /// no quelli cambiati. Segna l'orologio di ogni campo.
 fn row_op(
@@ -739,6 +766,16 @@ fn row_op(
         if KEPT.contains(f) {
             let base = clock_get(conn, e.name, key, f)?;
             op.base.insert((*f).into(), base.map(Value::String).unwrap_or(Value::Null));
+        }
+        // i membri di un gruppo viaggiano con la lista che si conosceva prima: chi riceve unisce
+        if e.name == "group" && *f == "members" {
+            let shadow = format!("members:{key}");
+            if let Some(before) = state_get(conn, &shadow)? {
+                op.base.insert("members".into(), Value::String(before));
+            }
+            if let Some(Value::String(now)) = row.get("members") {
+                state_set(conn, &shadow, now)?;
+            }
         }
         op.f.insert((*f).into(), row.get(*f).cloned().unwrap_or(Value::Null));
         clock_set(conn, e.name, key, f, &hlc)?;
@@ -1092,6 +1129,9 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
             for f in fields.keys() {
                 clock_set(conn, e.name, &op.k, f, &op.hlc)?;
             }
+            if let (true, Some(Value::String(members))) = (e.name == "group", fields.get("members")) {
+                state_set(conn, &format!("members:{}", op.k), members)?;
+            }
             clock_forget(conn, e.name, &op.k, Some("-"))?;
         }
         Some(current) => {
@@ -1104,6 +1144,35 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
                     outcome = Outcome::Older;
                 }
                 let remote_wins = local.as_deref().is_none_or(|l| op.hlc.as_str() > l);
+                // i membri di un gruppo si uniscono: chi l'altro Mac ha aggiunto o tolto rispetto
+                // a quello che sapeva (`base`) cambia anche qui, insieme a quello cambiato qui
+                if e.name == "group" && f == "members" {
+                    if let (Some(Value::String(base)), Value::String(theirs), Some(Value::String(ours))) =
+                        (op.base.get("members"), &value, current.get("members"))
+                    {
+                        let merged = merge_members(base, theirs, ours);
+                        if &merged != ours {
+                            conn.execute(
+                                "UPDATE people_groups SET members = ?1 WHERE id = ?2",
+                                params![merged, op.k],
+                            )?;
+                            outcome = Outcome::Applied;
+                        }
+                        if remote_wins {
+                            clock_set(conn, e.name, &op.k, &f, &op.hlc)?;
+                        }
+                        // quello che l'altro Mac sa ora: la base della prossima modifica che parte da qui
+                        state_set(conn, &format!("members:{}", op.k), theirs)?;
+                        // il risultato è diverso da quello che ha mandato: riparte, e tutti finiscono uguali
+                        if merge_differs(&merged, theirs) {
+                            conn.execute(
+                                "INSERT OR IGNORE INTO sync_outbox (entity, key, field) VALUES ('group', ?1, 'members')",
+                                [&op.k],
+                            )?;
+                        }
+                        continue;
+                    }
+                }
                 if e.name == "meeting" && KEPT.contains(&f.as_str()) {
                     let base = op.base.get(&f).and_then(Value::as_str);
                     // rileggendo, una modifica vecchia non è concorrente: è solo già superata
@@ -2285,6 +2354,30 @@ mod tests {
             let mut names: Vec<String> = mac.db.list_groups().unwrap().into_iter().map(|g| g.name).collect();
             names.sort();
             assert_eq!(names, vec!["Team", "Team (2)"]);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn group_members_changed_on_two_macs_are_merged() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let kind = crate::models::GroupKind::Team;
+        let g = a.db.save_group("", "Team", "", "", None, kind, &["Anna".into(), "Bea".into()], &[]).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        // insieme, prima di sincronizzare: A aggiunge Luca e toglie Bea, B aggiunge Sara
+        a.db.change_group_members(&g.id, &["Luca".into()], &["Bea".into()]).unwrap();
+        b.db.change_group_members(&g.id, &["Sara".into()], &[]).unwrap();
+        for _ in 0..3 {
+            a.sync(&dir);
+            b.sync(&dir);
+        }
+        for mac in [&a, &b] {
+            let mut members = mac.db.list_groups().unwrap()[0].members.clone();
+            members.sort();
+            assert_eq!(members, vec!["Anna", "Luca", "Sara"]);
         }
         let _ = std::fs::remove_dir_all(dir);
     }
