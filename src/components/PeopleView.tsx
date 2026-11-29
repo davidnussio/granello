@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { useDismissed } from "../dismissed";
 import { parseList } from "../pasteList";
+import { resolvePerson } from "../people";
 import {
   MAX_GROUP_MEMBERS,
   type Duplicate,
@@ -125,12 +126,12 @@ function GroupPath({ group, above }: { group: Group; above: string }) {
 function AddPeopleDialog({
   target,
   busy,
-  known,
+  resolve,
   onClose,
   onAdd,
 }: {
-  /** La persona in rubrica che corrisponde (per email, nome o altro nome), se c'è. */
-  known: (p: ImportedPerson) => Person | undefined;
+  /** La persona in rubrica che corrisponde (per email, nome o altro nome), e il nome con cui entra. */
+  resolve: (p: ImportedPerson) => { person?: Person; name: string };
   /** Il gruppo aperto, in cui entrano anche; `null` per la sola rubrica. */
   target: string | null;
   busy: boolean;
@@ -180,10 +181,10 @@ function AddPeopleDialog({
           ) : (
             <ul className="add-people-list" aria-label={t("Persone riconosciute")}>
               {list.map((p, i) => {
-                const match = known(p);
+                const { person: match, name } = resolve(p);
                 return (
                   <li key={i}>
-                    <span className="ellipsis">{match?.name ?? p.name}</span>
+                    <span className="ellipsis">{name}</span>
                     {p.email && <span className="muted small ellipsis">{p.email}</span>}
                     <span className={"add-people-tag" + (match ? "" : " fresh")}>
                       {match ? t("in rubrica") : t("nuova")}
@@ -612,13 +613,9 @@ export default function PeopleView({
     if (list.length === 0) return false;
     setBusy(true);
     try {
-      // chi è già in rubrica si riconosce dall'email, poi da uno dei suoi altri nomi
-      list = list.map((p) => {
-        const known =
-          (p.email ? all.find((x) => x.email && same(x.email, p.email!)) : undefined) ??
-          all.find((x) => x.aliases.some((a) => same(a, p.name)));
-        return known ? { ...p, name: known.name } : p;
-      });
+      // chi è già in rubrica si riconosce dall'email, poi dal nome o da un altro nome; un omonimo
+      // con un'altra email entra come persona nuova («Marco Rossi (2)»)
+      list = list.map((p) => ({ ...p, name: resolvePerson(p, all).name }));
       const fresh = list.filter((p) => !all.some((x) => same(x.name, p.name)));
       // chi è nuovo entra in rubrica (con l'email, se c'è); chi c'è riceve l'email se non l'aveva
       setPeople(await api.addPeople(list.map((p) => ({ ...p, known: !fresh.includes(p) }))));
@@ -1713,10 +1710,7 @@ export default function PeopleView({
         <AddPeopleDialog
           target={group?.name ?? null}
           busy={busy}
-          known={(p) =>
-            (p.email ? all.find((x) => x.email && same(x.email, p.email!)) : undefined) ??
-            all.find((x) => same(x.name, p.name) || x.aliases.some((a) => same(a, p.name)))
-          }
+          resolve={(p) => resolvePerson(p, all)}
           onClose={() => setAdding(false)}
           onAdd={(list) => void addPeople(list).then((ok) => ok && setAdding(false))}
         />

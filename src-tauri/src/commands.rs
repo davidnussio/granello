@@ -708,18 +708,25 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
         )
         .into());
     }
-    let known = state.db.lock().list_people().map_err(err)?;
-    Ok(Some(
-        rows.into_iter()
-            .map(|r| ImportedPerson {
-                known: known.iter().any(|p| same_name(&p.name, &r.name)),
-                name: r.name,
-                email: r.email,
-                role: r.role,
-                groups: r.groups,
-            })
-            .collect(),
-    ))
+    let db = state.db.lock();
+    let known = db.list_people().map_err(err)?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        // come la vede la rubrica: dall'email prima, un omonimo con un'altra email è un'altra persona
+        let (name, email) = db
+            .canonical_people(&[(r.name.clone(), r.email.clone())])
+            .map_err(err)?
+            .pop()
+            .unwrap_or((r.name, r.email));
+        out.push(ImportedPerson {
+            known: known.iter().any(|p| same_name(&p.name, &name)),
+            name,
+            email,
+            role: r.role,
+            groups: r.groups,
+        });
+    }
+    Ok(Some(out))
 }
 
 /// Aggiunge alla rubrica le persone scelte (da un file vCard). Chi c'è già riceve l'email,

@@ -58,6 +58,10 @@ Doppio clic su un nome, un'email o un ruolo (oppure Invio sulla riga scelta) per
 
 ✎ apre tutti i dati di una persona: nome, email, ruolo e **altri nomi** (un soprannome, un'iniziale, come la scrive il calendario). Scritta così tra i partecipanti, o arrivata così dal calendario o con la sua email, Granello la riconosce: «E. Rossi» diventa Elena Rossi. Rinominando una persona, il nome vecchio resta tra gli altri nomi. La scheda elenca anche le ultime note in cui c'è e le azioni aperte assegnate a lei (`@[Nome]`), e le sue pastiglie dei gruppi hanno una × per toglierla da un gruppo.
 
+## Due persone con lo stesso nome
+
+Granello riconosce una persona prima dall'email, poi dal nome. Chi ha lo stesso nome di una persona in rubrica ma un'altra email è un'altra persona: entra come *Marco Rossi (2)*, che puoi rinominare (*Marco Rossi (Vendite)*). Poi inviti del calendario, elenchi incollati e import trovano ciascuno dalla sua email. Un altro nome che hanno due persone (*M. Bianchi*) non serve a indovinare: resta come è scritto.
+
 ## Unire due persone
 
 La stessa persona finisce spesso scritta in due modi ("Marco" e "Marco Bianchi"). Passa su quella da togliere, premi ⇢ e scegli chi è davvero. Le sue note passano all'altra, senza doppioni; email e ruolo passano anche loro se l'altra non li aveva, e il nome tolto diventa uno dei suoi altri nomi.

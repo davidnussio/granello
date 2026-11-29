@@ -58,6 +58,10 @@ Double-click a name, an email or a role (or Return on the selected row) to edit 
 
 ✎ opens all of a person's details: name, email, role and **other names** (a nickname, an initial, how the calendar writes them). Written that way among the attendees, or arriving that way from the calendar or with their email, Granello recognises the person: “E. Rossi” becomes Elena Rossi. Renaming someone keeps the old name among the other names. The card also lists the latest notes the person is in and the open actions assigned to them (`@[Name]`), and its group chips have a × to take them out of a group.
 
+## Two people with the same name
+
+Granello recognises a person by email first, then by name. Someone with the same name as a person in your list but a different email is another person: they come in as *Marco Rossi (2)*, which you can rename (*Marco Rossi (Sales)*). Calendar invitations, pasted lists and imports then find each of them by their email. Another name shared by two people (*M. Bianchi*) is not used to guess: it stays as written.
+
 ## Merge two people
 
 The same person often ends up written in two ways ("Marco" and "Marco Bianchi"). Hover the one to remove, press ⇢ and choose who it really is. Its notes move to the other person, without duplicates, the other person takes the email and role if they had none, and the removed name becomes one of their other names.

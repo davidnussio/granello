@@ -1735,16 +1735,7 @@ impl Db {
         let known = self.directory()?;
         let mut out: Vec<(String, Option<String>)> = Vec::new();
         for (name, email) in people {
-            let found = known.iter().find(|p| same_name(&p.0, name.trim())).or_else(|| {
-                known.iter().find(|p| p.1.iter().any(|a| same_name(a, name.trim()))).or_else(|| {
-                    let email = email.as_deref()?;
-                    known.iter().find(|p| p.2.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(email)))
-                })
-            });
-            let pair = match found {
-                Some(p) => (p.0.clone(), email.clone().or_else(|| p.2.clone())),
-                None => (name.clone(), email.clone()),
-            };
+            let pair = canonical_one(&known, name, email.as_deref());
             if !out.iter().any(|(n, _)| same_name(n, &pair.0)) {
                 out.push(pair);
             }
@@ -1869,12 +1860,18 @@ impl Db {
         let tx = self.conn.unchecked_transaction()?;
         let now = now_ms();
         let mut members: Vec<(String, Vec<String>)> = Vec::new();
+        let mut known = self.directory()?;
         for row in rows {
             let name: String = row.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
             if name.is_empty() {
                 continue;
             }
-            let email = row.email.as_deref().map(str::trim).filter(|e| e.contains('@'));
+            // chi c'è già si riconosce prima dall'email; un omonimo con un'altra email resta un'altra persona
+            let (name, email) = canonical_one(&known, &name, row.email.as_deref());
+            if !known.iter().any(|p| same_name(&p.0, &name)) {
+                known.push((name.clone(), Vec::new(), email.clone()));
+            }
+            let email = email.as_deref();
             let role: String = row.role.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
             self.conn.execute(
                 "INSERT INTO people (name, email, role, created_at, last_used_at) VALUES (?1, ?2, ?3, ?4, ?4)
@@ -2903,6 +2900,37 @@ fn clean_aliases(list: Vec<String>, name: &str) -> Vec<String> {
 /// Una persona della rubrica in breve: nome, altri nomi, email.
 type Entry = (String, Vec<String>, Option<String>);
 
+/// Chi è in rubrica una persona scritta così (`name`, con la sua email se c'è), e l'email da tenere:
+/// - prima l'email: due «Marco Rossi» si distinguono da quella;
+/// - poi il nome, ma non se la persona in rubrica ha un'altra email: è un omonimo, e diventa
+///   «Marco Rossi (2)» (da rinominare, per esempio «Marco Rossi (Vendite)»);
+/// - poi un altro nome, solo se è di una persona sola: con due non si indovina.
+fn canonical_one(known: &[Entry], name: &str, email: Option<&str>) -> (String, Option<String>) {
+    let name = name.trim();
+    let email = email.map(str::trim).filter(|e| e.contains('@'));
+    if let Some(e) = email {
+        if let Some(p) = known.iter().find(|p| p.2.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(e))) {
+            return (p.0.clone(), Some(e.to_string()));
+        }
+    }
+    if let Some(p) = known.iter().find(|p| same_name(&p.0, name)) {
+        let other = matches!((email, p.2.as_deref()), (Some(e), Some(x)) if !x.is_empty() && !x.eq_ignore_ascii_case(e));
+        if !other {
+            return (p.0.clone(), email.map(String::from).or_else(|| p.2.clone()));
+        }
+        let free = (2..)
+            .map(|n| format!("{name} ({n})"))
+            .find(|c| !known.iter().any(|p| same_name(&p.0, c)))
+            .unwrap_or_else(|| name.to_string());
+        return (free, email.map(String::from));
+    }
+    let by_alias: Vec<&Entry> = known.iter().filter(|p| p.1.iter().any(|a| same_name(a, name))).collect();
+    if let [p] = by_alias.as_slice() {
+        return (p.0.clone(), email.map(String::from).or_else(|| p.2.clone()));
+    }
+    (name.to_string(), email.map(String::from))
+}
+
 fn name_key(name: &str) -> String {
     let mut plain = String::new();
     for c in name.to_lowercase().chars() {
@@ -3165,6 +3193,7 @@ mod tests {
         let mut rows = vec![
             row("Anna Villa", Some("anna@new.ch"), "Supporto", &["Azienda/Mobile"]),
             row("Luca Ferri", None, "Sviluppo", &["Azienda › Mobile", "Azienda"]),
+            row("Anna Villa", Some("anna@old.ch"), "Clienti", &[]),
         ];
         // un reparto grande nasce come pubblico
         for i in 0..20 {
@@ -3173,14 +3202,17 @@ mod tests {
         db.import_people(&rows).unwrap();
         let people = db.list_people().unwrap();
         let anna = people.iter().find(|p| p.name == "Anna Villa").unwrap();
-        // chi c'era tiene la sua email, e prende il ruolo che non aveva
-        assert_eq!((anna.email.as_deref(), anna.role.as_str()), (Some("anna@old.ch"), "Supporto"));
+        // chi c'era si riconosce dall'email, tiene la sua e prende il ruolo che non aveva
+        assert_eq!((anna.email.as_deref(), anna.role.as_str()), (Some("anna@old.ch"), "Clienti"));
+        // lo stesso nome con un'altra email è un'altra persona: un omonimo, da rinominare
+        let other = people.iter().find(|p| p.name == "Anna Villa (2)").unwrap();
+        assert_eq!((other.email.as_deref(), other.role.as_str()), (Some("anna@new.ch"), "Supporto"));
         let groups = db.list_groups().unwrap();
         let g = |n: &str| groups.iter().find(|g| g.name == n).unwrap().clone();
         let (azienda, mobile, vendite) = (g("Azienda"), g("Mobile"), g("Vendite"));
         assert_eq!(groups.len(), 3);
         assert_eq!(mobile.parent_id.as_deref(), Some(azienda.id.as_str()));
-        assert_eq!(mobile.members, vec!["Anna Villa", "Luca Ferri"]);
+        assert_eq!(mobile.members, vec!["Anna Villa (2)", "Luca Ferri"]);
         assert_eq!(azienda.members, vec!["Luca Ferri"]);
         assert_eq!((mobile.kind, vendite.kind), (GroupKind::Team, GroupKind::Audience));
         // un secondo import non raddoppia niente
@@ -3364,6 +3396,29 @@ mod tests {
             .collect();
         again.import_people(&rows).unwrap();
         assert_eq!(again.export_people_csv().unwrap(), csv);
+    }
+
+    #[test]
+    fn people_with_the_same_name_are_told_apart_by_email() {
+        let db = Db::open_in_memory().unwrap();
+        db.upsert_people(&[("Marco Rossi".into(), Some("marco@vendite.ch".into()))]).unwrap();
+        db.upsert_people(&[("Marco Bianchi".into(), None), ("Mario Bianchi".into(), None)]).unwrap();
+        let people = db.list_people().unwrap();
+        let id = |n: &str| people.iter().find(|p| p.name == n).unwrap().id;
+        db.update_person_details(id("Marco Bianchi"), "Marco Bianchi", None, None, Some(&["M. Bianchi".to_string()])).unwrap();
+        db.update_person_details(id("Mario Bianchi"), "Mario Bianchi", None, None, Some(&["M. Bianchi".to_string()])).unwrap();
+        let got = db
+            .canonical_people(&[
+                ("Marco Rossi".into(), Some("marco@vendite.ch".into())),
+                ("Marco Rossi".into(), Some("m.rossi@clienti.ch".into())),
+                ("Rossi Marco".into(), Some("MARCO@vendite.ch".into())),
+                ("M. Bianchi".into(), None),
+            ])
+            .unwrap();
+        let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+        // lo stesso, l'omonimo con un'altra email, lo stesso riconosciuto dall'email, l'altro nome
+        // di due persone che resta com'è
+        assert_eq!(names, vec!["Marco Rossi", "Marco Rossi (2)", "M. Bianchi"]);
     }
 
     #[test]
