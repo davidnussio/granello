@@ -595,6 +595,23 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     data.meetings = [...data.meetings];
     return null;
   },
+  // trascrizione: correzioni e parlanti cambiano davvero, così si provano dalla barra della selezione
+  correct_transcript: (a) => {
+    const segs = segmentsOf(a.meetingId as string);
+    const wrong = (a.wrong as string).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${wrong}(?![\\p{L}\\p{N}])`, "giu");
+    for (const seg of segs) seg.text = seg.text.replace(re, a.right as string);
+    if (a.remember) {
+      const vocabulary = (data.settings.vocabulary as string[] | undefined) ?? [];
+      data.settings = { ...data.settings, vocabulary: [...vocabulary, a.right as string] };
+    }
+    return [...segs];
+  },
+  assign_speaker: (a) => {
+    const segs = segmentsOf(a.meetingId as string);
+    for (const seg of segs) if ((a.ids as number[]).includes(seg.id)) seg.source = a.name as string;
+    return [...segs];
+  },
   save_settings: (a) => {
     data.settings = a.settings as Record<string, unknown>;
     return data.settings;
@@ -989,6 +1006,10 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     };
   },
 };
+
+function segmentsOf(meetingId: string) {
+  return (data.details[meetingId] as { segments: { id: number; source: string; text: string }[] }).segments;
+}
 
 mockWindows("main");
 mockConvertFileSrc("macos");

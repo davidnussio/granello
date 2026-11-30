@@ -27,6 +27,7 @@ mod sync;
 mod transcribe;
 mod updater;
 mod vaults;
+mod vocabulary;
 
 use commands::AppState;
 use parking_lot::Mutex;
@@ -119,6 +120,8 @@ pub fn run() {
             commands::refine_transcript,
             commands::rename_speaker,
             commands::set_speaker,
+            commands::correct_transcript,
+            commands::current_speakers,
             commands::assign_speaker,
             commands::list_tags,
             commands::tag_meetings,

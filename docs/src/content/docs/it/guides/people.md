@@ -30,7 +30,7 @@ C'era qualcuno che non è nel gruppo? Il riquadro del chip elenca i partecipanti
 
 Dal calendario: quando l'evento ha invitato la mailing list di un gruppo, la nota propone quel gruppo (**+ Tutta l'azienda da «All-hands»**); mailing list e sale riunioni non diventano mai partecipanti. Un evento con più di 15 invitati propone il gruppo che li comprende quasi tutti, oppure **Gruppo con gli N invitati…** per crearne uno, invece di aggiungerli uno per uno. Una nota ha al massimo 100 partecipanti: aggiungendo un team più grande Granello dice quanti ne restano fuori; per un gruppo così grande scegli **Pubblico**.
 
-Mentre registri una riunione con un gruppo pubblico, il menu **Al microfono** propone anche **Pubblico (Tutta l'azienda)**, per le domande dalla sala; lo propone anche **Chi sta parlando…**.
+Mentre registri una riunione con un gruppo pubblico, la riga di **chi sta parlando** propone anche **Pubblico (Tutta l'azienda)**, per le domande dalla sala; lo propone anche **Chi parla…**.
 
 **Dall'ultima volta**: in una nota con un gruppo, una riga sotto il titolo mostra la nota precedente dello stesso gruppo, con le sue decisioni e le azioni ancora aperte, e le azioni aperte assegnate al gruppo in altre note. Un clic apre l'elenco; un clic su un elemento apre la sua nota.
 

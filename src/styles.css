@@ -1723,6 +1723,60 @@ h3 {
   flex: none;
   box-sizing: border-box;
 }
+/* chi parla adesso: una riga sopra la barra di registrazione. Resta una riga sola e, se i
+   nomi non ci stanno, scorre di lato: andando a capo nella colonna stretta coprirebbe la nota */
+.speaker-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.speaker-strip .chip {
+  flex: none;
+  min-height: 26px;
+  /* un nome lungo si accorcia, non allarga la riga */
+  max-width: 180px;
+}
+.speaker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text);
+}
+.speaker-strip .chip.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, var(--card));
+  color: var(--text);
+}
+.speaker-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speaker-chip kbd {
+  flex: none;
+  font: inherit;
+  font-size: 10px;
+  color: var(--muted);
+}
+.speaker-chip.on kbd {
+  color: inherit;
+  opacity: 0.8;
+}
+.speaker-channel {
+  flex: none;
+  cursor: pointer;
+}
+span.speaker-channel {
+  cursor: default;
+}
 /* segna un momento: sempre ben visibile mentre si registra */
 .btn.mark-btn {
   flex: none;
@@ -4580,6 +4634,10 @@ button.lib-row {
 .speaker-name:hover {
   text-decoration: underline;
 }
+/* "Tu" e "Altri" restano del colore della bolla: si capisce che si possono cliccare al passaggio */
+.speaker-name.plain {
+  color: inherit;
+}
 .speaker-input {
   width: 130px;
   font: inherit;
@@ -4884,6 +4942,25 @@ button.lib-row {
 .who-menu .speaker-input {
   width: 110px;
   height: 24px;
+}
+/* chi ha detto una bolla: si sceglie sotto il suo nome */
+.bubble-who {
+  max-width: none;
+  margin: 4px 0 6px;
+}
+/* correggere una parola sentita male: la forma giusta e se ricordarla */
+.correct-menu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.correct-menu .speaker-input {
+  width: 170px;
+  height: 24px;
+}
+.correct-menu label {
+  white-space: nowrap;
+  color: var(--muted);
 }
 .recbar .chip.select {
   max-width: 190px;

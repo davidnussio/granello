@@ -30,7 +30,7 @@ Someone was there who isn't in the group? The chip's panel lists the note's atte
 
 From the calendar: when the event invited a group's mailing list, the note offers that group (**+ Whole company from “All-hands”**); mailing lists and meeting rooms are never imported as attendees. An event with more than 15 invitees offers the group that already holds almost all of them, or **Group with the N invitees…** to create one, instead of adding everyone one by one. A note holds up to 100 attendees: adding a bigger team says how many were left out; for a group that size choose **Audience**.
 
-While recording a meeting with an audience group, the **At the mic** menu also offers **Audience (Whole company)**, for the questions from the floor; **Who's speaking…** offers it too.
+While recording a meeting with an audience group, the **who is speaking** row also offers **Audience (Whole company)**, for the questions from the floor; **Who's speaking…** offers it too.
 
 **Since last time**: in a note with a group, a line under the title shows the previous note of the same group, with its decisions and the actions still open, and the open actions assigned to the group in other notes. Click it to open the list; click an item to open its note.
 

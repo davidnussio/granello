@@ -163,8 +163,12 @@ Se la trascrizione di un momento non dice niente di utile, scrivi `N: -`. Nessun
 
 /// Chi c'era: i partecipanti per nome e i gruppi per nome e dimensione. I membri di un gruppo
 /// non si elencano: per tutta l'azienda sarebbero centinaia di nomi, e non servono al modello.
-fn people_lines(meeting: &Meeting) -> String {
+/// Poi il vocabolario: le parole che vanno scritte proprio così.
+fn people_lines(meeting: &Meeting, terms: &[String]) -> String {
     let mut s = String::new();
+    if !terms.is_empty() {
+        s.push_str(&format!("Termini da scrivere esattamente così: {}\n", terms.join(", ")));
+    }
     if !meeting.attendees.is_empty() {
         s.push_str(&format!("Partecipanti: {}\n", meeting.attendees.join(", ")));
     }
@@ -175,9 +179,9 @@ fn people_lines(meeting: &Meeting) -> String {
 }
 
 /// `excerpts`: per ogni momento, il minuto (ms) e la trascrizione lì attorno.
-pub fn moments_user(meeting: &Meeting, excerpts: &[(i64, String)]) -> String {
+pub fn moments_user(meeting: &Meeting, excerpts: &[(i64, String)], terms: &[String]) -> String {
     let mut s = format!("# Meeting: {}\n", meeting.title);
-    s.push_str(&people_lines(meeting));
+    s.push_str(&people_lines(meeting, terms));
     for (i, (ms, excerpt)) in excerpts.iter().enumerate() {
         s.push_str(&format!("\n## Momento {} (segnato a {})\n{}\n", i + 1, fmt_ts(*ms), excerpt));
     }
@@ -310,12 +314,13 @@ pub fn enhance_user(
     template: Option<&Template>,
     segments: &[TranscriptSegment],
     me: &str,
+    terms: &[String],
 ) -> String {
     let date = chrono::DateTime::from_timestamp_millis(meeting.started_at.unwrap_or(meeting.created_at))
         .map(|d| d.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string())
         .unwrap_or_default();
     let mut s = format!("# Meeting: {}\nData: {}\n", meeting.title, date);
-    s.push_str(&people_lines(meeting));
+    s.push_str(&people_lines(meeting, terms));
     if let Some(t) = template {
         s.push_str(&format!("\n## Template \"{}\"\n{}\n", t.name, t.instructions));
     }
@@ -328,13 +333,13 @@ pub fn enhance_user(
     s
 }
 
-pub fn chat_system_meeting(meeting: &Meeting, segments: &[TranscriptSegment], me: &str) -> String {
+pub fn chat_system_meeting(meeting: &Meeting, segments: &[TranscriptSegment], me: &str, terms: &[String]) -> String {
     format!(
         "Sei l'assistente di Granello e rispondi a domande su UN meeting specifico. Usa solo le informazioni \
 qui sotto; se qualcosa non c'è, dillo. Rispondi in modo conciso, in Markdown, nella lingua della domanda. \
 Non usare il trattino lungo. Puoi anche redigere email di follow-up, liste di azioni, riassunti.\n\n{}\n\n\
 ## Note arricchite\n{}",
-        enhance_user(meeting, None, segments, me),
+        enhance_user(meeting, None, segments, me, terms),
         meeting.enhanced_md.as_deref().unwrap_or("(non ancora generate)")
     )
 }
@@ -352,7 +357,7 @@ della domanda. Non usare il trattino lungo.\n",
             .map(|d| d.with_timezone(&chrono::Local).format("%d.%m.%Y").to_string())
             .unwrap_or_default();
         s.push_str(&format!("\n\n=== {} ({}) ===\n", m.title, date));
-        s.push_str(&people_lines(m));
+        s.push_str(&people_lines(m, &[]));
         match m.enhanced_md.as_deref().filter(|e| !e.trim().is_empty()) {
             Some(e) => s.push_str(e),
             None => s.push_str(m.notes_md.trim()),
@@ -476,8 +481,9 @@ mod tests {
         let m = db.create_meeting("Riunione", None, &["Anna Villa".into()], None).unwrap();
         db.set_meeting_groups(&m.id, &[company.id.clone(), team.id.clone()]).unwrap();
         let meeting = db.with_groups(db.get_meeting(&m.id).unwrap().unwrap()).unwrap();
-        let text = moments_user(&meeting, &[]);
+        let text = moments_user(&meeting, &[], &["DocVault".into()]);
         assert!(text.contains("Azienda") && text.contains("Mobile") && text.contains("Anna Villa"));
+        assert!(text.contains("Termini da scrivere esattamente così: DocVault"));
         assert!(!text.contains("Zoe") && !text.contains("Ugo"), "i membri non vanno ai modelli");
     }
 

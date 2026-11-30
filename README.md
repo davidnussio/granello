@@ -56,7 +56,7 @@ A notepad for macOS: jot down a few notes during a call or a conversation, Grane
   | Live AI block | `/` menu ("Ask the AI") | `::: ai Request` … answer … `:::` |
   | Transcript quote | select text in the transcript, `/` menu | `::: quote 12:34 Name` … `:::` |
   | Moment marker | ⇧⌘M or "⚑ Mark" while recording, `/` menu | `::: moment 12:34` … `:::` |
-- **Local transcription**: whisper.cpp with Metal on Apple Silicon. Audio is cut on pauses (6-20 s), resampled to 16 kHz and transcribed on a dedicated thread. Typical hallucinations ("Thanks for watching", "[Music]"...) are filtered out. The note's title and attendees are passed as the initial prompt to improve names and terms.
+- **Local transcription**: whisper.cpp with Metal on Apple Silicon. Audio is cut on pauses (6-20 s), resampled to 16 kHz and transcribed on a dedicated thread. Typical hallucinations ("Thanks for watching", "[Music]"...) are filtered out. The note's title, attendees and vocabulary (product names, acronyms) are passed as the initial prompt to improve names and terms; vocabulary words are then rewritten in their exact spelling (`vocabulary.rs`).
 - **Two sources**: the microphone ("You") and the call audio ("Others"), captured natively from the system output or from a loopback device.
 - **Upload a recording**: instead of recording live, *Upload audio* transcribes an existing file (MP3, M4A/AAC, WAV, FLAC, OGG Vorbis, AIFF, CAF, or the audio track of an MP4/MOV video) with the same pipeline, appending to the note's transcript. The file is read in place, never copied. Opus is not supported.
 - **AI notes**: the model (streaming) enriches your notes following the template you chose. AI notes stay editable.

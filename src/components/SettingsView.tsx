@@ -13,6 +13,7 @@ import AiSettings from "./AiSettings";
 import CalendarSettings from "./CalendarSettings";
 import { t } from "../i18n";
 import TemplatesView from "./TemplatesView";
+import VocabularySettings from "./VocabularySettings";
 import { sectionLabel, type SettingsSection } from "./SettingsNav";
 import { thisDevice } from "../platformText";
 import { byOs } from "../platform";
@@ -256,6 +257,7 @@ export default function SettingsView({
               </div>
             </div>
           </section>
+          <VocabularySettings terms={s.vocabulary} onChange={(vocabulary) => save({ vocabulary })} />
           <OnlineTranscription
             enabled={s.onlineTranscription}
             onChange={(onlineTranscription) => save({ onlineTranscription })}

@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::Sample as _;
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -340,6 +340,8 @@ pub struct SessionConfig {
     pub language: String,
     pub model_path: PathBuf,
     pub prompt: String,
+    /// Le parole da scrivere in un modo preciso (vedi `vocabulary`).
+    pub vocabulary: Vec<String>,
     pub base_ms: i64,
     /// Se presente, l'audio della registrazione dal vivo viene anche scritto in questo file,
     /// per l'affinamento online a fine riunione (vedi `keep`). Il numero è il punto del
@@ -351,21 +353,49 @@ pub struct SessionConfig {
     pub speakers: Speakers,
 }
 
-/// Chi parla al microfono quando più persone usano lo stesso computer: ogni cambio è il punto
-/// del meeting (ms) da cui vale e il nome. Prima del primo cambio, e con "me", è l'utente.
+/// Da dove arriva la voce: il microfono di questo Mac o l'audio della chiamata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    Mic,
+    Call,
+}
+
+impl Channel {
+    /// Chi parla quando nessuno è stato indicato: l'utente al microfono, "gli altri" nella chiamata.
+    pub fn default_speaker(self) -> &'static str {
+        match self {
+            Channel::Mic => "me",
+            Channel::Call => "them",
+        }
+    }
+}
+
+/// Chi parla, nel tempo, al microfono (più persone allo stesso computer) e nella chiamata (chi
+/// sta parlando dall'altra parte): ogni cambio è il canale, il punto del meeting (ms) da cui
+/// vale e il nome. Prima del primo cambio vale `Channel::default_speaker`.
 #[derive(Clone, Default)]
-pub struct Speakers(Arc<Mutex<Vec<(i64, String)>>>);
+pub struct Speakers(Arc<Mutex<Vec<(Channel, i64, String)>>>);
 
 impl Speakers {
-    /// Da `at_ms` in poi al microfono c'è `name` ("me" per l'utente).
-    pub fn switch(&self, at_ms: i64, name: &str) {
-        self.0.lock().push((at_ms, name.to_string()));
+    /// Da `at_ms` in poi su `channel` parla `name` ("me" e "them" tornano a nessuno in particolare).
+    pub fn switch(&self, channel: Channel, at_ms: i64, name: &str) {
+        self.0.lock().push((channel, at_ms, name.to_string()));
     }
 
-    /// A chi va attribuito ciò che il microfono ha sentito al punto `at_ms`.
-    pub fn at(&self, at_ms: i64) -> String {
+    /// A chi va attribuito ciò che `channel` ha sentito al punto `at_ms`.
+    pub fn at(&self, channel: Channel, at_ms: i64) -> String {
         let list = self.0.lock();
-        list.iter().rev().find(|(from, _)| *from <= at_ms).map(|(_, name)| name.clone()).unwrap_or_else(|| "me".into())
+        list.iter()
+            .rev()
+            .find(|(c, from, _)| *c == channel && *from <= at_ms)
+            .map(|(_, _, name)| name.clone())
+            .unwrap_or_else(|| channel.default_speaker().into())
+    }
+
+    /// L'ultimo indicato su `channel`.
+    pub fn current(&self, channel: Channel) -> String {
+        self.at(channel, i64::MAX)
     }
 }
 
@@ -428,6 +458,7 @@ fn spawn_transcriber(
     let meeting_id = cfg.meeting_id.clone();
     let language = cfg.language.clone();
     let prompt = cfg.prompt.clone();
+    let terms = cfg.vocabulary.clone();
     let model_path = cfg.model_path.clone();
     let base_ms = cfg.base_ms;
     // solo dal vivo: di un file caricato esiste già l'originale
@@ -464,14 +495,19 @@ fn spawn_transcriber(
             match res {
                 Ok(segs) => {
                     for s in segs {
-                        // il microfono può essere di più persone: vale chi era indicato in quel momento
-                        let who = if chunk.source == "me" { speakers.at(chunk.start_ms + s.start_ms) } else { chunk.source.to_string() };
+                        // microfono e chiamata possono essere di più persone: vale chi era indicato in quel momento
+                        let at = chunk.start_ms + s.start_ms;
+                        let who = match chunk.source {
+                            "me" => speakers.at(Channel::Mic, at),
+                            "them" => speakers.at(Channel::Call, at),
+                            other => other.to_string(),
+                        };
                         let saved = db.lock().add_segment(
                             &meeting_id,
                             &who,
                             chunk.start_ms + s.start_ms,
                             chunk.start_ms + s.end_ms.max(s.start_ms),
-                            &s.text,
+                            &crate::vocabulary::fix(&s.text, &terms),
                         );
                         match saved {
                             Ok(seg) => {
@@ -792,12 +828,17 @@ System Settings → Privacy & Security → Microphone and that the microphone is
         (!self.importing).then(|| self.base_ms + self.started.elapsed().as_millis() as i64)
     }
 
-    /// Da adesso al microfono parla `name` ("me" per l'utente). Non vale per un file caricato.
-    pub fn set_speaker(&self, name: &str) {
+    /// Da adesso su `channel` parla `name`. Non vale per un file caricato.
+    pub fn set_speaker(&self, channel: Channel, name: &str) {
         if let Some(now) = self.position_ms() {
             // chi cambia nome lo fa appena l'altro comincia: si torna indietro di un attimo
-            self.speakers.switch(now - 700, name);
+            self.speakers.switch(channel, now - 700, name);
         }
+    }
+
+    /// Chi è indicato adesso al microfono e nella chiamata.
+    pub fn current_speakers(&self) -> (String, String) {
+        (self.speakers.current(Channel::Mic), self.speakers.current(Channel::Call))
     }
 
     /// Ferma la cattura. La trascrizione dei blocchi in coda continua in background
@@ -964,10 +1005,16 @@ mod tests {
         let chunk = chunk.expect("taglio sulla pausa");
         assert_eq!(chunk.start_ms, 1000);
         let speakers = Speakers::default();
-        assert_eq!(speakers.at(5000), "me");
-        speakers.switch(10_000, "Marco");
-        speakers.switch(20_000, "me");
-        assert_eq!((speakers.at(9_999), speakers.at(10_000), speakers.at(19_000), speakers.at(25_000)), ("me".into(), "Marco".into(), "Marco".into(), "me".into()));
+        assert_eq!(speakers.at(Channel::Mic, 5000), "me");
+        assert_eq!(speakers.at(Channel::Call, 5000), "them");
+        speakers.switch(Channel::Mic, 10_000, "Marco");
+        speakers.switch(Channel::Call, 12_000, "Elena");
+        speakers.switch(Channel::Mic, 20_000, "me");
+        let mic = |ms| speakers.at(Channel::Mic, ms);
+        assert_eq!((mic(9_999), mic(10_000), mic(19_000), mic(25_000)), ("me".into(), "Marco".into(), "Marco".into(), "me".into()));
+        // un canale non tocca l'altro
+        assert_eq!((speakers.at(Channel::Call, 11_000), speakers.at(Channel::Call, 30_000)), ("them".into(), "Elena".into()));
+        assert_eq!((speakers.current(Channel::Mic), speakers.current(Channel::Call)), ("me".into(), "Elena".into()));
         assert_eq!(chunk.samples.len(), 8 * 16_000);
         // blocco successivo parte dopo 8 secondi
         shared.lock().extend(tone(2.0, 48_000, 0.3));

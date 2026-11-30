@@ -1,6 +1,6 @@
 ---
 title: Registrare e trascrivere
-description: Microfono e audio della call, caricare un file, più persone a un microfono, i momenti segnati.
+description: Microfono e audio della call, caricare un file, chi sta parlando, il vocabolario, i momenti segnati.
 ---
 
 ## Due sorgenti
@@ -23,13 +23,20 @@ Sui sistemi più vecchi, vedi [problemi comuni](/it/reference/troubleshooting/) 
 - **⚑ Segna** (⇧⌘M), in fondo al pannello, aggiunge alla nota un segno con il minuto, senza spostare il cursore. A fine trascrizione l'AI scrive in ogni segno cosa si stava dicendo in quel minuto.
 - **❝ Cita**, accanto, mette nella nota l'ultima frase trascritta, con chi l'ha detta e il minuto in cui è cominciata.
 - A pannello chiuso **⚑ Segna** e **❝ Cita** passano nella barra sotto la nota.
-- **Al microfono** dice chi sta parlando quando più persone usano lo stesso microfono. Da quel momento la trascrizione attribuisce il parlato a quella persona.
+- La riga sopra la barra dice **chi sta parlando**. Clic su un nome, oppure ⌘1…⌘6 per i nomi della riga e ⌘0 per tornare a te o ad «Altri»: da quel momento la trascrizione attribuisce il parlato a quella persona. Tutti gli altri sono nel menu in fondo alla riga.
+- I nomi vanno alla **chiamata** quando dalla chiamata è già arrivato del parlato, e il microfono resta tuo; in una sala riunioni, senza nessuno in chiamata, vanno al **microfono**, per più persone allo stesso Mac. Il primo chip della riga passa dall'uno all'altro, per una sala con qualcuno anche in chiamata.
 
 Puoi fermare e riprendere sulla stessa nota: la trascrizione continua.
 
 ## Come funziona la trascrizione
 
-L'audio viene tagliato sulle pause, in pezzi da 6 a 20 secondi, e ogni pezzo viene trascritto sul Mac da whisper.cpp. Il titolo e i partecipanti della nota vengono dati al modello come aiuto per nomi e termini. Le frasi che i modelli vocali inventano sul silenzio vengono filtrate.
+L'audio viene tagliato sulle pause, in pezzi da 6 a 20 secondi, e ogni pezzo viene trascritto sul Mac da whisper.cpp. Il titolo, i partecipanti della nota e le parole del [vocabolario](#vocabolario) vengono dati al modello come aiuto per nomi e termini. Le frasi che i modelli vocali inventano sul silenzio vengono filtrate.
+
+## Vocabolario
+
+In **Impostazioni → Trascrizione → Vocabolario** elenca nomi di prodotti, sigle e termini, uno per riga (*NordLine*, *OKR*). La trascrizione li scrive così anche quando li sente spezzati o con le maiuscole sbagliate: *nord line*, *Nordline* e *nord-line* diventano tutti *NordLine*. Le note AI e la chat ricevono l'elenco insieme ai partecipanti, e così l'affinamento online.
+
+Una parola sentita male in una trascrizione: selezionala e usa **Correggi…**. Scrivi come va scritta e premi Invio: viene corretta in tutta la trascrizione della nota e, con **Nel vocabolario** spuntato, le prossime trascrizioni la scrivono già giusta.
 
 ## Caricare un file
 
@@ -37,7 +44,7 @@ L'audio viene tagliato sulle pause, in pezzi da 6 a 20 secondi, e ogni pezzo vie
 
 ## Chi ha detto cosa
 
-Seleziona una parte qualsiasi della trascrizione e usa **Chi parla…** per attribuirla a un partecipante, a te o a un nome nuovo.
+Clic sul nome sopra un pezzo della trascrizione (*Tu*, *Altri* o una persona) per attribuire tutto il pezzo a un partecipante, a te o a un nome nuovo. Per attribuirne solo una parte, selezionala e usa **Chi parla…**.
 
 ## Registrazioni salvate
 

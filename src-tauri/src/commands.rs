@@ -3,7 +3,7 @@ use crate::i18n::tr;
 use crate::db::Db;
 use crate::models::*;
 use crate::transcribe::{self, TranscriberCache};
-use crate::{attachments, calendar, contacts, gladia, keep, llm, prompts, recordings, secrets};
+use crate::{attachments, calendar, contacts, gladia, keep, llm, prompts, recordings, secrets, vocabulary};
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -1158,7 +1158,7 @@ pub fn discard_audio(state: State<AppState>, meeting_id: String) -> CmdResult<()
 #[tauri::command]
 pub async fn refine_transcript(state: State<'_, AppState>, meeting_id: String) -> CmdResult<Vec<TranscriptSegment>> {
     let work = state.work();
-    let language = {
+    let (language, terms) = {
         if state.session.lock().as_ref().is_some_and(|s| s.meeting_id == meeting_id) {
             return Err(tr("Attendi la fine della trascrizione locale", "Wait for the local transcription to finish").into());
         }
@@ -1174,13 +1174,13 @@ pub async fn refine_transcript(state: State<'_, AppState>, meeting_id: String) -
         if db.pending_reviews(&meeting_id).map_err(err)? > 0 {
             return Err(tr("Ci sono parti da verificare: decidi prima su quelle", "There are parts to review: decide on those first").into());
         }
-        settings.language
+        (settings.language, settings.vocabulary)
     };
     let key = gladia_key(&state).ok_or(tr("Imposta la chiave di Gladia nelle Impostazioni", "Set the Gladia key in Settings"))?;
     let path = keep::path(&work.dir, &meeting_id)
         .filter(|p| p.is_file())
         .ok_or(tr("Non c'è audio conservato per questa nota", "There is no kept audio for this note"))?;
-    let utterances = gladia::transcribe(&state.http, gladia::BASE_URL, &key, &path, &language).await.map_err(err)?;
+    let utterances = gladia::transcribe(&state.http, gladia::BASE_URL, &key, &path, &language, &terms).await.map_err(err)?;
     if utterances.is_empty() {
         return Err(tr("Gladia non ha trovato parlato nell'audio: la trascrizione locale resta com'è", "Gladia found no speech in the audio: the local transcript is unchanged").into());
     }
@@ -1204,7 +1204,7 @@ pub async fn refine_transcript(state: State<'_, AppState>, meeting_id: String) -
                 Some(n) => trf!("Parlante {}", "Speaker {}", taken + n + 1),
                 None => "them".to_string(),
             };
-            (who, origin + u.start_ms, origin + u.end_ms, u.text)
+            (who, origin + u.start_ms, origin + u.end_ms, vocabulary::fix(&u.text, &terms))
         })
         .collect();
     db.replace_segments(&meeting_id, origin, &rows).map_err(err)?;
@@ -1218,18 +1218,43 @@ fn speaker_name(name: &str) -> Option<String> {
     (!name.is_empty() && name != "them" && name != "file" && name.chars().count() <= 60).then_some(name)
 }
 
-/// Più persone allo stesso microfono: da adesso sta parlando `name` ("me" per l'utente).
+/// Da adesso sta parlando `name`: al microfono (più persone allo stesso Mac; "me" per l'utente)
+/// o nella chiamata ("them" torna agli altri in generale). Senza canale vale il microfono.
 #[tauri::command]
-pub fn set_speaker(state: State<AppState>, meeting_id: String, name: String) -> CmdResult<()> {
-    let name = speaker_name(&name).ok_or(tr("Nome del parlante non valido", "Invalid speaker name"))?;
+pub fn set_speaker(state: State<AppState>, meeting_id: String, name: String, channel: Option<audio::Channel>) -> CmdResult<()> {
+    let channel = channel.unwrap_or(audio::Channel::Mic);
+    let name = match (channel, name.trim()) {
+        (audio::Channel::Call, "them") => "them".to_string(),
+        // nella chiamata non ci sei tu: la tua voce arriva dal microfono
+        (audio::Channel::Call, "me") => return Err(tr("Nome del parlante non valido", "Invalid speaker name").into()),
+        _ => speaker_name(&name).ok_or(tr("Nome del parlante non valido", "Invalid speaker name"))?,
+    };
     let session = state.session.lock();
     match session.as_ref().filter(|s| s.meeting_id == meeting_id) {
         Some(s) => {
-            s.set_speaker(&name);
+            s.set_speaker(channel, &name);
             Ok(())
         }
         None => Err(tr("Su questa nota non si sta registrando", "This note is not being recorded").into()),
     }
+}
+
+/// Chi è indicato adesso al microfono e nella chiamata.
+#[derive(Serialize)]
+pub struct CurrentSpeakers {
+    pub mic: String,
+    pub call: String,
+}
+
+/// Chi sta parlando secondo l'ultima indicazione, per ritrovarlo riaprendo la nota a metà
+/// registrazione. `None` se su questa nota non si sta registrando.
+#[tauri::command]
+pub fn current_speakers(state: State<AppState>, meeting_id: String) -> Option<CurrentSpeakers> {
+    let session = state.session.lock();
+    session.as_ref().filter(|s| s.meeting_id == meeting_id && !s.importing).map(|s| {
+        let (mic, call) = s.current_speakers();
+        CurrentSpeakers { mic, call }
+    })
 }
 
 /// Attribuisce parti già trascritte a un parlante ("me" per l'utente). Ritorna la trascrizione aggiornata.
@@ -1238,6 +1263,42 @@ pub fn assign_speaker(state: State<AppState>, meeting_id: String, ids: Vec<i64>,
     let name = speaker_name(&name).ok_or(tr("Nome del parlante non valido", "Invalid speaker name"))?;
     let db = state.db.lock();
     db.set_source(&meeting_id, &ids, &name).map_err(err)?;
+    db.segments(&meeting_id).map_err(err)
+}
+
+/// Corregge in tutta la trascrizione di una nota una parola trascritta male. Con `remember` la
+/// forma giusta entra nel vocabolario, così le prossime trascrizioni la scrivono già così.
+/// Ritorna la trascrizione aggiornata.
+#[tauri::command]
+pub fn correct_transcript(
+    state: State<AppState>,
+    meeting_id: String,
+    wrong: String,
+    right: String,
+    remember: bool,
+) -> CmdResult<Vec<TranscriptSegment>> {
+    let right = right.split_whitespace().collect::<Vec<_>>().join(" ");
+    if right.is_empty() || right.chars().count() > vocabulary::MAX_CHARS {
+        return Err(trf!(
+            "Scrivi la parola giusta (al massimo {} caratteri)",
+            "Write the right word ({} characters at most)",
+            vocabulary::MAX_CHARS
+        ));
+    }
+    if remember {
+        let main = state.main.lock();
+        let mut settings = main.get_settings().map_err(err)?;
+        settings.vocabulary = vocabulary::add(&settings.vocabulary, &right).ok_or_else(|| {
+            trf!(
+                "Il vocabolario è pieno ({} parole): togline qualcuna nelle Impostazioni",
+                "The vocabulary is full ({} words): remove some in Settings",
+                vocabulary::MAX_TERMS
+            )
+        })?;
+        main.save_settings(&settings).map_err(err)?;
+    }
+    let db = state.db.lock();
+    db.correct_words(&meeting_id, &wrong, &right).map_err(err)?;
     db.segments(&meeting_id).map_err(err)
 }
 
@@ -1377,21 +1438,13 @@ fn start_session(app: &AppHandle, state: &AppState, meeting_id: String, file: Op
         let base_ms = db.transcript_end_ms(&meeting_id).map_err(err)?;
         (settings, meeting, base_ms)
     };
-    // Il prompt iniziale aiuta whisper con nomi e termini del meeting.
-    // Il titolo va per ultimo: su rumore e pause whisper ripete la fine del prompt, e un
-    // nome da solo in coda finiva nella trascrizione ("David. David. David.").
+    // Il prompt iniziale aiuta whisper con nomi e termini del meeting (vedi `vocabulary`).
     let mut names: Vec<&str> = Vec::new();
     if !settings.user_name.is_empty() {
         names.push(&settings.user_name);
     }
     names.extend(meeting.attendees.iter().map(String::as_str).filter(|a| !same_name(a, &settings.user_name)));
-    let mut prompt = String::new();
-    if !names.is_empty() {
-        prompt.push_str(&format!("Partecipanti: {}. ", names.join(", ")));
-    }
-    if !meeting.title.is_empty() {
-        prompt.push_str(&format!("{}.", meeting.title));
-    }
+    let prompt = vocabulary::whisper_prompt(&names, &settings.vocabulary, &meeting.title);
 
     let cfg = SessionConfig {
         meeting_id: meeting_id.clone(),
@@ -1400,6 +1453,7 @@ fn start_session(app: &AppHandle, state: &AppState, meeting_id: String, file: Op
         language: settings.language.clone(),
         model_path: transcribe::model_path(&state.models_dir, &settings.whisper_model),
         prompt,
+        vocabulary: settings.vocabulary.clone(),
         base_ms,
         // l'audio si conserva solo per l'affinamento online: opzione attiva, chiave presente,
         // meeting senza vincoli di privacy
@@ -1556,13 +1610,15 @@ pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -
         if discard || samples.len() < transcribe::SAMPLE_RATE as usize * 3 / 10 {
             return Ok(String::new());
         }
-        let segments = cache.get(&model).and_then(|t| t.transcribe(&samples, &settings.language, "")).map_err(err)?;
-        Ok(segments
+        let prompt = vocabulary::whisper_prompt(&[], &settings.vocabulary, "");
+        let segments = cache.get(&model).and_then(|t| t.transcribe(&samples, &settings.language, &prompt)).map_err(err)?;
+        let text = segments
             .iter()
             .map(|s| s.text.trim())
             .filter(|t| !transcribe::is_hallucination(t))
             .collect::<Vec<_>>()
-            .join(" "))
+            .join(" ");
+        Ok(vocabulary::fix(&text, &settings.vocabulary))
     })
     .await
     .map_err(err)?
@@ -1697,7 +1753,7 @@ pub async fn enhance_notes(
             .and_then(|t| state.main.lock().get_template(t).ok().flatten())
             .or_else(|| state.main.lock().get_template("generale").ok().flatten());
         let system = prompts::enhance_system(&settings.language);
-        let user = prompts::enhance_user(&meeting, template.as_ref(), &segments, &settings.user_name);
+        let user = prompts::enhance_user(&meeting, template.as_ref(), &segments, &settings.user_name, &settings.vocabulary);
         (resolve_model_for(&state, &settings, &settings.notes_model, local_only(&db, &meeting)?)?, system, user)
     };
     let messages = [llm::Msg::user(user)];
@@ -1765,7 +1821,7 @@ pub async fn fill_moments(state: State<'_, AppState>, meeting_id: String, moment
             return Ok(Vec::new());
         }
         let system = prompts::moments_system(&settings.language);
-        let user = prompts::moments_user(&meeting, &asked);
+        let user = prompts::moments_user(&meeting, &asked, &settings.vocabulary);
         (resolve_model_for(&state, &settings, &settings.notes_model, local_only(&db, &meeting)?)?, system, user, asked)
     };
     let messages = [llm::Msg::user(user)];
@@ -1833,7 +1889,7 @@ pub async fn ai_assist(state: State<'_, AppState>, request: AssistRequest) -> Cm
                     None
                 } else {
                     let segments = db.segments(id).map_err(err)?;
-                    Some(prompts::enhance_user(&meeting, None, &segments, &settings.user_name))
+                    Some(prompts::enhance_user(&meeting, None, &segments, &settings.user_name, &settings.vocabulary))
                 }
             }
             None => None,
@@ -1997,7 +2053,7 @@ pub async fn chat(
             let m = db.with_groups(m).map_err(err)?;
             let model = resolve_model_for(&state, &settings, &settings.chat_model, local_only(&db, &m)?)?;
             let segs = db.segments(&scope).map_err(err)?;
-            (model, prompts::chat_system_meeting(&m, &segs, &settings.user_name))
+            (model, prompts::chat_system_meeting(&m, &segs, &settings.user_name, &settings.vocabulary))
         };
         let history = db.chat_history(&scope).map_err(err)?;
         let user_msg = db.add_chat_message_as(&scope, "user", &question, private).map_err(err)?;

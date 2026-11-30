@@ -1,6 +1,6 @@
 ---
 title: Record and transcribe
-description: Microphone and call audio, uploading a file, several people at one microphone, moment markers.
+description: Microphone and call audio, uploading a file, who is speaking, the vocabulary, moment markers.
 ---
 
 ## Two sources
@@ -23,13 +23,20 @@ On older systems, see [troubleshooting](/reference/troubleshooting/) for the loo
 - **⚑ Mark** (⇧⌘M), at the bottom of the panel, adds a marker with the minute to your note, without moving the cursor. When the transcription ends, the AI writes in each marker what was being said around that minute.
 - **❝ Quote**, next to it, puts the last transcribed sentence in your note, with who said it and the minute it started.
 - With the panel closed, **⚑ Mark** and **❝ Quote** move to the bar under the note.
-- **At the mic** says who is speaking when several people share one microphone. From that moment the transcript credits that person.
+- The row above the bar says **who is speaking**. Click a name, or press ⌘1 to ⌘6 for the names in the row and ⌘0 to go back to yourself or to "Others": from that moment the transcript credits that person. Everyone else is in the menu at the end of the row.
+- The names go to the **call** once call audio has been transcribed, so the microphone stays yours; in a meeting room, with nobody on a call, they go to the **microphone**, for several people sharing one Mac. The first chip of the row switches between the two, for a room with someone also on the call.
 
 You can stop and resume on the same note: the transcript continues.
 
 ## How transcription works
 
-The audio is cut on pauses, into pieces of 6 to 20 seconds, and each piece is transcribed on your Mac by whisper.cpp. The note's title and attendees are given to the model as a hint for names and terms. Phrases that speech models invent on silence are filtered out.
+The audio is cut on pauses, into pieces of 6 to 20 seconds, and each piece is transcribed on your Mac by whisper.cpp. The note's title, its attendees and the words of the [vocabulary](#vocabulary) are given to the model as a hint for names and terms. Phrases that speech models invent on silence are filtered out.
+
+## Vocabulary
+
+In **Settings → Transcription → Vocabulary** list product names, acronyms and terms, one per line (*NordLine*, *OKR*). The transcript spells them that way even when it hears them split up or with the wrong capitals: *nord line*, *Nordline* and *nord-line* all become *NordLine*. AI notes and the chat get the list along with the attendees, and so does online refinement.
+
+A word heard wrong in a transcript: select it and use **Fix…**. Type how it is spelled and press Enter: it is fixed throughout the note's transcript and, with **Add to vocabulary** ticked, future transcripts spell it right from the start.
 
 ## Upload a file
 
@@ -37,7 +44,7 @@ The audio is cut on pauses, into pieces of 6 to 20 seconds, and each piece is tr
 
 ## Who said what
 
-Select any part of the transcript and use **Who's speaking…** to assign it to an attendee, to yourself or to a new name.
+Click the name above a piece of the transcript (*You*, *Others* or a person) to give the whole piece to an attendee, to yourself or to a new name. To give only part of it, select that part and use **Who's speaking…**.
 
 ## Saved recordings
 

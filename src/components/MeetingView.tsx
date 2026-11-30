@@ -30,6 +30,7 @@ import { t } from "../i18n";
 import { thisDevice } from "../platformText";
 import { Sparkles, sparkle } from "../sparkles";
 import type { Editor } from "@tiptap/react";
+import SpeakerStrip, { type Channel } from "./SpeakerStrip";
 import { setAiMeeting, setTranscriptState } from "../editor/aiContext";
 import { insertQuote, quoteMd } from "../editor/plugins/transcriptQuote";
 import { QUOTE_FROM_SLASH } from "../editor/meeting";
@@ -242,10 +243,16 @@ export default function MeetingView({
   const [keptAudio, setKeptAudio] = useState(false);
   const [refining, setRefining] = useState(false);
   const [recVersion, setRecVersion] = useState(0);
-  // chi sta parlando al microfono: "me" finché non si indica un altro; riparte a ogni registrazione
-  const [micSpeaker, setMicSpeaker] = useState("me");
+  // chi sta parlando al microfono ("me" = tu) e nella chiamata ("them" = gli altri) finché non si
+  // indica qualcuno; riparte a ogni registrazione, e riaprendo la nota si legge dal backend
+  const [talking, setTalking] = useState({ mic: "me", call: "them" });
   useEffect(() => {
-    if (rec.meetingId !== id) setMicSpeaker("me");
+    if (rec.meetingId !== id) setTalking({ mic: "me", call: "them" });
+    else
+      api
+        .currentSpeakers(id)
+        .then((now) => now && setTalking(now))
+        .catch(() => {});
   }, [rec.meetingId, id]);
   const refineRef = useRef<() => void>(() => {});
   const titleInput = useRef<HTMLInputElement>(null);
@@ -696,17 +703,27 @@ export default function MeetingView({
       .assignSpeaker(id, ids, name)
       .then(setSegments)
       .catch((e) => toast(errorText(e)));
-  // Più persone allo stesso microfono: da adesso ciò che sente va a chi è indicato qui.
-  const changeSpeaker = async (name: string) => {
-    const previous = micSpeaker;
-    setMicSpeaker(name);
+  // Da adesso ciò che sente il microfono (più persone allo stesso Mac) o che arriva dalla chiamata
+  // va a chi è indicato qui.
+  const changeSpeaker = async (channel: Channel, name: string) => {
+    const previous = talking;
+    setTalking((s) => ({ ...s, [channel]: name }));
     try {
-      await api.setSpeaker(id, name);
+      await api.setSpeaker(id, name, channel);
     } catch (e) {
-      setMicSpeaker(previous);
+      setTalking(previous);
       toast(errorText(e));
     }
   };
+  const correctTranscript = (wrong: string, right: string, remember: boolean) =>
+    api
+      .correctTranscript(id, wrong, right, remember)
+      .then((segs) => {
+        setSegments(segs);
+        if (remember)
+          toast(t("«{word}» è nel vocabolario: le prossime trascrizioni la scrivono così", { word: right }));
+      })
+      .catch((e) => toast(errorText(e)));
   const renameSpeaker = (from: string, to: string) =>
     api
       .renameSpeaker(id, from, to)
@@ -1351,6 +1368,17 @@ export default function MeetingView({
             ))}
         </div>
 
+        {isRecording && (meeting.attendees.length > 0 || floor.length > 0) && (
+          <SpeakerStrip
+            people={[...meeting.attendees, ...floor]}
+            spoken={speakers}
+            mic={talking.mic}
+            call={talking.call}
+            callAvailable={level.system !== null}
+            callHeard={segments.some((s) => s.source === "them") || talking.call !== "them"}
+            onChange={changeSpeaker}
+          />
+        )}
         <footer className="recbar">
           <button
             className={"rec-btn" + (inSession ? " on" : "")}
@@ -1373,29 +1401,6 @@ export default function MeetingView({
             {/* chi avvia la registrazione vede subito quanto di questo meeting può uscire dal Mac */}
             <PrivacyIcon privacy={meeting.privacy} />
           </button>
-          {isRecording && (meeting.attendees.length > 0 || floor.length > 0) && (
-            <select
-              className={"chip select" + (micSpeaker !== "me" ? " on" : "")}
-              value={micSpeaker}
-              onChange={(e) => changeSpeaker(e.target.value)}
-              aria-label={t("Chi sta parlando al microfono")}
-              title={t(
-                "Più persone allo stesso microfono? Indica chi sta parlando: da quel momento la trascrizione lo attribuisce a lui.",
-              )}
-            >
-              <option value="me">{t("Al microfono: io")}</option>
-              {meeting.attendees.map((name) => (
-                <option key={name} value={name}>
-                  {t("Al microfono: {name}", { name })}
-                </option>
-              ))}
-              {floor.map((name) => (
-                <option key={name} value={name}>
-                  {t("Al microfono: {name}", { name })}
-                </option>
-              ))}
-            </select>
-          )}
           {!inSession && (
             <button
               className="btn small ghost"
@@ -1495,6 +1500,7 @@ export default function MeetingView({
               privacy={meeting.privacy}
               people={[...meeting.attendees, ...floor]}
               onAssign={assignSpeaker}
+              onCorrect={correctTranscript}
               kept={keptAudio && !inSession ? { refining, refine, discard: discardAudio } : null}
             />
           ) : (

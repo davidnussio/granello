@@ -465,6 +465,8 @@ pub struct Settings {
     /// Mostra anche nelle build pubblicate le funzioni ancora in anteprima (per ora il sync).
     /// Spento di default; nelle build di sviluppo le anteprime ci sono comunque.
     pub developer_previews: bool,
+    /// Parole che la trascrizione deve scrivere così: nomi di prodotti, sigle (vedi `vocabulary`).
+    pub vocabulary: Vec<String>,
 }
 
 /// Una registrazione salvata: l'audio di una sessione di registrazione di un meeting.
@@ -584,6 +586,7 @@ impl Settings {
                 });
             }
         }
+        self.vocabulary = crate::vocabulary::clean(&self.vocabulary);
         self
     }
 }

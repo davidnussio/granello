@@ -824,11 +824,6 @@ const en: Record<string, string> = {
   "Indica chi ha detto il testo selezionato": "Say who spoke the selected text",
   "Chi parla…": "Who's speaking…",
   "Altro nome…": "Another name…",
-  "Chi sta parlando al microfono": "Who is speaking into the microphone",
-  "Più persone allo stesso microfono? Indica chi sta parlando: da quel momento la trascrizione lo attribuisce a lui.":
-    "Several people on one microphone? Say who is speaking: from that moment the transcript credits them.",
-  "Al microfono: io": "At the mic: me",
-  "Al microfono: {name}": "At the mic: {name}",
   "Formato dell'ora": "Time format",
   "24 ore (14:30)": "24-hour (14:30)",
   "12 ore (2:30 PM)": "12-hour (2:30 PM)",
@@ -1289,6 +1284,32 @@ const en: Record<string, string> = {
   "Mostra i partecipanti": "Show the participants",
   Riduci: "Collapse",
   "Riduci i partecipanti a una riga": "Collapse the participants into one line",
+  Vocabolario: "Vocabulary",
+  "Parole da scrivere così": "Words to spell this way",
+  "NordLine\nNordLine Studio\nOKR": "NordLine\nNordLine Studio\nOKR",
+  "Nomi di prodotti, sigle e termini, uno per riga. La trascrizione li scrive così anche quando li sente spezzati o con le maiuscole sbagliate («nord line», «Nordline»). Le note AI li ricevono insieme ai partecipanti.":
+    "Product names, acronyms and terms, one per line. The transcript spells them this way even when it hears them split up or with the wrong capitals (“nord line”, “Nordline”). AI notes get them along with the attendees.",
+  "Correggi una parola sentita male, in tutta la trascrizione":
+    "Fix a misheard word throughout the transcript",
+  "Correggi…": "Fix…",
+  "Come va scritto": "How it is spelled",
+  "Le prossime trascrizioni la scrivono già così": "Future transcripts spell it this way from the start",
+  "Nel vocabolario": "Add to vocabulary",
+  "«{word}» è nel vocabolario: le prossime trascrizioni la scrivono così":
+    "“{word}” is in the vocabulary: future transcripts spell it this way",
+  "Da adesso parla {name} ({key})": "{name} is speaking from now on ({key})",
+  "Chi sta parlando": "Who is speaking",
+  "I nomi vanno a chi parla al microfono di questo Mac. Clic per la chiamata.":
+    "Names go to whoever speaks into this Mac's microphone. Click for the call.",
+  "I nomi vanno a chi parla nella chiamata; al microfono resti tu. Clic per il microfono.":
+    "Names go to whoever speaks in the call; the microphone stays yours. Click for the microphone.",
+  "Al microfono:": "At the microphone:",
+  "Nella chiamata:": "In the call:",
+  "Altre persone": "Other people",
+  "Altre {n} persone…": "{n} more people…",
+  "Chi ha detto questa parte? Un clic per sceglierlo": "Who said this part? Click to choose",
+  "Cerca o scrivi un nome…": "Search or type a name…",
+  "Rinomina «{name}» ovunque": "Rename “{name}” everywhere",
 };
 
 export default en;

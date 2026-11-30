@@ -66,7 +66,8 @@ pub fn parse_result(result: &Value) -> Vec<Utterance> {
 
 /// Trascrive il file `wav` e ritorna le frasi con i parlanti. `language`: codice a due lettere,
 /// oppure "auto" per farla riconoscere. `base` è l'indirizzo dell'API (cambia solo nei test).
-pub async fn transcribe(client: &reqwest::Client, base: &str, key: &str, wav: &Path, language: &str) -> Result<Vec<Utterance>> {
+/// `terms`: il vocabolario, che Gladia usa per scrivere giusti i nomi dei prodotti e le sigle.
+pub async fn transcribe(client: &reqwest::Client, base: &str, key: &str, wav: &Path, language: &str, terms: &[String]) -> Result<Vec<Utterance>> {
     let size = tokio::fs::metadata(wav).await?.len();
     if size > MAX_BYTES {
         return Err(tra!("L'audio è troppo grande per Gladia (massimo 1000 MB)", "The audio is too large for Gladia (1000 MB at most)"));
@@ -92,11 +93,15 @@ pub async fn transcribe(client: &reqwest::Client, base: &str, key: &str, wav: &P
         .ok_or_else(|| anyhow!("Gladia: risposta senza audio_url"))?;
 
     let languages: Vec<&str> = if matches!(language, "" | "auto") { vec![] } else { vec![language] };
-    let job = json!({
+    let mut job = json!({
         "audio_url": audio_url,
         "diarization": true,
         "language_config": { "languages": languages, "code_switching": false },
     });
+    if !terms.is_empty() {
+        job["custom_vocabulary"] = json!(true);
+        job["custom_vocabulary_config"] = json!({ "vocabulary": terms, "default_intensity": 0.5 });
+    }
     let resp = client.post(format!("{base}/v2/pre-recorded")).header("x-gladia-key", key).json(&job).send().await?;
     let (status, body) = (resp.status(), resp.text().await?);
     if !status.is_success() {

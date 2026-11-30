@@ -117,11 +117,18 @@ export const api = {
   discardAudio: (meetingId: string) => invoke<void>("discard_audio", { meetingId }),
   /** Carica l'audio su Gladia e sostituisce la trascrizione con quella online, con i parlanti. */
   refineTranscript: (meetingId: string) => invoke<TranscriptSegment[]>("refine_transcript", { meetingId }),
-  /** Più persone allo stesso microfono: da adesso parla `name` ("me" = tu). */
-  setSpeaker: (meetingId: string, name: string) => invoke<void>("set_speaker", { meetingId, name }),
+  /** Da adesso parla `name`: al microfono ("me" = tu) o nella chiamata ("them" = gli altri). */
+  setSpeaker: (meetingId: string, name: string, channel: "mic" | "call") =>
+    invoke<void>("set_speaker", { meetingId, name, channel }),
+  /** Chi è indicato adesso al microfono e nella chiamata; null se non si registra su questa nota. */
+  currentSpeakers: (meetingId: string) =>
+    invoke<{ mic: string; call: string } | null>("current_speakers", { meetingId }),
   /** Attribuisce parti già trascritte a un parlante ("me" = tu); ritorna la trascrizione aggiornata. */
   assignSpeaker: (meetingId: string, ids: number[], name: string) =>
     invoke<TranscriptSegment[]>("assign_speaker", { meetingId, ids, name }),
+  /** Corregge una parola trascritta male in tutta la nota; con `remember` entra nel vocabolario. */
+  correctTranscript: (meetingId: string, wrong: string, right: string, remember: boolean) =>
+    invoke<TranscriptSegment[]>("correct_transcript", { meetingId, wrong, right, remember }),
   /** Dà un nome a un parlante riconosciuto dall'affinamento online. */
   renameSpeaker: (meetingId: string, from: string, to: string) =>
     invoke<TranscriptSegment[]>("rename_speaker", { meetingId, from, to }),

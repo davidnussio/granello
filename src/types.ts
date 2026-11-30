@@ -279,6 +279,8 @@ export interface Settings {
   contactsSuggestions: boolean;
   /** Mostra anche nelle build pubblicate le funzioni in anteprima (per ora il sync). */
   developerPreviews: boolean;
+  /** Parole che la trascrizione deve scrivere così: nomi di prodotti, sigle. */
+  vocabulary: string[];
 }
 
 /** Una registrazione salvata: l'audio di una sessione di registrazione di un meeting. */

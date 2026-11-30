@@ -16,6 +16,8 @@ const label = (source: Source) =>
 interface Picked {
   /** I segmenti toccati, con i caratteri selezionati dove la selezione non li prende interi. */
   parts: TranscriptPart[];
+  /** Il testo selezionato, con gli spazi ripuliti. */
+  text: string;
   /** Presente se la selezione sta in una sola bolla: solo così ha un autore, e si può citare. */
   quote: { ms: number; source: Source; text: string } | null;
   /** Dove sta la selezione dentro l'elenco che scorre: bordo alto, bordo basso, centro. */
@@ -40,6 +42,7 @@ export default function TranscriptPanel({
   privacy,
   people = [],
   onAssign,
+  onCorrect,
 }: {
   segments: TranscriptSegment[];
   live: boolean;
@@ -62,9 +65,17 @@ export default function TranscriptPanel({
   people?: string[];
   /** Attribuisce i segmenti a un parlante ("me" = tu). */
   onAssign?: (ids: number[], name: string) => void;
+  /** Corregge in tutta la trascrizione una parola sentita male; con `remember` entra nel vocabolario. */
+  onCorrect?: (wrong: string, right: string, remember: boolean) => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const [remember, setRemember] = useState(true);
+  /** Mentre si sceglie chi parla o si scrive la correzione, gli altri bottoni spariscono. */
+  const busy = asking || correcting;
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** La bolla di cui si sta scegliendo chi parla, dal clic sul suo nome. */
+  const [choosing, setChoosing] = useState<number | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [confirm, setConfirm] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -86,6 +97,17 @@ export default function TranscriptPanel({
     else groups.push({ source: s.source, start: s.startMs, parts: [s] });
   }
   const pending = segments.filter((s) => s.review);
+  // per scegliere chi ha detto una bolla: prima chi ha già parlato, poi gli altri partecipanti
+  const spoke = [...new Set(segments.map((s) => s.source).filter(isSpeaker))];
+  const choices = [...new Set([...spoke.filter((n) => people.includes(n)), ...people])];
+  const assignBubble = (g: (typeof groups)[number], name: string) => {
+    setChoosing(null);
+    if (name !== g.source)
+      onAssign?.(
+        g.parts.map((p) => p.id),
+        name,
+      );
+  };
 
   // Legge la selezione: quali segmenti tocca e in quali caratteri. Il minuto di una
   // citazione è quello del segmento in cui la selezione comincia.
@@ -96,6 +118,7 @@ export default function TranscriptPanel({
     // scrivendo un nome nel campo "Chi parla" la selezione nel testo sparisce: va tenuta
     if (document.activeElement?.closest(".pick-actions")) return;
     setAsking(false);
+    setCorrecting(false);
     if (!el || !sel || sel.isCollapsed || sel.rangeCount === 0) return setPicked(null);
     const range = sel.getRangeAt(0);
     const parts: TranscriptPart[] = [];
@@ -124,6 +147,7 @@ export default function TranscriptPanel({
     const host = el.getBoundingClientRect();
     setPicked({
       parts,
+      text,
       quote:
         bubbles.size === 1
           ? { ms: Number(first.dataset.ms ?? 0), source: bubble.dataset.source as Source, text }
@@ -160,13 +184,14 @@ export default function TranscriptPanel({
             viewBottom - height - gap;
     const left = Math.max(8, Math.min(picked.center - b.offsetWidth / 2, el.clientWidth - b.offsetWidth - 8));
     setPlace({ top, left });
-  }, [picked, asking, confirm]);
+  }, [picked, asking, correcting, confirm]);
 
   const done = () => {
     window.getSelection()?.removeAllRanges();
     setPicked(null);
     setConfirm(false);
     setAsking(false);
+    setCorrecting(false);
   };
 
   // la bolla che contiene il punto richiesto: l'ultima iniziata prima
@@ -272,6 +297,15 @@ export default function TranscriptPanel({
                   else if (e.key === "Escape") setRenaming(null);
                 }}
               />
+            ) : onAssign ? (
+              <button
+                className={"speaker-name" + (isSpeaker(g.source) ? "" : " plain")}
+                aria-expanded={choosing === i}
+                title={t("Chi ha detto questa parte? Un clic per sceglierlo")}
+                onClick={() => setChoosing(choosing === i ? null : i)}
+              >
+                {label(g.source)}
+              </button>
             ) : isSpeaker(g.source) && onRename ? (
               <button
                 className="speaker-name"
@@ -285,6 +319,50 @@ export default function TranscriptPanel({
             )}{" "}
             · {mmss(g.start)}
           </div>
+          {choosing === i && onAssign && (
+            <div className="who-menu bubble-who">
+              {["me", ...choices.slice(0, 8)].map((name) => (
+                <button
+                  key={name}
+                  className={"btn small" + (name === g.source ? " primary" : "")}
+                  onClick={() => assignBubble(g, name)}
+                >
+                  {name === "me" ? t("Io") : name}
+                </button>
+              ))}
+              <input
+                className="speaker-input"
+                list="bubble-people"
+                autoFocus
+                placeholder={choices.length > 8 ? t("Cerca o scrivi un nome…") : t("Altro nome…")}
+                aria-label={t("Nome del parlante")}
+                onKeyDown={(e) => {
+                  const name = e.currentTarget.value.trim();
+                  if (e.key === "Enter" && name) assignBubble(g, name);
+                  else if (e.key === "Escape") setChoosing(null);
+                }}
+              />
+              <datalist id="bubble-people">
+                {choices.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </datalist>
+              {isSpeaker(g.source) && onRename && (
+                <button
+                  className="btn small ghost"
+                  title={t("Dai un nome a questo parlante: vale per tutta la trascrizione")}
+                  onClick={() => {
+                    setChoosing(null);
+                    setRenaming(g.source + i);
+                  }}
+                >
+                  {t("Rinomina «{name}» ovunque", { name: g.source })}
+                </button>
+              )}
+            </div>
+          )}
           {g.parts.map((s, j) => (
             <span key={s.id}>
               {j > 0 && " "}
@@ -321,7 +399,7 @@ export default function TranscriptPanel({
           // il click non deve togliere la selezione prima di averla letta
           onMouseDown={(e) => e.preventDefault()}
         >
-          {picked.quote && onQuote && !asking && (
+          {picked.quote && onQuote && !busy && (
             <button
               className="btn small primary"
               title={t("Cita nelle note: la frase, chi l'ha detta e il minuto")}
@@ -333,7 +411,7 @@ export default function TranscriptPanel({
               {t("❝ Cita")}
             </button>
           )}
-          {onAssign && !asking && (
+          {onAssign && !busy && (
             <button
               className="btn small"
               title={t("Indica chi ha detto il testo selezionato")}
@@ -377,7 +455,7 @@ export default function TranscriptPanel({
               />
             </span>
           )}
-          {onReview && !asking && (
+          {onReview && !busy && (
             <button
               className="btn small"
               title={t("Resta leggibile, ma la nota non va a modelli online finché non decidi")}
@@ -392,7 +470,40 @@ export default function TranscriptPanel({
               {t("Da verificare")}
             </button>
           )}
-          {onRedact && !asking && (
+          {onCorrect && !busy && picked.text.length <= 60 && (
+            <button
+              className="btn small"
+              title={t("Correggi una parola sentita male, in tutta la trascrizione")}
+              onClick={() => setCorrecting(true)}
+            >
+              {t("Correggi…")}
+            </button>
+          )}
+          {onCorrect && correcting && (
+            <span className="correct-menu">
+              <input
+                className="speaker-input"
+                autoFocus
+                defaultValue={picked.text}
+                onFocus={(e) => e.currentTarget.select()}
+                aria-label={t("Come va scritto")}
+                placeholder={t("Come va scritto")}
+                onMouseDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  const right = e.currentTarget.value.trim();
+                  if (e.key === "Enter" && right) {
+                    if (right !== picked.text) onCorrect(picked.text, right, remember);
+                    done();
+                  } else if (e.key === "Escape") setCorrecting(false);
+                }}
+              />
+              <label className="row gap small" title={t("Le prossime trascrizioni la scrivono già così")}>
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                {t("Nel vocabolario")}
+              </label>
+            </span>
+          )}
+          {onRedact && !busy && (
             <button
               className={"btn small" + (confirm ? " danger" : "")}
               title={t("Cancella per sempre il testo selezionato: non si può annullare")}

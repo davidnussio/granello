@@ -2238,6 +2238,24 @@ impl Db {
         Ok(())
     }
 
+    /// Corregge una parola (o più parole di fila) trascritta male in tutta la trascrizione di un
+    /// meeting, dove compare intera e senza badare alle maiuscole. Ritorna quanti segmenti ha cambiato.
+    pub fn correct_words(&self, meeting_id: &str, wrong: &str, right: &str) -> Result<usize> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut changed = 0;
+        for seg in self.segments(meeting_id)? {
+            if let Some(text) = crate::vocabulary::replace_phrase(&seg.text, wrong, right) {
+                self.conn.execute("UPDATE transcript_segments SET text = ?1 WHERE id = ?2", params![text, seg.id])?;
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.reindex(meeting_id)?;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
     /// Dà un nome a un parlante: cambia la sorgente di tutti i suoi segmenti in quel meeting.
     pub fn rename_source(&self, meeting_id: &str, from: &str, to: &str) -> Result<()> {
         self.conn.execute(
@@ -3426,6 +3444,23 @@ mod tests {
         assert!(same_name("ÉLODIE", "élodie"));
         assert_eq!(name_key("Müller Jürgen"), name_key("Jurgen Mu\u{0308}ller"));
         assert_eq!(name_key("Łukasz Szczęsny"), name_key("Lukasz Szczesny"));
+    }
+
+    #[test]
+    fn a_misheard_word_is_corrected_in_the_whole_transcript() {
+        let db = Db::open_in_memory().unwrap();
+        let m = db.create_meeting("Prodotti", None, &[], None).unwrap();
+        let other = db.create_meeting("Altro", None, &[], None).unwrap();
+        db.add_segment(&m.id, "me", 0, 1000, "Apriamo eoc nurse.").unwrap();
+        db.add_segment(&m.id, "them", 1000, 2000, "Eoc Nurse funziona, eoc nursery no.").unwrap();
+        db.add_segment(&m.id, "them", 2000, 3000, "Niente da cambiare.").unwrap();
+        db.add_segment(&other.id, "me", 0, 1000, "eoc nurse").unwrap();
+        assert_eq!(db.correct_words(&m.id, "eoc nurse", "EOCnurse").unwrap(), 2);
+        let texts: Vec<String> = db.segments(&m.id).unwrap().into_iter().map(|s| s.text).collect();
+        assert_eq!(texts, ["Apriamo EOCnurse.", "EOCnurse funziona, eoc nursery no.", "Niente da cambiare."]);
+        // le altre note restano com'erano
+        assert_eq!(db.segments(&other.id).unwrap()[0].text, "eoc nurse");
+        assert_eq!(db.correct_words(&m.id, "assente", "X").unwrap(), 0);
     }
 
     #[test]
