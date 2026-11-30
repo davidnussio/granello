@@ -5,7 +5,7 @@ description: Turn your notes and the transcript into complete notes, shape them 
 
 ## AI notes
 
-**Generate AI notes** merges your own notes and the transcript into complete notes, with context, decisions and next steps. The text appears as it is written, and you can stop it.
+**Generate AI notes** merges your own notes and the transcript into complete notes, with context, decisions and next steps. The text appears as it is written, and you can stop it. While it is being written you can open another note: the generation goes on, and when you come back you find the text so far and the button to stop it.
 
 - The AI notes are editable, like your own notes.
 - Your own notes are not replaced: they stay in the **My notes** tab.

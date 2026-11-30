@@ -5,7 +5,7 @@ description: Trasforma i tuoi appunti e la trascrizione in note complete, dai lo
 
 ## Note AI
 
-**Genera note AI** unisce i tuoi appunti e la trascrizione in note complete, con contesto, decisioni e prossimi passi. Il testo compare mentre viene scritto, e puoi interromperlo.
+**Genera note AI** unisce i tuoi appunti e la trascrizione in note complete, con contesto, decisioni e prossimi passi. Il testo compare mentre viene scritto, e puoi interromperlo. Intanto puoi aprire un'altra nota: la generazione continua, e tornando ritrovi il testo scritto fin lì e il pulsante per interromperla.
 
 - Le note AI sono modificabili, come le tue.
 - Le tue note non vengono sostituite: restano nella scheda **Le mie note**.

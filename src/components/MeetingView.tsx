@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { api, errorText, newStreamId, on, SYSTEM_AUDIO } from "../api";
+import { api, errorText, on, SYSTEM_AUDIO } from "../api";
+import { cancelEnhance, enhanceRun, onEnhanceEnd, startEnhance, useEnhanceRun } from "../enhance";
 import { MAX_ATTENDEES, TEAM_SIZE } from "../types";
 import type {
   CalendarEvent,
@@ -195,7 +196,8 @@ export default function MeetingView({
   );
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
-  const [tab, setTab] = useState<Tab>("notes");
+  // tornando su una nota che sta generando le note AI, si vede il testo che arriva
+  const [tab, setTab] = useState<Tab>(() => (enhanceRun(id) ? "enhanced" : "notes"));
   const [side, setSideState] = useState<Side>(() => (lastSide?.id === id ? lastSide.side : "transcript"));
   const setSide = useCallback(
     (next: Side | ((s: Side) => Side)) =>
@@ -206,7 +208,9 @@ export default function MeetingView({
       }),
     [id],
   );
-  const [streaming, setStreaming] = useState<string | null>(null);
+  // le note AI in generazione: continuano anche aprendo un'altra nota
+  const run = useEnhanceRun(id);
+  const streaming = run ? run.text : null;
   const [level, setLevel] = useState<{ mic: number; system: number | null }>({ mic: 0, system: null });
   const [elapsed, setElapsed] = useState(0);
   const [busyRec, setBusyRec] = useState(false);
@@ -224,7 +228,6 @@ export default function MeetingView({
   const hasEnhancedRef = useRef(false);
   const [finishing, setFinishing] = useState(false);
   const [enhVersion, setEnhVersion] = useState(0);
-  const streamRef = useRef<string | null>(null);
   const [devices, setDevices] = useState<string[]>([]);
   const [systemDevice, setSystemDevice] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<{ doneMs: number; totalMs: number | null } | null>(
@@ -369,8 +372,13 @@ export default function MeetingView({
           })
           .catch(() => {});
       }),
-      on("llm-delta", (d) => {
-        if (d.streamId === streamRef.current) setStreaming((s) => (s ?? "") + d.delta);
+      onEnhanceEnd((end) => {
+        if (end.meetingId !== id) return;
+        if (end.text !== null) {
+          setMeeting((m) => (m ? { ...m, enhancedMd: end.text } : m));
+          setEnhVersion((v) => v + 1);
+          // generazione fallita o annullata: senza note AI precedenti si torna alle proprie note
+        } else if (!hasEnhancedRef.current) setTab("notes");
       }),
     ];
     return () => offs.forEach((o) => o());
@@ -573,24 +581,15 @@ export default function MeetingView({
     }
   };
 
+  // il risultato arriva a questa pagina da onEnhanceEnd, anche se nel frattempo è stata
+  // chiusa e riaperta; qui restano l'errore e l'elenco delle note da aggiornare
   const enhance = async () => {
     if (!meeting) return;
-    const sid = newStreamId();
-    streamRef.current = sid;
-    setStreaming("");
     setTab("enhanced");
     try {
-      const text = await api.enhanceNotes(id, sid);
-      setMeeting((m) => (m ? { ...m, enhancedMd: text } : m));
-      setEnhVersion((v) => v + 1);
-      onChanged();
+      if ((await startEnhance(id)) !== null) onChanged();
     } catch (e) {
       toast(errorText(e));
-      // generazione fallita o annullata: senza note AI precedenti si torna alle proprie note
-      if (!meeting.enhancedMd) setTab("notes");
-    } finally {
-      streamRef.current = null;
-      setStreaming(null);
     }
   };
 
@@ -1307,7 +1306,7 @@ export default function MeetingView({
           {streaming !== null ? (
             <button
               className="btn small"
-              onClick={() => streamRef.current && api.cancelStream(streamRef.current).catch(() => {})}
+              onClick={() => cancelEnhance(id)}
               title={t("Interrompe la generazione: le note AI precedenti restano invariate")}
             >
               {t("◼ Interrompi")}

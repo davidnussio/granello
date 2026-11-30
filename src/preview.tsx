@@ -5,6 +5,7 @@
 //
 // Parametri: ?lang=it|en, ?rec (il primo meeting è in registrazione)
 import { mockConvertFileSrc, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 
 interface Fixtures {
   settings: Record<string, unknown>;
@@ -420,7 +421,30 @@ function renameAttendee(from: string, to: string) {
   data.meetings = [...data.meetings];
 }
 
+// Le note AI si generano per finta: il testo arriva a pezzi in qualche secondo, per provare
+// l'interfaccia durante la generazione (per esempio aprire un'altra nota e tornare)
+const cancelled = new Set<string>();
+async function fakeEnhance(meetingId: string, streamId: string) {
+  const text =
+    lang === "it"
+      ? "## Riassunto\n\nNote generate per finta nell'anteprima.\n\n## Prossimi passi\n\n- [ ] Verificare l'interfaccia"
+      : "## Summary\n\nNotes generated for show in the preview.\n\n## Next steps\n\n- [ ] Check the interface";
+  const words = text.split(/(?<= )/);
+  for (const word of words) {
+    await new Promise((resolve) => setTimeout(resolve, 6000 / words.length));
+    if (cancelled.delete(streamId)) throw lang === "it" ? "Generazione interrotta" : "Generation stopped";
+    await emit("llm-delta", { streamId, delta: word });
+  }
+  (data.details[meetingId] as { meeting: { enhancedMd: string | null } }).meeting.enhancedMd = text;
+  return text;
+}
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
+  enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
+  cancel_stream: (a) => {
+    cancelled.add(a.streamId as string);
+    return null;
+  },
   // la ricerca dell'anteprima guarda solo titolo e tag, ma filtra davvero. Come quella vera
   // mette prima i più pertinenti (qui: chi ha la parola nel titolo), non i più recenti
   list_meetings: (a) => {
