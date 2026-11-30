@@ -36,12 +36,17 @@ and knowledge live in `~/Developer/repos/dev-commons`.
   change users can see goes in the docs too, in both languages; `pnpm screenshots` also
   refreshes the images there. Text on that site follows the same rules as any public text:
   demo data only, nothing promised that does not exist.
-- Releases: `version` must match in `package.json`, `src-tauri/Cargo.toml`
-  and `src-tauri/tauri.conf.json`; the tag `vX.Y.Z` starts
-  `.github/workflows/release.yml`, which builds Apple Silicon and Intel DMGs,
-  signs the updater artifacts and creates a **draft** release with
-  `latest.json`. Never publish it without David's go-ahead: once published it
-  reaches every installed app as an update. The updater private key exists
-  only in GitHub secrets and David's password manager; never commit it.
+- Releases: `version` must match in `package.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json` (`pnpm certify`
+  checks it); commit `chore(rilascio): X.Y.Z`, then a signed tag
+  (`git tag -s vX.Y.Z -m vX.Y.Z`). The tag starts
+  `.github/workflows/release.yml`, which builds the Apple Silicon DMG (the
+  only platform for now; Intel, Linux and Windows are on
+  `feat/linux-windows`), signs the updater artifacts and creates a **draft**
+  release with `latest.json`. Its notes are the commit list: rewrite them in
+  English and Italian, following the previous release. Never publish it
+  without David's go-ahead: once published it reaches every installed app as
+  an update, and `homebrew.yml` updates the cask. The updater private key
+  exists only in GitHub secrets and David's password manager; never commit it.
 - Commits follow Conventional Commits, written in Italian, with no AI
   attribution trailer.
