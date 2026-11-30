@@ -23,7 +23,7 @@ To look around first, **Load sample data** on the Home screen fills the app with
 4. Write the few things that matter to you. Press **⚑ Mark** (⇧⌘M) when something important is said: the note keeps the minute.
 5. Press **Stop**.
 
-![A recording in progress, with the audio level, the timer and the Mark button](../../../assets/shots/en/recording.webp)
+![A recording in progress: above the bar, the row for who is speaking (Me, Marco Bianchi, Elena Rossi, with shortcuts ⌘0 to ⌘2), then the audio level, the timer and the Mark button](../../../assets/shots/en/recording.webp)
 
 ## Get the notes
 

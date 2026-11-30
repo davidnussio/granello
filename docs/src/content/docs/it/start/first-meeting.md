@@ -23,7 +23,7 @@ Per dare prima un'occhiata, **Carica i dati di esempio** in Home riempie l'app c
 4. Scrivi le poche cose che contano per te. Premi **⚑ Segna** (⇧⌘M) quando si dice qualcosa di importante: la nota tiene il minuto.
 5. Premi **Stop**.
 
-![Una registrazione in corso, con il livello dell'audio, il tempo e il pulsante Segna](../../../../assets/shots/it/recording.webp)
+![Una registrazione in corso: sopra la barra la riga di chi sta parlando (Io, Marco Bianchi, Elena Rossi, con le scorciatoie da ⌘0 a ⌘2), poi il livello dell'audio, il tempo e il pulsante Segna](../../../../assets/shots/it/recording.webp)
 
 ## Ottenere le note
 
