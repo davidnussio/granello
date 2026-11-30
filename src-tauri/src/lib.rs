@@ -24,6 +24,8 @@ mod preview;
 mod prompts;
 mod secrets;
 mod sync;
+#[cfg(test)]
+mod speaker_bench;
 mod transcribe;
 mod updater;
 mod vaults;

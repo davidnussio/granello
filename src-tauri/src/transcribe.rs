@@ -79,6 +79,16 @@ pub struct Segment {
     pub start_ms: i64,
     pub end_ms: i64,
     pub text: String,
+    /// Le parole con i loro tempi, solo con `Transcriber::transcribe_words`.
+    pub words: Vec<Word>,
+}
+
+/// Una parola con il punto (ms dall'inizio del blocco) in cui whisper la colloca.
+#[derive(Debug, Clone)]
+pub struct Word {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
 }
 
 impl Transcriber {
@@ -102,6 +112,15 @@ impl Transcriber {
 
     /// `samples`: mono f32 a 16 kHz. `language`: "it", "en", ..., oppure "auto".
     pub fn transcribe(&self, samples: &[f32], language: &str, prompt: &str) -> Result<Vec<Segment>> {
+        self.run(samples, language, prompt, false)
+    }
+
+    /// Come `transcribe`, ma ogni segmento porta anche le sue parole con i tempi.
+    pub fn transcribe_words(&self, samples: &[f32], language: &str, prompt: &str) -> Result<Vec<Segment>> {
+        self.run(samples, language, prompt, true)
+    }
+
+    fn run(&self, samples: &[f32], language: &str, prompt: &str, timed_words: bool) -> Result<Vec<Segment>> {
         let mut state = self
             .ctx
             .create_state()
@@ -117,6 +136,7 @@ impl Transcriber {
         params.set_print_progress(false);
         params.set_print_realtime(false);
         params.set_print_timestamps(false);
+        params.set_token_timestamps(timed_words);
         if !prompt.is_empty() {
             params.set_initial_prompt(prompt);
         }
@@ -149,7 +169,8 @@ impl Transcriber {
             }
             let t0 = state.full_get_segment_t0(i).unwrap_or(0) * 10;
             let t1 = state.full_get_segment_t1(i).unwrap_or(0) * 10;
-            out.push(Segment { start_ms: t0, end_ms: t1, text });
+            let words = if timed_words { segment_words(&state, i) } else { Vec::new() };
+            out.push(Segment { start_ms: t0, end_ms: t1, text, words });
         }
         // la stessa eco può arrivare un segmento alla volta: due o più di fila si tolgono
         let echo: Vec<bool> = out.iter().map(|s| is_echo(&s.text, &prompt_words(prompt))).collect();
@@ -162,6 +183,30 @@ impl Transcriber {
         });
         Ok(out)
     }
+}
+
+/// Le parole di un segmento: i token di whisper sono pezzi di parola, e una parola nuova
+/// comincia con uno spazio. I token speciali ("[_BEG_]", "<|it|>") non sono testo.
+fn segment_words(state: &whisper_rs::WhisperState, segment: i32) -> Vec<Word> {
+    let mut words: Vec<Word> = Vec::new();
+    let n = state.full_n_tokens(segment).unwrap_or(0);
+    for j in 0..n {
+        let Ok(text) = state.full_get_token_text_lossy(segment, j) else { continue };
+        if text.starts_with("[_") || text.starts_with("<|") || text.is_empty() {
+            continue;
+        }
+        let Ok(data) = state.full_get_token_data(segment, j) else { continue };
+        let (t0, t1) = (data.t0 * 10, data.t1 * 10);
+        match words.last_mut() {
+            Some(w) if !text.starts_with(' ') => {
+                w.text.push_str(&text);
+                w.end_ms = t1.max(w.end_ms);
+            }
+            _ => words.push(Word { start_ms: t0, end_ms: t1, text: text.trim().to_string() }),
+        }
+    }
+    words.retain(|w| !w.text.is_empty());
+    words
 }
 
 /// Mantiene in memoria un solo modello caricato.

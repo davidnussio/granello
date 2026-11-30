@@ -23,7 +23,7 @@ On older systems, see [troubleshooting](/reference/troubleshooting/) for the loo
 - **⚑ Mark** (⇧⌘M), at the bottom of the panel, adds a marker with the minute to your note, without moving the cursor. When the transcription ends, the AI writes in each marker what was being said around that minute.
 - **❝ Quote**, next to it, puts the last transcribed sentence in your note, with who said it and the minute it started.
 - With the panel closed, **⚑ Mark** and **❝ Quote** move to the bar under the note.
-- The row above the bar says **who is speaking**. Click a name, or press ⌘1 to ⌘6 for the names in the row and ⌘0 to go back to yourself or to "Others": from that moment the transcript credits that person. Everyone else is in the menu at the end of the row.
+- The row above the bar says **who is speaking**. Click a name, or press ⌘1 to ⌘6 for the names in the row and ⌘0 to go back to yourself or to "Others": the transcript credits that person from when they started talking (the last pause before your click), word by word, so a click a second or two late is fine. Everyone else is in the menu at the end of the row. The text shows up when a piece of audio closes on a pause, a few seconds later.
 - The names go to the **call** once call audio has been transcribed, so the microphone stays yours; in a meeting room, with nobody on a call, they go to the **microphone**, for several people sharing one Mac. The first chip of the row switches between the two, for a room with someone also on the call.
 
 You can stop and resume on the same note: the transcript continues.

@@ -23,7 +23,7 @@ Sui sistemi più vecchi, vedi [problemi comuni](/it/reference/troubleshooting/) 
 - **⚑ Segna** (⇧⌘M), in fondo al pannello, aggiunge alla nota un segno con il minuto, senza spostare il cursore. A fine trascrizione l'AI scrive in ogni segno cosa si stava dicendo in quel minuto.
 - **❝ Cita**, accanto, mette nella nota l'ultima frase trascritta, con chi l'ha detta e il minuto in cui è cominciata.
 - A pannello chiuso **⚑ Segna** e **❝ Cita** passano nella barra sotto la nota.
-- La riga sopra la barra dice **chi sta parlando**. Clic su un nome, oppure ⌘1…⌘6 per i nomi della riga e ⌘0 per tornare a te o ad «Altri»: da quel momento la trascrizione attribuisce il parlato a quella persona. Tutti gli altri sono nel menu in fondo alla riga.
+- La riga sopra la barra dice **chi sta parlando**. Clic su un nome, oppure ⌘1…⌘6 per i nomi della riga e ⌘0 per tornare a te o ad «Altri»: la trascrizione attribuisce a quella persona il parlato da quando ha cominciato (l'ultima pausa prima del clic), parola per parola, quindi va bene anche un clic in ritardo di un secondo o due. Tutti gli altri sono nel menu in fondo alla riga. Il testo compare quando un pezzo di audio si chiude su una pausa, qualche secondo dopo.
 - I nomi vanno alla **chiamata** quando dalla chiamata è già arrivato del parlato, e il microfono resta tuo; in una sala riunioni, senza nessuno in chiamata, vanno al **microfono**, per più persone allo stesso Mac. Il primo chip della riga passa dall'uno all'altro, per una sala con qualcuno anche in chiamata.
 
 Puoi fermare e riprendere sulla stessa nota: la trascrizione continua.

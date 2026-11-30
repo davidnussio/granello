@@ -233,18 +233,76 @@ pub struct Chunker {
     pending: Vec<f32>,
     consumed: u64,
     base_ms: i64,
+    /// Sotto questa durata un blocco non si chiude sulle pause.
+    min_secs: f32,
 }
 
 impl Chunker {
     pub fn new(source: &'static str, rate: u32, shared: Arc<Mutex<Vec<f32>>>, base_ms: i64) -> Self {
-        Self { source, rate, shared, pending: Vec::new(), consumed: 0, base_ms }
+        Self { source, rate, shared, pending: Vec::new(), consumed: 0, base_ms, min_secs: MIN_CHUNK_SECS }
+    }
+
+    /// Blocchi più corti (o più lunghi) del normale: il testo arriva prima, con meno contesto.
+    /// Per ora serve solo a misurarlo (`speaker_bench`).
+    #[cfg(test)]
+    pub fn with_min_secs(mut self, secs: f32) -> Self {
+        self.min_secs = secs;
+        self
+    }
+
+    /// Prende l'audio arrivato dal dispositivo; ne ritorna il livello (RMS).
+    fn drain(&mut self) -> f32 {
+        let fresh = std::mem::take(&mut *self.shared.lock());
+        let level = transcribe::rms(&fresh);
+        self.pending.extend_from_slice(&fresh);
+        level
+    }
+
+    /// Dove ha cominciato a parlare chi parla adesso, guardando indietro al più `look_back_ms`
+    /// dal punto `at_ms`: la fine dell'ultima pausa di almeno 150 ms (o, senza pause, il punto
+    /// più silenzioso). Chi indica un nuovo parlante lo fa dopo averlo sentito: il cambio vale
+    /// da quando ha cominciato, non da quando è arrivato il clic.
+    pub fn speech_onset(&mut self, at_ms: i64, look_back_ms: i64) -> i64 {
+        self.drain();
+        let start = self.pending_start_ms();
+        let to_index = |ms: i64| (((ms - start).max(0) as f64) * self.rate as f64 / 1000.0) as usize;
+        let to_ms = |i: usize| start + (i as f64 * 1000.0 / self.rate as f64) as i64;
+        let hi = to_index(at_ms).min(self.pending.len());
+        let lo = to_index(at_ms - look_back_ms).min(hi);
+        // il blocco precedente è partito dentro la finestra: è stato tagliato su una pausa
+        let clipped = at_ms - look_back_ms < start;
+        let win = (self.rate / 20) as usize; // finestre da 50 ms
+        if hi - lo < win * 3 {
+            return to_ms(lo);
+        }
+        let quiet = (transcribe::rms(&self.pending[lo..hi]) * 0.25).max(SILENCE_RMS);
+        let levels: Vec<f32> = (lo..hi - win + 1).step_by(win).map(|i| transcribe::rms(&self.pending[i..i + win])).collect();
+        // l'ultima serie di almeno tre finestre silenziose: il cambio vale dalla sua fine
+        let mut run = 0;
+        let mut onset = None;
+        for (k, level) in levels.iter().enumerate() {
+            if *level < quiet {
+                run += 1;
+            } else {
+                if run >= 3 {
+                    onset = Some(k);
+                }
+                run = 0;
+            }
+        }
+        let k = onset.unwrap_or_else(|| {
+            if clipped {
+                return 0; // nessuna pausa dopo il taglio: ha cominciato con il blocco
+            }
+            // nessuna pausa: il punto più silenzioso
+            levels.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map(|(k, _)| k).unwrap_or(0)
+        });
+        to_ms(lo + k * win)
     }
 
     /// Ritorna il livello (RMS) dell'audio nuovo ed eventualmente un blocco pronto.
     pub fn poll(&mut self, force: bool) -> (f32, Option<Chunk>) {
-        let fresh = std::mem::take(&mut *self.shared.lock());
-        let level = transcribe::rms(&fresh);
-        self.pending.extend_from_slice(&fresh);
+        let level = self.drain();
 
         let rate = self.rate as f32;
         let dur = self.pending.len() as f32 / rate;
@@ -253,7 +311,7 @@ impl Chunker {
         } else if dur >= MAX_CHUNK_SECS {
             // nessuna pausa: taglia nel punto più silenzioso degli ultimi 4 secondi
             Some(self.quietest_cut(4.0))
-        } else if dur >= MIN_CHUNK_SECS {
+        } else if dur >= self.min_secs {
             let tail_len = (TAIL_SECS * rate) as usize;
             let tail = &self.pending[self.pending.len() - tail_len..];
             let overall = transcribe::rms(&self.pending);
@@ -266,21 +324,37 @@ impl Chunker {
             None
         };
 
-        let chunk = cut_at.and_then(|at| {
-            let rest = self.pending.split_off(at);
-            let samples = std::mem::replace(&mut self.pending, rest);
-            let start_ms = self.base_ms + (self.consumed as f64 * 1000.0 / self.rate as f64) as i64;
-            self.consumed += samples.len() as u64;
-            if transcribe::rms(&samples) < SILENCE_RMS {
-                return None; // solo silenzio
-            }
-            Some(Chunk {
-                source: self.source,
-                start_ms,
-                samples: transcribe::resample_to_16k(&samples, self.rate),
-            })
-        });
+        let chunk = cut_at.and_then(|at| self.take(at));
         (level, chunk)
+    }
+
+    /// Chiude il blocco in corso nel punto `at_ms` del meeting, anche senza una pausa: ciò che
+    /// viene prima parte subito per la trascrizione, il resto comincia il blocco successivo.
+    /// Misurato e scartato (`speaker_bench`): i blocchi troppo corti fanno perdere parole.
+    #[cfg(test)]
+    pub fn cut_at(&mut self, at_ms: i64) -> Option<Chunk> {
+        let from = ((at_ms - self.pending_start_ms()).max(0) as f64 * self.rate as f64 / 1000.0) as usize;
+        self.take(from.min(self.pending.len()))
+    }
+
+    /// Il punto del meeting (ms) a cui corrisponde il primo campione in attesa.
+    fn pending_start_ms(&self) -> i64 {
+        self.base_ms + (self.consumed as f64 * 1000.0 / self.rate as f64) as i64
+    }
+
+    /// Stacca i primi `at` campioni in attesa come blocco; `None` se sono solo silenzio.
+    fn take(&mut self, at: usize) -> Option<Chunk> {
+        if at == 0 {
+            return None;
+        }
+        let rest = self.pending.split_off(at);
+        let samples = std::mem::replace(&mut self.pending, rest);
+        let start_ms = self.pending_start_ms();
+        self.consumed += samples.len() as u64;
+        if transcribe::rms(&samples) < SILENCE_RMS {
+            return None; // solo silenzio
+        }
+        Some(Chunk { source: self.source, start_ms, samples: transcribe::resample_to_16k(&samples, self.rate) })
     }
 
     fn quietest_cut(&self, window_secs: f32) -> usize {
@@ -331,7 +405,16 @@ enum Control {
     Stop,
     /// Cambia al volo il dispositivo degli altri partecipanti (`None` = solo microfono).
     SystemDevice(Option<String>),
+    /// Su `channel` adesso parla `name`: il clic è arrivato al punto `at_ms` del meeting.
+    Speaker { channel: Channel, name: String, at_ms: i64 },
 }
+
+/// Quanto indietro dal clic si cerca dove ha cominciato a parlare il nuovo parlante. Le misure
+/// (`speaker_bench`) danno reazioni di 1–2 s; oltre i 2,5 s si rischia di prendere la pausa di
+/// chi parlava prima.
+const ONSET_LOOK_BACK_MS: i64 = 2500;
+/// Senza l'audio per cercare la pausa, il cambio vale da poco prima del clic.
+const CLICK_BACKOFF_MS: i64 = 700;
 
 pub struct SessionConfig {
     pub meeting_id: String,
@@ -397,6 +480,32 @@ impl Speakers {
     pub fn current(&self, channel: Channel) -> String {
         self.at(channel, i64::MAX)
     }
+}
+
+/// Un segmento di whisper diviso tra chi parlava: ogni parola va a chi era indicato al suo
+/// inizio (`who`, sul punto del meeting). Se è sempre la stessa persona il segmento resta intero,
+/// con il testo di whisper; altrimenti diventa un pezzo per ogni cambio. Ritorna parlante,
+/// inizio e fine nel meeting (ms) e testo. `chunk_start`: dove comincia il blocco nel meeting.
+pub fn by_speaker(seg: &transcribe::Segment, chunk_start: i64, who: impl Fn(i64) -> String) -> Vec<(String, i64, i64, String)> {
+    let whole = |speaker: String| vec![(speaker, chunk_start + seg.start_ms, chunk_start + seg.end_ms, seg.text.clone())];
+    if seg.words.is_empty() {
+        return whole(who(chunk_start + seg.start_ms));
+    }
+    let mut parts: Vec<(String, i64, i64, Vec<&str>)> = Vec::new();
+    for w in &seg.words {
+        let speaker = who(chunk_start + w.start_ms);
+        match parts.last_mut() {
+            Some(p) if p.0 == speaker => {
+                p.2 = chunk_start + w.end_ms;
+                p.3.push(&w.text);
+            }
+            _ => parts.push((speaker, chunk_start + w.start_ms, chunk_start + w.end_ms, vec![&w.text])),
+        }
+    }
+    if parts.len() == 1 {
+        return whole(parts.remove(0).0);
+    }
+    parts.into_iter().map(|(speaker, start, end, words)| (speaker, start, end, words.join(" "))).collect()
 }
 
 /// Dove salvare la registrazione di una sessione e come chiuderla.
@@ -489,31 +598,33 @@ fn spawn_transcriber(
                     log::error!("registrazione: {e}");
                 }
             }
+            // con i tempi delle parole: chi parla può cambiare a metà di un segmento
             let res = cache
                 .get(&model_path)
-                .and_then(|t| t.transcribe(&chunk.samples, &language, &prompt));
+                .and_then(|t| t.transcribe_words(&chunk.samples, &language, &prompt));
             match res {
                 Ok(segs) => {
+                    // microfono e chiamata possono essere di più persone: vale chi era indicato in quel momento
+                    let who = |at: i64| match chunk.source {
+                        "me" => speakers.at(Channel::Mic, at),
+                        "them" => speakers.at(Channel::Call, at),
+                        other => other.to_string(),
+                    };
                     for s in segs {
-                        // microfono e chiamata possono essere di più persone: vale chi era indicato in quel momento
-                        let at = chunk.start_ms + s.start_ms;
-                        let who = match chunk.source {
-                            "me" => speakers.at(Channel::Mic, at),
-                            "them" => speakers.at(Channel::Call, at),
-                            other => other.to_string(),
-                        };
-                        let saved = db.lock().add_segment(
-                            &meeting_id,
-                            &who,
-                            chunk.start_ms + s.start_ms,
-                            chunk.start_ms + s.end_ms.max(s.start_ms),
-                            &crate::vocabulary::fix(&s.text, &terms),
-                        );
-                        match saved {
-                            Ok(seg) => {
-                                let _ = app.emit("transcript-segment", seg);
+                        for (speaker, start_ms, end_ms, text) in by_speaker(&s, chunk.start_ms, who) {
+                            let saved = db.lock().add_segment(
+                                &meeting_id,
+                                &speaker,
+                                start_ms,
+                                end_ms.max(start_ms),
+                                &crate::vocabulary::fix(&text, &terms),
+                            );
+                            match saved {
+                                Ok(seg) => {
+                                    let _ = app.emit("transcript-segment", seg);
+                                }
+                                Err(e) => log::error!("salvataggio segmento: {e}"),
                             }
-                            Err(e) => log::error!("salvataggio segmento: {e}"),
                         }
                     }
                 }
@@ -594,6 +705,7 @@ impl Session {
             let mic_name = cfg.mic_device.clone();
             let sys_name = cfg.system_device.clone();
             let base_ms = cfg.base_ms;
+            let speakers = cfg.speakers.clone();
             std::thread::Builder::new()
                 .name("granello-audio".into())
                 .spawn(move || {
@@ -643,6 +755,18 @@ impl Session {
                             Err(mpsc::RecvTimeoutError::Timeout) => false,
                             Ok(Control::SystemDevice(name)) => {
                                 switch_to = Some(name);
+                                false
+                            }
+                            Ok(Control::Speaker { channel, name, at_ms }) => {
+                                // il cambio vale da quando il nuovo parlante ha cominciato, che
+                                // si trova nell'audio del suo canale ancora da trascrivere
+                                let source = channel.default_speaker();
+                                let from = chunkers
+                                    .iter_mut()
+                                    .find(|c| c.source == source)
+                                    .map(|c| c.speech_onset(at_ms, ONSET_LOOK_BACK_MS))
+                                    .unwrap_or(at_ms - CLICK_BACKOFF_MS);
+                                speakers.switch(channel, from, &name);
                                 false
                             }
                             Ok(Control::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => true,
@@ -828,11 +952,15 @@ System Settings → Privacy & Security → Microphone and that the microphone is
         (!self.importing).then(|| self.base_ms + self.started.elapsed().as_millis() as i64)
     }
 
-    /// Da adesso su `channel` parla `name`. Non vale per un file caricato.
+    /// Da adesso su `channel` parla `name`. Il thread audio fa valere il cambio da quando ha
+    /// cominciato a parlare (la fine dell'ultima pausa prima del clic). Non vale per un file caricato.
     pub fn set_speaker(&self, channel: Channel, name: &str) {
         if let Some(now) = self.position_ms() {
-            // chi cambia nome lo fa appena l'altro comincia: si torna indietro di un attimo
-            self.speakers.switch(channel, now - 700, name);
+            let msg = Control::Speaker { channel, name: name.to_string(), at_ms: now };
+            if self.stop_tx.send(msg).is_err() {
+                // la cattura è già finita: vale da poco prima del clic
+                self.speakers.switch(channel, now - CLICK_BACKOFF_MS, name);
+            }
         }
     }
 
@@ -991,6 +1119,78 @@ mod tests {
         (0..(secs * rate as f32) as usize)
             .map(|i| amp * (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / rate as f32).sin())
             .collect()
+    }
+
+    #[test]
+    fn a_new_speaker_counts_from_the_end_of_the_last_pause() {
+        let rate = 48_000;
+        let shared = Arc::new(Mutex::new(Vec::new()));
+        let mut c = Chunker::new("me", rate, shared.clone(), 10_000);
+        // A parla 3 s, pausa di 0,4 s, B parla e il clic arriva 1,5 s dopo che ha cominciato
+        shared.lock().extend(tone(3.0, rate, 0.3));
+        shared.lock().extend(vec![0.0; (0.4 * rate as f32) as usize]);
+        shared.lock().extend(tone(1.5, rate, 0.2));
+        let onset = c.speech_onset(10_000 + 4_900, 2_500);
+        assert!((13_350..=13_450).contains(&onset), "inizio di B a {onset} ms");
+        // le pause dentro il turno di B, dopo il clic, non contano
+        shared.lock().extend(vec![0.0; (0.3 * rate as f32) as usize]);
+        shared.lock().extend(tone(1.0, rate, 0.2));
+        assert_eq!(c.speech_onset(10_000 + 4_900, 2_500), onset);
+    }
+
+    #[test]
+    fn without_a_pause_the_block_start_or_the_quietest_point_counts() {
+        let rate = 48_000;
+        let shared = Arc::new(Mutex::new(Vec::new()));
+        // il blocco precedente è appena partito: B ha cominciato con questo blocco
+        let mut c = Chunker::new("me", rate, shared.clone(), 20_000);
+        shared.lock().extend(tone(1.0, rate, 0.3));
+        assert_eq!(c.speech_onset(21_000, 2_500), 20_000);
+        // voce continua da prima della finestra: il punto più silenzioso
+        let mut c = Chunker::new("me", rate, shared.clone(), 0);
+        shared.lock().extend(tone(4.0, rate, 0.3));
+        shared.lock().extend(tone(0.1, rate, 0.05));
+        shared.lock().extend(tone(1.0, rate, 0.3));
+        let onset = c.speech_onset(5_100, 2_500);
+        assert!((4_000..=4_100).contains(&onset), "punto più silenzioso a {onset} ms");
+        // nessun audio ancora: vale il punto chiesto, nei limiti del blocco
+        let mut empty = Chunker::new("me", rate, Arc::new(Mutex::new(Vec::new())), 0);
+        assert_eq!(empty.speech_onset(1_000, 2_500), 0);
+    }
+
+    #[test]
+    fn a_segment_is_split_where_the_speaker_changes() {
+        use crate::transcribe::{Segment, Word};
+        let word = |start_ms, end_ms, text: &str| Word { start_ms, end_ms, text: text.into() };
+        let seg = Segment {
+            start_ms: 0,
+            end_ms: 3_000,
+            text: "Va bene. Allora io preparo la stima.".into(),
+            words: vec![
+                word(0, 300, "Va"),
+                word(300, 700, "bene."),
+                word(1_200, 1_500, "Allora"),
+                word(1_500, 1_700, "io"),
+                word(1_700, 2_200, "preparo"),
+                word(2_200, 2_400, "la"),
+                word(2_400, 3_000, "stima."),
+            ],
+        };
+        // a 1 s del blocco (a 61 s del meeting) comincia a parlare Flo
+        let who = |ms: i64| if ms < 61_000 { "Alice".to_string() } else { "Flo".to_string() };
+        assert_eq!(
+            by_speaker(&seg, 60_000, who),
+            vec![
+                ("Alice".to_string(), 60_000, 60_700, "Va bene.".to_string()),
+                ("Flo".to_string(), 61_200, 63_000, "Allora io preparo la stima.".to_string()),
+            ]
+        );
+        // sempre la stessa persona: il segmento resta intero, con il testo di whisper
+        let alice = |_: i64| "Alice".to_string();
+        assert_eq!(by_speaker(&seg, 60_000, alice), vec![("Alice".to_string(), 60_000, 63_000, seg.text.clone())]);
+        // senza le parole vale l'inizio del segmento
+        let bare = Segment { words: vec![], ..seg.clone() };
+        assert_eq!(by_speaker(&bare, 60_000, who)[0].0, "Alice");
     }
 
     #[test]
