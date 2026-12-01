@@ -25,3 +25,24 @@ export function resolvePerson(p: ImportedPerson, all: Person[]): { person?: Pers
   if (byAlias.length === 1) return { person: byAlias[0], name: byAlias[0].name };
   return { name: p.name };
 }
+
+/**
+ * `resolvePerson` per una lista intera, come fa il backend all'import: chi viene prima nella
+ * lista conta per chi viene dopo. Due omonimi nuovi con email diverse diventano «(2)» e «(3)»,
+ * e chi riceve un'email la ha anche per le righe successive.
+ */
+export function resolvePeople(list: ImportedPerson[], all: Person[]): { person?: Person; name: string }[] {
+  const known = all.map((x) => ({ ...x }));
+  const original = new Map(known.map((copy, i) => [copy, all[i]]));
+  return list.map((p) => {
+    const { person, name } = resolvePerson(p, known);
+    const email = p.email?.trim() || null;
+    if (person) {
+      if (!person.email && email) person.email = email;
+    } else if (!known.some((x) => same(x.name, name))) {
+      known.push({ id: -1, name, email, role: "", aliases: [], meetings: 0, lastMeetingAt: null });
+    }
+    // chi è entrato con una riga di prima è comunque nuovo
+    return { person: person && original.get(person), name };
+  });
+}

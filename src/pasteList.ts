@@ -39,7 +39,11 @@ export function parseList(text: string): ImportedPerson[] {
       .trim();
     if (!name && email) name = fromEmail(email);
     name = name.slice(0, 80);
-    if (name && !out.some((p) => same(p.name, name))) out.push({ name, email, known: false });
+    if (!name) return;
+    // lo stesso nome con un'altra email è un omonimo, non un doppione
+    const twin = out.find((p) => same(p.name, name) && (!p.email || !email || same(p.email, email)));
+    if (!twin) out.push({ name, email, known: false });
+    else if (!twin.email && email) twin.email = email;
   };
   const lines = text
     .split(/\r?\n/)

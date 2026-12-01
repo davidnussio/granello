@@ -710,14 +710,11 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     }
     let db = state.db.lock();
     let known = db.list_people().map_err(err)?;
+    // come la vede la rubrica: dall'email prima, un omonimo con un'altra email è un'altra persona
+    let pairs: Vec<(String, Option<String>)> = rows.iter().map(|r| (r.name.clone(), r.email.clone())).collect();
+    let canonical = db.canonical_each(&pairs).map_err(err)?;
     let mut out = Vec::with_capacity(rows.len());
-    for r in rows {
-        // come la vede la rubrica: dall'email prima, un omonimo con un'altra email è un'altra persona
-        let (name, email) = db
-            .canonical_people(&[(r.name.clone(), r.email.clone())])
-            .map_err(err)?
-            .pop()
-            .unwrap_or((r.name, r.email));
+    for (r, (name, email)) in rows.into_iter().zip(canonical) {
         out.push(ImportedPerson {
             known: known.iter().any(|p| same_name(&p.name, &name)),
             name,

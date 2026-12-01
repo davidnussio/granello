@@ -1732,15 +1732,27 @@ impl Db {
     pub fn canonical_people(&self, people: &[(String, Option<String>)]) -> Result<Vec<(String, Option<String>)>> {
         // solo nome, altri nomi ed email: contare le note di tutti (`list_people`) qui non serve,
         // e succede a ogni modifica dei partecipanti
-        let known = self.directory()?;
         let mut out: Vec<(String, Option<String>)> = Vec::new();
-        for (name, email) in people {
-            let pair = canonical_one(&known, name, email.as_deref());
+        for pair in self.canonical_each(people)? {
             if !out.iter().any(|(n, _)| same_name(n, &pair.0)) {
                 out.push(pair);
             }
         }
         Ok(out)
+    }
+
+    /// Come `canonical_people`, una riga per ogni persona data (anche ripetuta). Chi viene prima
+    /// conta per chi viene dopo: due omonimi nuovi con email diverse diventano «(2)» e «(3)».
+    pub fn canonical_each(&self, people: &[(String, Option<String>)]) -> Result<Vec<(String, Option<String>)>> {
+        let mut known = self.directory()?;
+        Ok(people
+            .iter()
+            .map(|(name, email)| {
+                let pair = canonical_one(&known, name, email.as_deref());
+                remember_entry(&mut known, &pair.0, pair.1.as_deref());
+                pair
+            })
+            .collect())
     }
 
     /// La rubrica e i gruppi in un CSV che l'import rilegge così com'è: nome, email, ruolo e i
@@ -1868,9 +1880,7 @@ impl Db {
             }
             // chi c'è già si riconosce prima dall'email; un omonimo con un'altra email resta un'altra persona
             let (name, email) = canonical_one(&known, &name, row.email.as_deref());
-            if !known.iter().any(|p| same_name(&p.0, &name)) {
-                known.push((name.clone(), Vec::new(), email.clone()));
-            }
+            remember_entry(&mut known, &name, email.as_deref());
             let email = email.as_deref();
             let role: String = row.role.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
             self.conn.execute(
@@ -2918,6 +2928,19 @@ fn clean_aliases(list: Vec<String>, name: &str) -> Vec<String> {
 /// Una persona della rubrica in breve: nome, altri nomi, email.
 type Entry = (String, Vec<String>, Option<String>);
 
+/// Annota chi è appena entrato (o ha appena ricevuto un'email), come farà il database: chi viene
+/// dopo nella stessa lista lo riconosce, e un omonimo con un'altra email resta un'altra persona.
+fn remember_entry(known: &mut Vec<Entry>, name: &str, email: Option<&str>) {
+    match known.iter_mut().find(|p| same_name(&p.0, name)) {
+        Some(p) => {
+            if p.2.as_deref().is_none_or(str::is_empty) {
+                p.2 = email.map(String::from);
+            }
+        }
+        None => known.push((name.to_string(), Vec::new(), email.map(String::from))),
+    }
+}
+
 /// Chi è in rubrica una persona scritta così (`name`, con la sua email se c'è), e l'email da tenere:
 /// - prima l'email: due «Marco Rossi» si distinguono da quella;
 /// - poi il nome, ma non se la persona in rubrica ha un'altra email: è un omonimo, e diventa
@@ -3437,6 +3460,38 @@ mod tests {
         // lo stesso, l'omonimo con un'altra email, lo stesso riconosciuto dall'email, l'altro nome
         // di due persone che resta com'è
         assert_eq!(names, vec!["Marco Rossi", "Marco Rossi (2)", "M. Bianchi"]);
+    }
+
+    #[test]
+    fn two_new_homonyms_in_one_list_stay_two_people() {
+        let db = Db::open_in_memory().unwrap();
+        db.upsert_people(&[("Marco Rossi".into(), Some("a@x.ch".into())), ("Anna Villa".into(), None)]).unwrap();
+        let got = db
+            .canonical_people(&[("Marco Rossi".into(), Some("b@x.ch".into())), ("Marco Rossi".into(), Some("c@x.ch".into()))])
+            .unwrap();
+        let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["Marco Rossi (2)", "Marco Rossi (3)"]);
+        // l'import dà lo stesso risultato la prima volta e le successive: Anna senza email riceve
+        // la prima, e la seconda Anna è un'omonima
+        let row = |name: &str, email: &str| ImportedPerson {
+            name: name.into(),
+            email: Some(email.into()),
+            known: false,
+            role: String::new(),
+            groups: Vec::new(),
+        };
+        let rows = [row("Anna Villa", "a1@x.ch"), row("Anna Villa", "a2@y.ch")];
+        let annas = |db: &Db| {
+            let mut v: Vec<(String, Option<String>)> =
+                db.list_people().unwrap().into_iter().filter(|p| p.name.starts_with("Anna")).map(|p| (p.name, p.email)).collect();
+            v.sort();
+            v
+        };
+        db.import_people(&rows).unwrap();
+        let first = annas(&db);
+        assert_eq!(first, vec![("Anna Villa".into(), Some("a1@x.ch".into())), ("Anna Villa (2)".into(), Some("a2@y.ch".into()))]);
+        db.import_people(&rows).unwrap();
+        assert_eq!(annas(&db), first);
     }
 
     #[test]
