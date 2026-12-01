@@ -290,6 +290,11 @@ impl Chunker {
                 run = 0;
             }
         }
+        // la finestra finisce in silenzio: chi parlava ha finito e il nuovo non ha ancora
+        // cominciato, quindi il cambio vale da adesso e non da una pausa di prima
+        if run >= 3 {
+            onset = Some(levels.len());
+        }
         let k = onset.unwrap_or_else(|| {
             if clipped {
                 return 0; // nessuna pausa dopo il taglio: ha cominciato con il blocco
@@ -1136,6 +1141,20 @@ mod tests {
         shared.lock().extend(vec![0.0; (0.3 * rate as f32) as usize]);
         shared.lock().extend(tone(1.0, rate, 0.2));
         assert_eq!(c.speech_onset(10_000 + 4_900, 2_500), onset);
+    }
+
+    #[test]
+    fn a_click_in_silence_counts_from_the_click() {
+        let rate = 48_000;
+        let shared = Arc::new(Mutex::new(Vec::new()));
+        let mut c = Chunker::new("me", rate, shared.clone(), 10_000);
+        // A parla, respira, finisce l'ultima frase; il clic arriva nel silenzio prima di B
+        shared.lock().extend(tone(2.0, rate, 0.3));
+        shared.lock().extend(vec![0.0; (0.3 * rate as f32) as usize]);
+        shared.lock().extend(tone(1.4, rate, 0.3));
+        shared.lock().extend(vec![0.0; (0.3 * rate as f32) as usize]);
+        let onset = c.speech_onset(14_000, 2_500);
+        assert!(onset >= 13_950, "l'ultima frase di A va a B: cambio a {onset} ms");
     }
 
     #[test]

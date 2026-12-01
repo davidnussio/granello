@@ -163,13 +163,14 @@ impl Transcriber {
                 Ok(t) => t,
                 Err(_) => continue,
             };
-            let text = strip_echo(&clean_text(&text), prompt);
+            let raw = clean_text(&text);
+            let text = strip_echo(&raw, prompt);
             if text.is_empty() || is_hallucination(&text) {
                 continue;
             }
             let t0 = state.full_get_segment_t0(i).unwrap_or(0) * 10;
             let t1 = state.full_get_segment_t1(i).unwrap_or(0) * 10;
-            let words = if timed_words { segment_words(&state, i) } else { Vec::new() };
+            let words = if timed_words { fit_words(segment_words(&state, i), &raw, &text) } else { Vec::new() };
             out.push(Segment { start_ms: t0, end_ms: t1, text, words });
         }
         // la stessa eco può arrivare un segmento alla volta: due o più di fila si tolgono
@@ -207,6 +208,31 @@ fn segment_words(state: &whisper_rs::WhisperState, segment: i32) -> Vec<Word> {
     }
     words.retain(|w| !w.text.is_empty());
     words
+}
+
+/// Le parole con il testo del segmento com'è dopo la pulizia: i token decodificati uno per uno
+/// possono spezzare una lettera accentata («�»), e l'eco tolta dal testo non deve tornare quando
+/// il segmento si divide tra chi parlava. `raw`: il testo di whisper; `text`: quello pulito.
+/// Se le parole non si ritrovano nel testo non ce ne sono: il segmento resta intero.
+fn fit_words(mut words: Vec<Word>, raw: &str, text: &str) -> Vec<Word> {
+    let raw: Vec<&str> = raw.split_whitespace().collect();
+    if words.len() != raw.len() {
+        return if raw.join(" ") == text { words } else { Vec::new() };
+    }
+    for (w, r) in words.iter_mut().zip(&raw) {
+        w.text = r.to_string();
+    }
+    // il testo pulito è il testo di whisper senza qualche parola (e con la punteggiatura toccata)
+    let mut kept = Vec::new();
+    let mut rest = words.into_iter();
+    for token in text.split_whitespace() {
+        let Some(mut w) = rest.by_ref().find(|w| self::words(&w.text) == self::words(token)) else {
+            return Vec::new();
+        };
+        w.text = token.to_string();
+        kept.push(w);
+    }
+    kept
 }
 
 /// Mantiene in memoria un solo modello caricato.
@@ -376,6 +402,22 @@ mod tests {
         assert!(is_hallucination(" [Musica] "));
         assert!(is_hallucination("..."));
         assert!(!is_hallucination("Il deploy è previsto per giovedì."));
+    }
+
+    #[test]
+    fn words_follow_the_cleaned_text() {
+        let w = |t: &str, at: i64| Word { start_ms: at, end_ms: at + 100, text: t.into() };
+        let texts = |words: &[Word]| words.iter().map(|w| w.text.clone()).collect::<Vec<_>>();
+        // l'eco tolta non torna, la virgola diventata punto segue il testo
+        let words = vec![w("il", 0), w("grafico,", 100), w("David.", 200), w("David.", 300), w("Poi", 400)];
+        let fitted = fit_words(words, "il grafico, David. David. Poi", "il grafico. Poi");
+        assert_eq!(texts(&fitted), ["il", "grafico.", "Poi"]);
+        assert_eq!(fitted[2].start_ms, 400);
+        // una lettera spezzata tra due token prende il testo decodificato tutto insieme
+        let fitted = fit_words(vec![w("\u{FFFD}\u{FFFD}tefan", 0), w("ciao", 100)], "Ştefan ciao", "Ştefan ciao");
+        assert_eq!(texts(&fitted), ["Ştefan", "ciao"]);
+        // parole che non si ritrovano: il segmento resta intero
+        assert!(fit_words(vec![w("altro", 0)], "ciao a tutti", "ciao").is_empty());
     }
 
     #[test]
