@@ -36,7 +36,7 @@ The audio is cut on pauses, into pieces of 6 to 20 seconds, and each piece is tr
 
 In **Settings → Transcription → Vocabulary** list product names, acronyms and terms, one per line (*NordLine*, *OKR*). The transcript spells them that way even when it hears them split up or with the wrong capitals: *nord line*, *Nordline* and *nord-line* all become *NordLine*. AI notes and the chat get the list along with the attendees, and so does online refinement.
 
-A word heard wrong in a transcript: select it and use **Fix…**. Type how it is spelled and press Enter: it is fixed throughout the note's transcript and, with **Add to vocabulary** ticked, future transcripts spell it right from the start.
+A word heard wrong in a transcript: select it and use **Fix…**. Type how it is spelled and press Enter: it is fixed throughout the note's transcript and, with **Add to vocabulary** ticked, future transcripts spell it right from the start. In a hardened note **Add to vocabulary** starts unticked: the vocabulary applies to every note and also goes to online models, so a word from there goes in only if you choose it.
 
 ## Upload a file
 

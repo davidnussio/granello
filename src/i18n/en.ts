@@ -1295,6 +1295,8 @@ const en: Record<string, string> = {
   "Come va scritto": "How it is spelled",
   "Le prossime trascrizioni la scrivono già così": "Future transcripts spell it this way from the start",
   "Nel vocabolario": "Add to vocabulary",
+  "Il vocabolario vale per tutte le note e va anche ai modelli online: da una nota blindata non entra se non lo scegli":
+    "The vocabulary applies to every note and is also sent to online models: from a hardened note a word goes in only if you choose it",
   "«{word}» è nel vocabolario: le prossime trascrizioni la scrivono così":
     "“{word}” is in the vocabulary: future transcripts spell it this way",
   "Da adesso parla {name} ({key})": "{name} is speaking from now on ({key})",

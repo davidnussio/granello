@@ -36,7 +36,7 @@ L'audio viene tagliato sulle pause, in pezzi da 6 a 20 secondi, e ogni pezzo vie
 
 In **Impostazioni → Trascrizione → Vocabolario** elenca nomi di prodotti, sigle e termini, uno per riga (*NordLine*, *OKR*). La trascrizione li scrive così anche quando li sente spezzati o con le maiuscole sbagliate: *nord line*, *Nordline* e *nord-line* diventano tutti *NordLine*. Le note AI e la chat ricevono l'elenco insieme ai partecipanti, e così l'affinamento online.
 
-Una parola sentita male in una trascrizione: selezionala e usa **Correggi…**. Scrivi come va scritta e premi Invio: viene corretta in tutta la trascrizione della nota e, con **Nel vocabolario** spuntato, le prossime trascrizioni la scrivono già giusta.
+Una parola sentita male in una trascrizione: selezionala e usa **Correggi…**. Scrivi come va scritta e premi Invio: viene corretta in tutta la trascrizione della nota e, con **Nel vocabolario** spuntato, le prossime trascrizioni la scrivono già giusta. In una nota blindata **Nel vocabolario** parte non spuntato: il vocabolario vale per tutte le note e va anche ai modelli online, quindi una parola da lì ci entra solo se lo scegli.
 
 ## Caricare un file
 

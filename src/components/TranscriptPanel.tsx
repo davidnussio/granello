@@ -70,7 +70,8 @@ export default function TranscriptPanel({
 }) {
   const [asking, setAsking] = useState(false);
   const [correcting, setCorrecting] = useState(false);
-  const [remember, setRemember] = useState(true);
+  // il vocabolario va anche ai modelli online: da una nota blindata ci entra solo se lo si sceglie
+  const [remember, setRemember] = useState(privacy !== "hardened");
   /** Mentre si sceglie chi parla o si scrive la correzione, gli altri bottoni spariscono. */
   const busy = asking || correcting;
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -497,7 +498,16 @@ export default function TranscriptPanel({
                   } else if (e.key === "Escape") setCorrecting(false);
                 }}
               />
-              <label className="row gap small" title={t("Le prossime trascrizioni la scrivono già così")}>
+              <label
+                className="row gap small"
+                title={
+                  privacy === "hardened"
+                    ? t(
+                        "Il vocabolario vale per tutte le note e va anche ai modelli online: da una nota blindata non entra se non lo scegli",
+                      )
+                    : t("Le prossime trascrizioni la scrivono già così")
+                }
+              >
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                 {t("Nel vocabolario")}
               </label>
