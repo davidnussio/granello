@@ -1733,6 +1733,8 @@ pub async fn enhance_notes(
     meeting_id: String,
     stream_id: String,
 ) -> CmdResult<String> {
+    // registrata subito: «Interrompi» premuto mentre si prepara la richiesta vale anche lui
+    let guard = StreamGuard::new(&state, &stream_id);
     let work = state.work();
     let (model, system, user) = {
         let db = work.db()?;
@@ -1755,7 +1757,6 @@ pub async fn enhance_notes(
     };
     let messages = [llm::Msg::user(user)];
     model.check_context(&system, &messages)?;
-    let guard = StreamGuard::new(&state, &stream_id);
     let done = llm::stream_message(
         &state.llm_http,
         &model.request(&system, &messages, ENHANCE_MAX_TOKENS, false),
@@ -2013,6 +2014,8 @@ pub async fn chat(
     question: String,
     stream_id: String,
 ) -> CmdResult<ChatMessage> {
+    // registrata subito: «Interrompi» premuto mentre si prepara la richiesta vale anche lui
+    let guard = StreamGuard::new(&state, &stream_id);
     let question = question.trim().to_string();
     if question.is_empty() {
         return Err(tr("Scrivi una domanda", "Type a question").into());
@@ -2072,7 +2075,6 @@ pub async fn chat(
         let _ = work.db().map(|db| db.delete_chat_message(user_msg_id));
         return Err(e);
     }
-    let guard = StreamGuard::new(&state, &stream_id);
     let answer = llm::stream_message(
         &state.llm_http,
         // sul singolo meeting il contesto resta identico tra una domanda e l'altra:
