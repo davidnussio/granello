@@ -621,9 +621,25 @@ fn shareable(conn: &Connection, e: &Entity, key: &str, row: &Map<String, Value>)
             };
             !private && meeting_ok
         }
-        "person" => !only_in_hardened(conn, key)?,
+        // chi è già tenuto qui resta finché non compare fuori dalle note blindate: anche se
+        // quelle note non ci sono più, il suo nome viene da lì
+        "person" => match state_get(conn, &format!("held_person:{key}"))? {
+            Some(_) => appears_outside_hardened(conn, key)?,
+            None => !only_in_hardened(conn, key)?,
+        },
         _ => true,
     })
+}
+
+/// In una nota non blindata o in un gruppo.
+fn appears_outside_hardened(conn: &Connection, name: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM meetings m, json_each(m.attendees) j
+                       WHERE lower(j.value) = lower(?1) AND m.privacy != 'hardened')
+            OR EXISTS(SELECT 1 FROM people_groups g, json_each(g.members) j WHERE lower(j.value) = lower(?1))",
+        [name],
+        |r| r.get(0),
+    )?)
 }
 
 /// Una persona che compare solo in note blindate, e in nessun gruppo: il suo nome (con email e
@@ -644,7 +660,8 @@ fn only_in_hardened(conn: &Connection, name: &str) -> Result<bool> {
 /// quante operazioni ha scritto. Se il file non si scrive, le annotazioni restano.
 fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
     // le persone tenute qui perché erano solo in note blindate: se ora compaiono in una nota
-    // normale o in un gruppo, partono
+    // normale o in un gruppo, partono. Chi non c'è più resta segnato: la sua cancellazione
+    // non deve uscire (vedi sotto)
     let held: Vec<String> = {
         let mut stmt = conn.prepare("SELECT substr(key, 13) FROM sync_state WHERE key LIKE 'held_person:%'")?;
         let rows = stmt.query_map([], |r| r.get(0))?;
@@ -652,11 +669,9 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
     };
     for name in held {
         let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM people WHERE name = ?1)", [&name], |r| r.get(0))?;
-        if !exists || !only_in_hardened(conn, &name)? {
+        if exists && appears_outside_hardened(conn, &name)? {
             conn.execute("DELETE FROM sync_state WHERE key = ?1", [format!("held_person:{name}")])?;
-            if exists {
-                conn.execute("INSERT OR IGNORE INTO sync_outbox (entity, key, field) VALUES ('person', ?1, '*')", [&name])?;
-            }
+            conn.execute("INSERT OR IGNORE INTO sync_outbox (entity, key, field) VALUES ('person', ?1, '*')", [&name])?;
         }
     }
     let pending: Vec<(String, String, String)> = {
@@ -681,6 +696,20 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
         let fields: HashSet<&str> = fields.split(',').collect();
         match read_row(conn, e, &key)? {
             None => {
+                // una persona tenuta qui, cancellata, rinominata o unita a un'altra: gli altri Mac
+                // non la conoscono, e la cancellazione direbbe il suo nome
+                let held_person = format!("held_person:{key}");
+                if e.name == "person" && state_get(conn, &held_person)?.is_some() {
+                    conn.execute("DELETE FROM sync_state WHERE key = ?1", [&held_person])?;
+                    let known: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sync_clock WHERE entity = 'person' AND key = ?1)",
+                        [&key],
+                        |r| r.get(0),
+                    )?;
+                    if !known {
+                        continue;
+                    }
+                }
                 let hlc = clock.tick();
                 clock_forget(conn, e.name, &key, None)?;
                 clock_set(conn, e.name, &key, "-", &hlc)?;
@@ -2514,6 +2543,36 @@ mod tests {
             b.sync(&dir);
         }
         assert!(names(&b).contains(&"Teresa Segreta".to_string()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn held_people_leave_no_trace_when_renamed_deleted_or_their_note_goes() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let secret = a.db
+            .create_meeting_with("Riservata", None, &["Teresa Segreta".into(), "Ugo Nascosto".into()], None, "", Privacy::Hardened)
+            .unwrap();
+        a.sync(&dir);
+        let id = |name: &str| a.db.list_people().unwrap().into_iter().find(|p| p.name == name).unwrap().id;
+        // rinominata: il vecchio nome non esce con una cancellazione
+        a.db.update_person_details(id("Teresa Segreta"), "Teresa S.", None, None, None).unwrap();
+        a.sync(&dir);
+        // la nota blindata se ne va: chi c'era resta qui lo stesso
+        a.db.delete_meeting(&secret.id).unwrap();
+        a.sync(&dir);
+        a.db.delete_person(id("Ugo Nascosto")).unwrap();
+        a.sync(&dir);
+        let logs: String = std::fs::read_dir(dir.join("log/aaa"))
+            .unwrap()
+            .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+            .collect();
+        for name in ["Teresa", "Ugo"] {
+            assert!(!logs.contains(name), "{name} è uscito dal Mac");
+        }
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        assert!(b.db.list_people().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 
