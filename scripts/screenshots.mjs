@@ -1,7 +1,8 @@
 // Schermate per la vetrina (dambox.ch), con i dati di esempio e l'anteprima nel browser.
 //   pnpm screenshots            (avvia da sé l'anteprima su http://localhost:1430)
 //   pnpm screenshots commands   (solo le immagini dei comandi "/" per la documentazione)
-// Escono in shots/<lingua>/<schermata>.webp: 1440×900, tema scuro, cwebp -q 82 -m 6.
+// Escono in shots/<lingua>/<schermata>.webp: 1440×900, tema Ayu Mirage, cwebp -q 82 -m 6.
+// Un altro tema: THEME=<id> pnpm screenshots (gli id sono in src/editorPalettes.ts).
 // Una copia va in docs/src/assets/shots/<lingua>/, per il sito di documentazione.
 // I comandi "/" (esempi in command-examples.mjs) escono solo in docs/src/assets/shots/<lingua>/commands/,
 // ritagliati sulla nota, a doppia risoluzione.
@@ -18,6 +19,7 @@ const BASE = "http://localhost:1430/preview.html";
 const PORT = 9341;
 const LANGS = ["it", "en"];
 const ONLY_COMMANDS = process.argv[2] === "commands";
+const THEME = process.env.THEME ?? "ayu-mirage";
 
 const text = {
   it: {
@@ -30,6 +32,7 @@ const text = {
     templates: "Template",
     interview: "Colloquio",
     settings: "Impostazioni",
+    appearance: "Aspetto",
     find: "margine",
   },
   en: {
@@ -42,6 +45,7 @@ const text = {
     templates: "Templates",
     interview: "Interview",
     settings: "Settings",
+    appearance: "Appearance",
     find: "margin",
   },
 };
@@ -137,6 +141,13 @@ const openMenu = `(async () => {
   return JSON.stringify({ x: box.left - ${PAD}, y: box.top - ${PAD}, width: menu.right - box.left + ${2 * PAD}, height: menu.bottom - box.top + ${2 * PAD} });
 })()`;
 
+// La galleria dei temi scorre fino al tema delle schermate, segnato come attivo.
+const showActiveTheme = `(() => {
+  const grid = document.querySelector(".theme-grid");
+  const choice = grid.querySelector("input:checked").closest(".theme-choice");
+  grid.scrollTop = choice.offsetTop - grid.offsetTop - grid.clientHeight / 2 + choice.offsetHeight / 2;
+})()`;
+
 // Il pannello della trascrizione si apre da solo con il meeting: per le note lo si chiude.
 const closePanel = `document.querySelector(".side-panel-head .sidebar-toggle")?.click()`;
 
@@ -160,6 +171,7 @@ const shots = (lang) => {
     { name: "recordings", steps: [l.library, l.recordings] },
     { name: "templates", steps: [l.settings, l.templates, { js: openTemplate(l.interview) }] },
     { name: "settings", steps: [l.settings] },
+    { name: "appearance", steps: [l.settings, l.appearance, { js: showActiveTheme }] },
   ];
 };
 
@@ -251,6 +263,10 @@ try {
   });
   await page.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-color-scheme", value: "dark" }],
+  });
+  // il tema delle schermate, scelto prima che l'app legga le impostazioni
+  await page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `localStorage.setItem("granello.themes.v1", ${JSON.stringify(JSON.stringify({ selected: THEME, custom: [] }))});`,
   });
 
   // Un passo: clic su un testo, oppure codice nella pagina (ne torna il valore).
