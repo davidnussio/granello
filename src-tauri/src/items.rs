@@ -109,7 +109,9 @@ fn extract(meeting_id: &str, md: &str) -> Vec<Item> {
             continue;
         }
         if let Some(info) = line.strip_prefix(":::").map(|l| l.trim_start_matches(':').trim()) {
-            let Some(info) = info.strip_prefix("quote").filter(|i| i.is_empty() || i.starts_with(' ')) else { continue };
+            let Some(info) = info.strip_prefix("quote").filter(|i| i.is_empty() || i.starts_with(' ')) else {
+                continue;
+            };
             let mut text = Vec::new();
             for body in lines.by_ref() {
                 let body = unquote(body).0;

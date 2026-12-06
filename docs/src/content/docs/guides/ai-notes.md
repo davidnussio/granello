@@ -40,7 +40,7 @@ You choose the template of each note in its header.
 
 ## Chat
 
-- **Ask** inside a note answers from what you wrote there and its transcript.
+- Inside a note, the [AI assistant](/guides/notes/#ai-assistant) under your notes answers from what you wrote there, the transcript and the AI notes.
 - **Ask your notes** in the sidebar answers across all your notes: a full-text search finds the relevant ones, and the answer cites their title and date.
 
 The chat sends text to the AI provider you configured. Notes that may not go to that model, because they are hardened or have parts to review, are left out. See [privacy levels](/privacy/levels/).

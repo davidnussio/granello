@@ -25,8 +25,9 @@ and knowledge live in `~/Developer/repos/dev-commons`.
 - Release requirements are in `CERTIFICATION.md` (`pnpm certify`). A new promise to
   users gets a requirement there, with its check.
 - `pnpm check` must pass: tsc, `oxlint --deny-warnings`, `oxfmt --check`,
-  translations, clippy with warnings as errors, cargo test. Format with
-  `pnpm fmt`.
+  `cargo fmt --check` (style in `src-tauri/rustfmt.toml`), translations,
+  clippy with warnings as errors, cargo test. Format with `pnpm fmt`, which
+  runs both oxfmt and cargo fmt.
 - UI changes: `pnpm preview` serves the interface in the browser with demo
   data and no backend (`preview.html`, port 1430); check it there before
   saying it works. `pnpm screenshots` regenerates the showcase images.

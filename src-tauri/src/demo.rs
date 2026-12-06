@@ -105,12 +105,8 @@ pub struct DemoData {
 impl DemoData {
     /// Tutte le persone che compaiono nei meeting di esempio.
     pub fn people(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .meetings
-            .iter()
-            .flat_map(|m| m.attendees.clone())
-            .chain(self.groups.iter().flat_map(|g| g.members.clone()))
-            .collect();
+        let mut names: Vec<String> =
+            self.meetings.iter().flat_map(|m| m.attendees.clone()).chain(self.groups.iter().flat_map(|g| g.members.clone())).collect();
         names.sort();
         names.dedup();
         names
@@ -252,7 +248,9 @@ pub fn parse(text: &str, now_ms: i64) -> Result<DemoData> {
             body.push('\n');
             continue;
         }
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         let value = value.trim();
         match key.trim() {
             "title" => m.title = value.into(),

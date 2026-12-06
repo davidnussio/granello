@@ -70,12 +70,10 @@ fn cells(line: &str, sep: char) -> Vec<String> {
 /// la cella con la @. Senza doppioni e senza righe senza nome.
 pub fn parse_csv(text: &str) -> Vec<Row> {
     let lines: Vec<&str> = text.lines().map(|l| l.trim_start_matches('\u{feff}')).filter(|l| !l.trim().is_empty()).collect();
-    let Some(first) = lines.first() else { return Vec::new() };
-    let sep = ['\t', ';', ',']
-        .into_iter()
-        .max_by_key(|c| first.matches(*c).count())
-        .filter(|c| first.contains(*c))
-        .unwrap_or(',');
+    let Some(first) = lines.first() else {
+        return Vec::new();
+    };
+    let sep = ['\t', ';', ','].into_iter().max_by_key(|c| first.matches(*c).count()).filter(|c| first.contains(*c)).unwrap_or(',');
     let head: Vec<String> = cells(first, sep).into_iter().map(|c| c.to_lowercase()).collect();
     let find = |names: &[&str]| head.iter().position(|h| names.iter().any(|n| h == n || h.starts_with(&format!("{n} "))));
     let first_name = find(&["nome", "first name", "given name", "firstname"]);
@@ -176,7 +174,9 @@ pub fn parse_vcard_rows(text: &str) -> Vec<Row> {
     let mut seen = std::collections::HashSet::new();
     let mut card: Option<Card> = None;
     for line in lines {
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         // "item1.EMAIL;TYPE=INTERNET" → "EMAIL"
         let prop = key.split(';').next().unwrap_or("");
         let prop = prop.rsplit('.').next().unwrap_or(prop).trim().to_ascii_uppercase();
@@ -307,8 +307,8 @@ mod mac {
     use objc2::rc::autoreleasepool;
     use objc2::runtime::{Bool, ProtocolObject};
     use objc2_contacts::{
-        CNAuthorizationStatus, CNContact, CNContactEmailAddressesKey, CNContactFamilyNameKey, CNContactGivenNameKey,
-        CNContactStore, CNEntityType, CNKeyDescriptor,
+        CNAuthorizationStatus, CNContact, CNContactEmailAddressesKey, CNContactFamilyNameKey, CNContactGivenNameKey, CNContactStore,
+        CNEntityType, CNKeyDescriptor,
     };
     use objc2_foundation::{NSArray, NSError, NSString};
 
@@ -355,8 +355,7 @@ mod mac {
                 ]
             };
             let keys = NSArray::from_slice(&keys);
-            let Ok(found) = (unsafe { store.unifiedContactsMatchingPredicate_keysToFetch_error(&predicate, &keys) })
-            else {
+            let Ok(found) = (unsafe { store.unifiedContactsMatchingPredicate_keysToFetch_error(&predicate, &keys) }) else {
                 return Vec::new();
             };
             let mut out: Vec<Found> = Vec::new();
@@ -413,10 +412,7 @@ pub fn search(query: &str, limit: usize) -> Vec<Found> {
 
 /// L'email del contatto che si chiama esattamente `name`, se la rubrica ne ha una.
 pub fn email_for(name: &str) -> Option<String> {
-    search(name, 10)
-        .into_iter()
-        .find(|(n, e)| n.eq_ignore_ascii_case(name.trim()) && e.is_some())
-        .and_then(|(_, e)| e)
+    search(name, 10).into_iter().find(|(n, e)| n.eq_ignore_ascii_case(name.trim()) && e.is_some()).and_then(|(_, e)| e)
 }
 
 #[cfg(test)]

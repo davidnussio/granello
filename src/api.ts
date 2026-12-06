@@ -28,6 +28,8 @@ import type {
   RecordingsInfo,
   Settings,
   Template,
+  WriteAction,
+  WriteRequest,
   TemplateDraft,
   TranscriptPart,
   TranscriptSegment,
@@ -241,8 +243,17 @@ export const api = {
     format?: string;
     image?: string;
   }) => invoke<string>("ai_assist", { request }),
+  /**
+   * L'assistente AI di una nota: torna il testo da mettere nelle note, o una risposta, e cosa
+   * farne. Mentre scrive manda il testo a pezzi con l'evento `llm-delta`. La conversazione si
+   * salva come la chat della nota (`getChat(meetingId)`).
+   */
+  writeNotes: (request: WriteRequest, streamId: string) =>
+    invoke<{ action: WriteAction; text: string }>("write_notes", { request, streamId }),
   /** Comincia ad ascoltare il microfono per dettare una richiesta. */
-  dictationStart: () => invoke<void>("dictation_start"),
+  dictationStart: (long = false) => invoke<void>("dictation_start", { long }),
+  /** Mentre si detta: il testo delle frasi finite dall'ultima volta (vuoto se non ce ne sono). */
+  dictationTake: () => invoke<string>("dictation_take"),
   /** Ferma la dettatura e ritorna il testo, trascritto in locale. `discard`: butta via l'audio. */
   dictationStop: (discard: boolean) => invoke<string>("dictation_stop", { discard }),
   getChat: (scope: string) => invoke<ChatMessage[]>("get_chat", { scope }),

@@ -147,7 +147,15 @@ pub fn prepare(root: &Path, already: &HashMap<String, String>, copy: Option<&Pat
             if *hash != s.hash {
                 summary.changed.push(s.rel.clone());
             }
-            let mut cx = Cx { index: &index, files: &mut used_before, from: s.rel.clone(), tags: Vec::new(), missing_links: 0, missing: Vec::new(), in_table: false };
+            let mut cx = Cx {
+                index: &index,
+                files: &mut used_before,
+                from: s.rel.clone(),
+                tags: Vec::new(),
+                missing_links: 0,
+                missing: Vec::new(),
+                in_table: false,
+            };
             convert(&s.body, &mut cx);
             continue;
         }
@@ -165,7 +173,15 @@ pub fn prepare(root: &Path, already: &HashMap<String, String>, copy: Option<&Pat
                 projects.push(path);
             }
         }
-        let mut cx = Cx { index: &index, files: &mut files, from: s.rel.clone(), tags: Vec::new(), missing_links: 0, missing: Vec::new(), in_table: false };
+        let mut cx = Cx {
+            index: &index,
+            files: &mut files,
+            from: s.rel.clone(),
+            tags: Vec::new(),
+            missing_links: 0,
+            missing: Vec::new(),
+            in_table: false,
+        };
         let body = convert(&s.body, &mut cx);
         let body = drop_title_heading(&body, &s.title, &s.stem);
         let mut tags = vec![TAG.to_string()];
@@ -257,8 +273,12 @@ fn fnv(bytes: &[u8]) -> String {
 fn obsidian_special_folders(root: &Path) -> Vec<(String, &'static str)> {
     let mut out = Vec::new();
     for file in ["templates.json", "templater-obsidian/data.json"] {
-        let Ok(text) = std::fs::read_to_string(root.join(".obsidian").join(file)) else { continue };
-        let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        let Ok(text) = std::fs::read_to_string(root.join(".obsidian").join(file)) else {
+            continue;
+        };
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
         for key in ["folder", "templates_folder"] {
             if let Some(f) = json.get(key).and_then(|v| v.as_str()) {
                 let f = f.trim_matches('/').to_string();
@@ -347,7 +367,9 @@ fn unquote(s: &str) -> String {
 /// Le proprietà YAML in cima alla nota e dove inizia il testo. Basta un YAML semplice:
 /// `chiave: valore`, `chiave: [a, b]` e gli elenchi con `- voce`. Il resto resta testo.
 fn frontmatter(text: &str) -> (Vec<(String, Prop)>, usize) {
-    let Some(rest) = text.strip_prefix("---\n") else { return (Vec::new(), 0) };
+    let Some(rest) = text.strip_prefix("---\n") else {
+        return (Vec::new(), 0);
+    };
     let mut end = None;
     let mut at = 4;
     for line in rest.split_inclusive('\n') {
@@ -358,7 +380,9 @@ fn frontmatter(text: &str) -> (Vec<(String, Prop)>, usize) {
         }
         at += line.len();
     }
-    let Some((yaml_end, body_start)) = end else { return (Vec::new(), 0) };
+    let Some((yaml_end, body_start)) = end else {
+        return (Vec::new(), 0);
+    };
     let mut props: Vec<(String, Prop)> = Vec::new();
     for line in text[4..yaml_end].lines() {
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
@@ -367,7 +391,9 @@ fn frontmatter(text: &str) -> (Vec<(String, Prop)>, usize) {
         let indented = line.starts_with([' ', '\t']);
         let trimmed = line.trim();
         if indented || trimmed.starts_with("- ") {
-            let Some((_, last)) = props.last_mut() else { continue };
+            let Some((_, last)) = props.last_mut() else {
+                continue;
+            };
             if let Some(item) = trimmed.strip_prefix("- ").or_else(|| (trimmed == "-").then_some("")) {
                 let item = unquote(item);
                 match last {
@@ -383,7 +409,9 @@ fn frontmatter(text: &str) -> (Vec<(String, Prop)>, usize) {
             }
             continue;
         }
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         let value = value.trim();
         let prop = if value.starts_with('[') && value.ends_with(']') {
             Prop::List(value[1..value.len() - 1].split(',').map(unquote).filter(|s| !s.is_empty()).collect())
@@ -472,9 +500,7 @@ impl Place {
 const USED_KEYS: &[&str] = &["title", "tags", "tag", "cssclass", "cssclasses"];
 
 fn prop_date(props: &[(String, Prop)]) -> Option<i64> {
-    DATE_KEYS.iter().find_map(|key| {
-        props.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| parse_date(&v.text()))
-    })
+    DATE_KEYS.iter().find_map(|key| props.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| parse_date(&v.text())))
 }
 
 /// Una data scritta a mano: con o senza ora, con o senza fuso. Senza ora vale mezzogiorno.
@@ -499,7 +525,11 @@ fn date_in(name: &str) -> Option<i64> {
     (0..b.len().saturating_sub(9)).find_map(|i| {
         let w = &b[i..i + 10];
         let shape = w.iter().enumerate().all(|(j, c)| if j == 4 || j == 7 { *c == b'-' } else { c.is_ascii_digit() });
-        if shape { parse_date(&name[i..i + 10]) } else { None }
+        if shape {
+            parse_date(&name[i..i + 10])
+        } else {
+            None
+        }
     })
 }
 
@@ -521,7 +551,12 @@ fn with_properties(props: &[(String, Prop)], body: &str) -> String {
         return body.to_string();
     }
     let cell = |s: &str| s.replace('|', "\\|").replace('\n', " ");
-    let mut out = format!("::: details {}\n\n| {} | {} |\n| --- | --- |\n", tr("Proprietà", "Properties"), tr("Proprietà", "Property"), tr("Valore", "Value"));
+    let mut out = format!(
+        "::: details {}\n\n| {} | {} |\n| --- | --- |\n",
+        tr("Proprietà", "Properties"),
+        tr("Proprietà", "Property"),
+        tr("Valore", "Value")
+    );
     for (k, v) in extra {
         out += &format!("| {} | {} |\n", cell(k), cell(&v.text()));
     }
@@ -789,7 +824,12 @@ impl Cx<'_, '_> {
         let target = target.strip_prefix('<').and_then(|t| t.strip_suffix('>')).unwrap_or(target);
         // un titolo dopo l'indirizzo: [x](file.png "titolo")
         let target = target.split(" \"").next().unwrap_or(target);
-        if target.is_empty() || target.contains("://") || target.starts_with(['#', '/']) || target.starts_with("mailto:") || target.starts_with("attachments/") {
+        if target.is_empty()
+            || target.contains("://")
+            || target.starts_with(['#', '/'])
+            || target.starts_with("mailto:")
+            || target.starts_with("attachments/")
+        {
             return None;
         }
         let target = decode_percent(target);
@@ -945,7 +985,11 @@ fn task_state(line: &str) -> String {
         2
     } else {
         let digits = body.chars().take_while(|c| c.is_ascii_digit()).count();
-        if digits > 0 && body[digits..].starts_with(['.', ')']) && body[digits + 1..].starts_with(' ') { digits + 2 } else { return line.to_string() }
+        if digits > 0 && body[digits..].starts_with(['.', ')']) && body[digits + 1..].starts_with(' ') {
+            digits + 2
+        } else {
+            return line.to_string();
+        }
     };
     let after = &body[marker..];
     let b = after.as_bytes();
@@ -1005,7 +1049,9 @@ fn convert(body: &str, cx: &mut Cx) -> String {
             out.push(line);
             continue;
         }
-        let Some(line) = strip_block_id(&line) else { continue };
+        let Some(line) = strip_block_id(&line) else {
+            continue;
+        };
         if !folding {
             if let Some((kind, fold, title)) = callout_head(&line) {
                 if fold {
@@ -1181,7 +1227,11 @@ mod tests {
             "Projects/EOC/EocForms/Riunione Kickoff 5.7.2025.md",
             b"---\ndate: 2025-07-05\npartecipanti:\n  - \"[[Mario Rossi|Mario]]\"\n  - Giulia Ferri\nnote:\nstatus: aperto\n---\nKickoff\n",
         );
-        write(&root, "Projects/EOC/Notes.md", b"Vedi [[Riunione Kickoff 5.7.2025]] e [[Intro|l'intro]].\n\n| A | B |\n| --- | --- |\n| [[Intro\\|guida]] | [[Intro]] |\n");
+        write(
+            &root,
+            "Projects/EOC/Notes.md",
+            b"Vedi [[Riunione Kickoff 5.7.2025]] e [[Intro|l'intro]].\n\n| A | B |\n| --- | --- |\n| [[Intro\\|guida]] | [[Intro]] |\n",
+        );
         write(&root, "Resources/Effect/Intro.md", b"---\nprogetto: \"[[Formazione]]\"\n---\nTesto\n");
         write(&root, "4 - Archive/Vecchio/Chiuso.md", b"Fatto\n");
         write(&root, "_daily/2026-11-20.md", b"Oggi\n");

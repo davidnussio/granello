@@ -82,13 +82,7 @@ const ENTITIES: &[Entity] = &[
         tracked: &["name", "color", "description", "parent_id", "kind", "members", "emails"],
     },
     Entity { name: "meeting", table: "meetings", key: "id", fields: MEETING_FIELDS, tracked: MEETING_FIELDS },
-    Entity {
-        name: "chat",
-        table: "chat_messages",
-        key: "uid",
-        fields: &["scope", "role", "content", "created_at"],
-        tracked: &["content"],
-    },
+    Entity { name: "chat", table: "chat_messages", key: "uid", fields: &["scope", "role", "content", "created_at"], tracked: &["content"] },
     Entity { name: "dismissal", table: "dismissals", key: "id", fields: &["created_at"], tracked: &["created_at"] },
     Entity {
         name: "segment",
@@ -130,9 +124,7 @@ pub fn install(conn: &Connection) -> Result<()> {
             .tracked
             .iter()
             .map(|f| {
-                format!(
-                    "INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{n}', NEW.{k}, '{f}' WHERE OLD.{f} IS NOT NEW.{f};"
-                )
+                format!("INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{n}', NEW.{k}, '{f}' WHERE OLD.{f} IS NOT NEW.{f};")
             })
             .collect::<Vec<_>>()
             .join(" ");
@@ -174,11 +166,8 @@ pub fn install(conn: &Connection) -> Result<()> {
 /// Mette in coda tutte le righe dei tipi che `before` (l'impronta di prima) non sincronizzava, e
 /// i campi nuovi di quelli che c'erano: partono al primo giro.
 fn queue_new(conn: &Connection, before: &str) -> Result<()> {
-    let old: HashMap<&str, Vec<&str>> = before
-        .split(';')
-        .filter_map(|part| part.split_once(':'))
-        .map(|(name, fields)| (name, fields.split(',').collect()))
-        .collect();
+    let old: HashMap<&str, Vec<&str>> =
+        before.split(';').filter_map(|part| part.split_once(':')).map(|(name, fields)| (name, fields.split(',').collect())).collect();
     for e in ENTITIES {
         let (n, k, t) = (e.name, e.key, e.table);
         match old.get(n) {
@@ -187,10 +176,7 @@ fn queue_new(conn: &Connection, before: &str) -> Result<()> {
             }
             Some(fields) => {
                 for f in e.tracked.iter().filter(|f| !fields.contains(f)) {
-                    conn.execute(
-                        &format!("INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{n}', {k}, '{f}' FROM {t}"),
-                        [],
-                    )?;
+                    conn.execute(&format!("INSERT OR IGNORE INTO sync_outbox (entity, key, field) SELECT '{n}', {k}, '{f}' FROM {t}"), [])?;
                 }
             }
         }
@@ -378,7 +364,6 @@ fn sweep(db: &Db, mine: &HashSet<String>, named: &Named) -> Result<Vec<String>> 
     Ok(removed)
 }
 
-
 // ---------- registro ----------
 
 /// Quante voci tiene il registro del sync.
@@ -435,17 +420,13 @@ fn label(conn: &Connection, entity: &str, key: &str) -> String {
     let one = |sql: &str| conn.query_row(sql, [key], |r| r.get::<_, String>(0)).optional().ok().flatten();
     let found = match entity {
         "meeting" => one("SELECT title FROM meetings WHERE id = ?1"),
-        "segment" => one(
-            "SELECT m.title FROM transcript_segments s JOIN meetings m ON m.id = s.meeting_id WHERE s.uid = ?1",
-        ),
+        "segment" => one("SELECT m.title FROM transcript_segments s JOIN meetings m ON m.id = s.meeting_id WHERE s.uid = ?1"),
         "project" => one("SELECT name FROM projects WHERE id = ?1"),
         "group" => one("SELECT name FROM people_groups WHERE id = ?1"),
         "person" => Some(key.to_string()),
         // la chat di una nota ha il titolo della nota; quella di tutte le note si chiama «global»
-        "chat" => one(
-            "SELECT CASE c.scope WHEN 'global' THEN 'global' ELSE COALESCE(m.title, c.scope) END
-             FROM chat_messages c LEFT JOIN meetings m ON m.id = c.scope WHERE c.uid = ?1",
-        ),
+        "chat" => one("SELECT CASE c.scope WHEN 'global' THEN 'global' ELSE COALESCE(m.title, c.scope) END
+             FROM chat_messages c LEFT JOIN meetings m ON m.id = c.scope WHERE c.uid = ?1"),
         _ => None,
     };
     found.unwrap_or_else(|| key.chars().take(12).collect())
@@ -472,11 +453,7 @@ fn state_set(conn: &Connection, key: &str, value: &str) -> Result<()> {
 
 fn clock_get(conn: &Connection, e: &str, key: &str, field: &str) -> Result<Option<String>> {
     Ok(conn
-        .query_row(
-            "SELECT hlc FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field = ?3",
-            params![e, key, field],
-            |r| r.get(0),
-        )
+        .query_row("SELECT hlc FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field = ?3", params![e, key, field], |r| r.get(0))
         .optional()?)
 }
 
@@ -491,10 +468,7 @@ fn clock_set(conn: &Connection, e: &str, key: &str, field: &str, hlc: &str) -> R
 
 fn clock_forget(conn: &Connection, e: &str, key: &str, field: Option<&str>) -> Result<()> {
     match field {
-        Some(f) => conn.execute(
-            "DELETE FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field = ?3",
-            params![e, key, f],
-        )?,
+        Some(f) => conn.execute("DELETE FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field = ?3", params![e, key, f])?,
         None => conn.execute("DELETE FROM sync_clock WHERE entity = ?1 AND key = ?2", params![e, key])?,
     };
     Ok(())
@@ -600,23 +574,19 @@ fn shareable(conn: &Connection, e: &Entity, key: &str, row: &Map<String, Value>)
         "meeting" => row.get("privacy") != Some(&hardened),
         "segment" => {
             let meeting = row.get("meeting_id").and_then(Value::as_str).unwrap_or_default();
-            let privacy: Option<String> = conn
-                .query_row("SELECT privacy FROM meetings WHERE id = ?1", [meeting], |r| r.get(0))
-                .optional()?;
+            let privacy: Option<String> =
+                conn.query_row("SELECT privacy FROM meetings WHERE id = ?1", [meeting], |r| r.get(0)).optional()?;
             privacy.is_some_and(|p| p != Privacy::Hardened.as_str())
         }
         // la chat di una nota segue la nota; una conversazione che ha letto note blindate no
         "chat" => {
             // `private` non viaggia: si legge dalla riga
-            let private: bool = conn
-                .query_row("SELECT private FROM chat_messages WHERE uid = ?1", [key], |r| r.get(0))
-                .optional()?
-                .unwrap_or(true);
+            let private: bool =
+                conn.query_row("SELECT private FROM chat_messages WHERE uid = ?1", [key], |r| r.get(0)).optional()?.unwrap_or(true);
             let scope = row.get("scope").and_then(Value::as_str).unwrap_or_default();
             let meeting_ok = scope == "global" || {
-                let privacy: Option<String> = conn
-                    .query_row("SELECT privacy FROM meetings WHERE id = ?1", [scope], |r| r.get(0))
-                    .optional()?;
+                let privacy: Option<String> =
+                    conn.query_row("SELECT privacy FROM meetings WHERE id = ?1", [scope], |r| r.get(0)).optional()?;
                 privacy.is_some_and(|p| p != Privacy::Hardened.as_str())
             };
             !private && meeting_ok
@@ -675,9 +645,8 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
         }
     }
     let pending: Vec<(String, String, String)> = {
-        let mut stmt = conn.prepare(
-            "SELECT entity, key, group_concat(field, ',') FROM sync_outbox GROUP BY entity, key ORDER BY entity, key",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT entity, key, group_concat(field, ',') FROM sync_outbox GROUP BY entity, key ORDER BY entity, key")?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
@@ -701,11 +670,10 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
                 let held_person = format!("held_person:{key}");
                 if e.name == "person" && state_get(conn, &held_person)?.is_some() {
                     conn.execute("DELETE FROM sync_state WHERE key = ?1", [&held_person])?;
-                    let known: bool = conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM sync_clock WHERE entity = 'person' AND key = ?1)",
-                        [&key],
-                        |r| r.get(0),
-                    )?;
+                    let known: bool =
+                        conn.query_row("SELECT EXISTS(SELECT 1 FROM sync_clock WHERE entity = 'person' AND key = ?1)", [&key], |r| {
+                            r.get(0)
+                        })?;
                     if !known {
                         continue;
                     }
@@ -776,7 +744,14 @@ fn flush(conn: &Connection, device: &str, dir: &Path) -> Result<usize> {
                 entity: op.e.clone(),
                 label: label(conn, &op.e, &op.k),
                 fields: if op.new { Vec::new() } else { shown_fields(op.f.keys().cloned()) },
-                outcome: (if op.del { "deleted" } else if op.new { "new" } else { "changed" }).into(),
+                outcome: (if op.del {
+                    "deleted"
+                } else if op.new {
+                    "new"
+                } else {
+                    "changed"
+                })
+                .into(),
             })
             .collect();
         journal(conn, events)?;
@@ -911,9 +886,8 @@ fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result
         if name == device || name.starts_with('.') || !entry.path().is_dir() {
             continue;
         }
-        let mut seqs: Vec<u64> = std::fs::read_dir(entry.path())?
-            .filter_map(|f| f.ok()?.file_name().to_str()?.strip_suffix(".jsonl")?.parse().ok())
-            .collect();
+        let mut seqs: Vec<u64> =
+            std::fs::read_dir(entry.path())?.filter_map(|f| f.ok()?.file_name().to_str()?.strip_suffix(".jsonl")?.parse().ok()).collect();
         seqs.sort_unstable();
         let read = cursors.get(&name).copied().unwrap_or(0);
         // un log che ricomincia (la cartella svuotata e il sync acceso di nuovo): si rilegge
@@ -928,8 +902,7 @@ fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result
                 log::warn!("sync: un file del log non si legge ancora, riprovo più tardi");
                 break;
             };
-            let ops: Result<Vec<Op>, _> =
-                text.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str).collect();
+            let ops: Result<Vec<Op>, _> = text.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str).collect();
             match ops {
                 Ok(ops) => out.push(Batch { device: name.clone(), seq, ops }),
                 Err(e) => {
@@ -1082,7 +1055,9 @@ impl Outcome {
 fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Result<Outcome> {
     let conn = db.conn();
     // un tipo che questa versione non conosce: viene da una versione più nuova
-    let Some(e) = entity(&op.e) else { return Ok(Outcome::Unknown) };
+    let Some(e) = entity(&op.e) else {
+        return Ok(Outcome::Unknown);
+    };
     // una nota blindata qui resta com'è: né le modifiche né la privacy di un altro Mac la toccano
     let meeting: Option<String> = match e.name {
         "meeting" => Some(op.k.clone()),
@@ -1097,11 +1072,8 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
         _ => None,
     };
     if let Some(meeting) = meeting {
-        let hardened: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1 AND privacy = 'hardened')",
-            [&meeting],
-            |r| r.get(0),
-        )?;
+        let hardened: bool =
+            conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1 AND privacy = 'hardened')", [&meeting], |r| r.get(0))?;
         if hardened {
             return Ok(Outcome::Private);
         }
@@ -1113,8 +1085,7 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
     if op.del && e.name == "person" {
         // «anna» rinominata «Anna»: la cancellazione del nome vecchio troverebbe (senza badare
         // alle maiuscole) la riga nuova
-        let found: Option<String> =
-            conn.query_row("SELECT name FROM people WHERE name = ?1", [&op.k], |r| r.get(0)).optional()?;
+        let found: Option<String> = conn.query_row("SELECT name FROM people WHERE name = ?1", [&op.k], |r| r.get(0)).optional()?;
         if found.is_some_and(|n| n != op.k) {
             return Ok(Outcome::Older);
         }
@@ -1123,11 +1094,9 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
         // scritta dopo la cancellazione (una persona tolta e poi aggiunta di nuovo con lo stesso
         // nome): la riga resta
         let newer: Option<String> = conn
-            .query_row(
-                "SELECT MAX(hlc) FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field != '-'",
-                params![e.name, op.k],
-                |r| r.get(0),
-            )
+            .query_row("SELECT MAX(hlc) FROM sync_clock WHERE entity = ?1 AND key = ?2 AND field != '-'", params![e.name, op.k], |r| {
+                r.get(0)
+            })
             .optional()?
             .flatten();
         if newer.as_deref().is_some_and(|n| n > op.hlc.as_str()) {
@@ -1147,15 +1116,14 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
     let mut outcome = Outcome::Already;
     // un numero o un orario che non è un numero (un file del log rovinato) diventa vuoto
     let numeric = |f: &str| f.ends_with("_at") || f.ends_with("_ms");
-    let mut fields: Map<String, Value> = op
-        .f
-        .iter()
-        .filter(|(f, _)| e.fields.contains(&f.as_str()))
-        .map(|(f, v)| {
-            let v = if numeric(f) && !(v.is_number() || v.is_null()) { Value::Null } else { v.clone() };
-            (f.clone(), v)
-        })
-        .collect();
+    let mut fields: Map<String, Value> =
+        op.f.iter()
+            .filter(|(f, _)| e.fields.contains(&f.as_str()))
+            .map(|(f, v)| {
+                let v = if numeric(f) && !(v.is_number() || v.is_null()) { Value::Null } else { v.clone() };
+                (f.clone(), v)
+            })
+            .collect();
     match read_row(conn, e, &op.k)? {
         None => {
             // una modifica di una riga che qui non c'è (cancellata, o di cui manca l'inizio)
@@ -1164,16 +1132,15 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
             }
             if e.name == "chat" {
                 let scope = fields.get("scope").and_then(Value::as_str).unwrap_or_default();
-                let exists: bool = scope == "global"
-                    || conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)", [scope], |r| r.get(0))?;
+                let exists: bool =
+                    scope == "global" || conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)", [scope], |r| r.get(0))?;
                 if !exists {
                     return Ok(Outcome::Missing);
                 }
             }
             if e.name == "segment" {
                 let meeting = fields.get("meeting_id").and_then(Value::as_str).unwrap_or_default();
-                let exists: bool =
-                    conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)", [meeting], |r| r.get(0))?;
+                let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)", [meeting], |r| r.get(0))?;
                 if !exists {
                     return Ok(Outcome::Missing);
                 }
@@ -1186,10 +1153,7 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
             let marks = (1..=cols.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
             let mut values = vec![rusqlite::types::Value::Text(op.k.clone())];
             values.extend(fields.values().map(sql_value));
-            conn.execute(
-                &format!("INSERT INTO {} ({}) VALUES ({marks})", e.table, cols.join(", ")),
-                rusqlite::params_from_iter(values),
-            )?;
+            conn.execute(&format!("INSERT INTO {} ({}) VALUES ({marks})", e.table, cols.join(", ")), rusqlite::params_from_iter(values))?;
             for f in fields.keys() {
                 clock_set(conn, e.name, &op.k, f, &op.hlc)?;
             }
@@ -1216,10 +1180,7 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
                     {
                         let merged = merge_members(base, theirs, ours);
                         if &merged != ours {
-                            conn.execute(
-                                "UPDATE people_groups SET members = ?1 WHERE id = ?2",
-                                params![merged, op.k],
-                            )?;
+                            conn.execute("UPDATE people_groups SET members = ?1 WHERE id = ?2", params![merged, op.k])?;
                             outcome = Outcome::Applied;
                         }
                         if remote_wins {
@@ -1243,11 +1204,8 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
                     let concurrent = !replay && local.is_some() && local.as_deref() != base;
                     if concurrent && current.get(&f) != Some(&value) {
                         // la versione che resta indietro si tiene da parte
-                        let (lost, hlc) = if remote_wins {
-                            (current.get(&f), local.clone().unwrap_or_default())
-                        } else {
-                            (Some(&value), op.hlc.clone())
-                        };
+                        let (lost, hlc) =
+                            if remote_wins { (current.get(&f), local.clone().unwrap_or_default()) } else { (Some(&value), op.hlc.clone()) };
                         if let Some(Value::String(text)) = lost {
                             if !text.trim().is_empty() {
                                 conn.execute(
@@ -1263,10 +1221,7 @@ fn apply_op(db: &Db, op: &Op, replay: bool, touched: &mut HashSet<String>) -> Re
                     continue;
                 }
                 let value = fit(db, e, &op.k, &f, value, touched)?;
-                conn.execute(
-                    &format!("UPDATE {} SET {f} = ?1 WHERE {} = ?2", e.table, e.key),
-                    params![sql_value(&value), op.k],
-                )?;
+                conn.execute(&format!("UPDATE {} SET {f} = ?1 WHERE {} = ?2", e.table, e.key), params![sql_value(&value), op.k])?;
                 clock_set(conn, e.name, &op.k, &f, &op.hlc)?;
                 if outcome != Outcome::Conflict {
                     outcome = Outcome::Applied;
@@ -1284,8 +1239,7 @@ fn fit(db: &Db, e: &Entity, key: &str, field: &str, value: Value, touched: &mut 
     let conn = db.conn();
     match (e.name, field, &value) {
         ("meeting", "project_id", Value::String(project)) => {
-            let exists: bool =
-                conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)", [project], |r| r.get(0))?;
+            let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)", [project], |r| r.get(0))?;
             Ok(if exists { value } else { Value::Null })
         }
         ("project", "parent_id", Value::String(parent)) => {
@@ -1295,9 +1249,8 @@ fn fit(db: &Db, e: &Entity, key: &str, field: &str, value: Value, touched: &mut 
             Ok(if cycle { Value::Null } else { value })
         }
         ("project", "name", Value::String(name)) => {
-            let other: Option<String> = conn
-                .query_row("SELECT id FROM projects WHERE name = ?1 AND id != ?2", params![name, key], |r| r.get(0))
-                .optional()?;
+            let other: Option<String> =
+                conn.query_row("SELECT id FROM projects WHERE name = ?1 AND id != ?2", params![name, key], |r| r.get(0)).optional()?;
             let Some(other) = other else { return Ok(value) };
             // due progetti con lo stesso nome creati su due Mac: il nome resta a quello con
             // l'id minore, l'altro prende un numero. Uguale su ogni dispositivo.
@@ -1316,9 +1269,8 @@ fn fit(db: &Db, e: &Entity, key: &str, field: &str, value: Value, touched: &mut 
             Ok(if cycle { Value::Null } else { value })
         }
         ("group", "name", Value::String(name)) => {
-            let other: Option<String> = conn
-                .query_row("SELECT id FROM people_groups WHERE name = ?1 AND id != ?2", params![name, key], |r| r.get(0))
-                .optional()?;
+            let other: Option<String> =
+                conn.query_row("SELECT id FROM people_groups WHERE name = ?1 AND id != ?2", params![name, key], |r| r.get(0)).optional()?;
             let Some(other) = other else { return Ok(value) };
             // due gruppi con lo stesso nome creati su due Mac: come i progetti
             if key < other.as_str() {
@@ -1336,8 +1288,7 @@ fn fit(db: &Db, e: &Entity, key: &str, field: &str, value: Value, touched: &mut 
 fn free_group_name(conn: &Connection, name: &str) -> Result<String> {
     for n in 2.. {
         let candidate = format!("{name} ({n})");
-        let taken: bool =
-            conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE name = ?1)", [&candidate], |r| r.get(0))?;
+        let taken: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE name = ?1)", [&candidate], |r| r.get(0))?;
         if !taken {
             return Ok(candidate);
         }
@@ -1348,8 +1299,7 @@ fn free_group_name(conn: &Connection, name: &str) -> Result<String> {
 fn free_name(conn: &Connection, name: &str) -> Result<String> {
     for n in 2.. {
         let candidate = format!("{name} ({n})");
-        let taken: bool =
-            conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE name = ?1)", [&candidate], |r| r.get(0))?;
+        let taken: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE name = ?1)", [&candidate], |r| r.get(0))?;
         if !taken {
             return Ok(candidate);
         }
@@ -1370,10 +1320,7 @@ struct Marker {
 pub(crate) fn enable(db: &Db, dir: &Path) -> Result<()> {
     let conn = db.conn();
     if !dir.is_absolute() || !dir.is_dir() {
-        return Err(crate::tra!(
-            "Quella cartella non c'è più. Scegline un'altra.",
-            "That folder no longer exists. Choose another one."
-        ));
+        return Err(crate::tra!("Quella cartella non c'è più. Scegline un'altra.", "That folder no longer exists. Choose another one."));
     }
     let uid = state_get(conn, "vault_uid")?;
     let marker = dir.join(MARKER);
@@ -1435,9 +1382,8 @@ fn attachment_refs(conn: &Connection) -> Result<(Refs, Refs)> {
         "SELECT id, notes_md, enhanced_md, privacy FROM meetings
          WHERE instr(notes_md, 'attachments/') > 0 OR instr(COALESCE(enhanced_md, ''), 'attachments/') > 0",
     )?;
-    let rows = stmt.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?))
-    })?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?)))?;
     for row in rows {
         let (id, notes, enhanced, privacy) = row?;
         let hardened = privacy == Privacy::Hardened.as_str();
@@ -1679,7 +1625,9 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
     }
     let (dir, device) = {
         let main = state.main.lock();
-        let Some(dir) = crate::vaults::sync_dir(&main, &vault_id) else { return Ok(None) };
+        let Some(dir) = crate::vaults::sync_dir(&main, &vault_id) else {
+            return Ok(None);
+        };
         (dir, device_id(&main)?)
     };
     let same_vault = || state.vault.read().id == vault_id;
@@ -2050,12 +1998,16 @@ mod tests {
         a.sync(&dir);
         b.sync(&dir);
         assert!(b.meeting(&ghost.id).is_some());
-        let files: Vec<u64> = std::fs::read_dir(dir.join("log/aaa"))
-            .unwrap()
-            .filter_map(|f| log_seq(f.ok()?.file_name().to_str()?))
-            .collect();
+        let files: Vec<u64> =
+            std::fs::read_dir(dir.join("log/aaa")).unwrap().filter_map(|f| log_seq(f.ok()?.file_name().to_str()?)).collect();
         let last = files.into_iter().max().unwrap();
-        let other = Op { hlc: "9999999999999.00000.aaa".into(), e: "meeting".into(), k: kept.id.clone(), f: Map::from_iter([("title".into(), Value::from("Resta"))]), ..Default::default() };
+        let other = Op {
+            hlc: "9999999999999.00000.aaa".into(),
+            e: "meeting".into(),
+            k: kept.id.clone(),
+            f: Map::from_iter([("title".into(), Value::from("Resta"))]),
+            ..Default::default()
+        };
         std::fs::write(dir.join(format!("log/aaa/{last:010}.jsonl")), serde_json::to_string(&other).unwrap() + "\n").unwrap();
 
         // un file non ancora scaricato: non si può dire che la nota non è nominata, si rinuncia
@@ -2152,7 +2104,10 @@ mod tests {
         a.sync(&dir);
         b.sync(&dir);
         let last = &read_journal(b.db.conn())[0];
-        assert_eq!((last.label.as_str(), last.fields.clone(), last.outcome.as_str()), ("Standup lunedì", vec!["title".to_string()], "applied"));
+        assert_eq!(
+            (last.label.as_str(), last.fields.clone(), last.outcome.as_str()),
+            ("Standup lunedì", vec!["title".to_string()], "applied")
+        );
         reread(b.db.conn()).unwrap();
         b.sync(&dir);
         let replayed = read_journal(b.db.conn());
@@ -2188,10 +2143,8 @@ mod tests {
         assert_eq!(texts("global"), vec!["cosa abbiamo deciso?", "l'8% su due anni"]);
         assert_eq!(texts(&open.id), vec!["riassumi"]);
         assert!(texts(&secret.id).is_empty());
-        let folder_text: String = std::fs::read_dir(dir.join("log/aaa"))
-            .unwrap()
-            .filter_map(|f| std::fs::read_to_string(f.ok()?.path()).ok())
-            .collect();
+        let folder_text: String =
+            std::fs::read_dir(dir.join("log/aaa")).unwrap().filter_map(|f| std::fs::read_to_string(f.ok()?.path()).ok()).collect();
         assert!(!folder_text.contains("blindata") && !folder_text.contains("e qui?"), "una chat privata è uscita dal Mac");
 
         // svuotare una chat la svuota anche sull'altro Mac
@@ -2247,7 +2200,8 @@ mod tests {
     fn groups_and_their_notes_reach_the_other_mac() {
         let dir = folder();
         let a = Mac::new("aaa", &dir);
-        let g = a.db.save_group("", "Mobile", "teal", "", None, crate::models::GroupKind::Team, &["Anna".into(), "Luca".into()], &[]).unwrap();
+        let g =
+            a.db.save_group("", "Mobile", "teal", "", None, crate::models::GroupKind::Team, &["Anna".into(), "Luca".into()], &[]).unwrap();
         let m = a.db.create_meeting("Standup", None, &["Anna".into()], None).unwrap();
         a.db.set_meeting_groups(&m.id, std::slice::from_ref(&g.id)).unwrap();
         a.sync(&dir);
@@ -2325,11 +2279,7 @@ mod tests {
         for mac in [&a, &b] {
             assert_eq!(mac.meeting(&m.id).unwrap().notes_md, "note di b, offline");
         }
-        let kept: String = a
-            .db
-            .conn()
-            .query_row("SELECT value FROM sync_conflicts WHERE meeting_id = ?1", [&m.id], |r| r.get(0))
-            .unwrap();
+        let kept: String = a.db.conn().query_row("SELECT value FROM sync_conflicts WHERE meeting_id = ?1", [&m.id], |r| r.get(0)).unwrap();
         assert_eq!(kept, "note di a, offline");
         let on_b: i64 = b.db.conn().query_row("SELECT COUNT(*) FROM sync_conflicts", [], |r| r.get(0)).unwrap();
         assert_eq!(on_b, 1, "anche b tiene la versione di a");
@@ -2522,8 +2472,7 @@ mod tests {
     fn people_only_in_hardened_notes_stay_until_they_appear_elsewhere() {
         let dir = folder();
         let a = Mac::new("aaa", &dir);
-        a.db.create_meeting_with("Riservata", None, &["Teresa Segreta".into(), "Anna".into()], None, "", Privacy::Hardened)
-            .unwrap();
+        a.db.create_meeting_with("Riservata", None, &["Teresa Segreta".into(), "Anna".into()], None, "", Privacy::Hardened).unwrap();
         let open = a.db.create_meeting("Aperta", None, &["Anna".into()], None).unwrap();
         a.sync(&dir);
         let b = Mac::new("bbb", &dir);
@@ -2531,10 +2480,8 @@ mod tests {
         let names = |mac: &Mac| mac.db.list_people().unwrap().into_iter().map(|p| p.name).collect::<Vec<_>>();
         assert!(names(&b).contains(&"Anna".to_string()));
         assert!(!names(&b).contains(&"Teresa Segreta".to_string()));
-        let logs: String = std::fs::read_dir(dir.join("log/aaa"))
-            .unwrap()
-            .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
-            .collect();
+        let logs: String =
+            std::fs::read_dir(dir.join("log/aaa")).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap()).collect();
         assert!(!logs.contains("Teresa"));
         // compare in una nota normale: parte
         a.db.set_attendees(&open.id, &[("Anna".into(), None), ("Teresa Segreta".into(), None)]).unwrap();
@@ -2550,9 +2497,9 @@ mod tests {
     fn held_people_leave_no_trace_when_renamed_deleted_or_their_note_goes() {
         let dir = folder();
         let a = Mac::new("aaa", &dir);
-        let secret = a.db
-            .create_meeting_with("Riservata", None, &["Teresa Segreta".into(), "Ugo Nascosto".into()], None, "", Privacy::Hardened)
-            .unwrap();
+        let secret =
+            a.db.create_meeting_with("Riservata", None, &["Teresa Segreta".into(), "Ugo Nascosto".into()], None, "", Privacy::Hardened)
+                .unwrap();
         a.sync(&dir);
         let id = |name: &str| a.db.list_people().unwrap().into_iter().find(|p| p.name == name).unwrap().id;
         // rinominata: il vecchio nome non esce con una cancellazione
@@ -2563,10 +2510,8 @@ mod tests {
         a.sync(&dir);
         a.db.delete_person(id("Ugo Nascosto")).unwrap();
         a.sync(&dir);
-        let logs: String = std::fs::read_dir(dir.join("log/aaa"))
-            .unwrap()
-            .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
-            .collect();
+        let logs: String =
+            std::fs::read_dir(dir.join("log/aaa")).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap()).collect();
         for name in ["Teresa", "Ugo"] {
             assert!(!logs.contains(name), "{name} è uscito dal Mac");
         }
@@ -2583,7 +2528,13 @@ mod tests {
         let m = a.db.create_meeting("Giusto", None, &[], None).unwrap();
         a.sync(&dir);
         let far = format!("{:013}.00000.ccc", now_ms() + 30 * 86_400_000);
-        let op = Op { hlc: far, e: "meeting".into(), k: m.id.clone(), f: Map::from_iter([("title".into(), Value::from("Dal futuro"))]), ..Default::default() };
+        let op = Op {
+            hlc: far,
+            e: "meeting".into(),
+            k: m.id.clone(),
+            f: Map::from_iter([("title".into(), Value::from("Dal futuro"))]),
+            ..Default::default()
+        };
         std::fs::create_dir_all(dir.join("log/ccc")).unwrap();
         std::fs::write(dir.join("log/ccc/0000000001.jsonl"), serde_json::to_string(&op).unwrap() + "\n").unwrap();
         a.sync(&dir);
@@ -2604,8 +2555,7 @@ mod tests {
         a.sync(&dir);
         let (first, second) = if pa.id < pb.id { (&pa.id, &pb.id) } else { (&pb.id, &pa.id) };
         for mac in [&a, &b] {
-            let names: HashMap<String, String> =
-                mac.db.list_projects().unwrap().into_iter().map(|p| (p.id, p.name)).collect();
+            let names: HashMap<String, String> = mac.db.list_projects().unwrap().into_iter().map(|p| (p.id, p.name)).collect();
             assert_eq!(names[first], "Lancio");
             assert_eq!(names[second], "Lancio (2)");
         }

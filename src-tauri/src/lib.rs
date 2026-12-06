@@ -5,10 +5,10 @@ mod imports;
 mod items;
 
 mod attachments;
-#[cfg(test)]
-mod certification;
 mod audio;
 mod calendar;
+#[cfg(test)]
+mod certification;
 mod commands;
 mod contacts;
 mod db;
@@ -16,16 +16,16 @@ mod decode;
 mod demo;
 mod gladia;
 mod keep;
-mod recordings;
 mod llm;
 mod models;
 mod obsidian;
 mod preview;
 mod prompts;
+mod recordings;
 mod secrets;
-mod sync;
 #[cfg(test)]
 mod speaker_bench;
+mod sync;
 mod transcribe;
 mod updater;
 mod vaults;
@@ -176,8 +176,10 @@ pub fn run() {
             commands::enhance_notes,
             commands::fill_moments,
             commands::ai_assist,
+            commands::write_notes,
             commands::draft_template,
             commands::dictation_start,
+            commands::dictation_take,
             commands::dictation_stop,
             commands::cancel_stream,
             commands::get_chat,
@@ -288,8 +290,12 @@ fn startup_failed(app: &tauri::AppHandle, error: &str) {
 /// Se si esce a registrazione in corso, ferma la cattura e finisce di trascrivere
 /// quello che è già stato registrato, così il meeting non perde la coda.
 fn finish_recording_before_exit(app: &tauri::AppHandle) {
-    let Some(state) = app.try_state::<AppState>() else { return };
-    let Some(session) = state.session.lock().take() else { return };
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some(session) = state.session.lock().take() else {
+        return;
+    };
     let id = session.meeting_id.clone();
     log::info!("uscita con registrazione in corso ({id}): completo la trascrizione");
     if !session.finish(QUIT_DRAIN_TIMEOUT) {
@@ -309,12 +315,7 @@ fn spawn_calendar_watcher(app: tauri::AppHandle) {
             if let Ok(true) = commands::refresh_calendar(&state, false).await {
                 let _ = app.emit("calendar-updated", ());
             }
-            let before_min = state
-                .main
-                .lock()
-                .get_settings()
-                .map(|s| s.notify_before_min)
-                .unwrap_or(1);
+            let before_min = state.main.lock().get_settings().map(|s| s.notify_before_min).unwrap_or(1);
             let now = chrono::Utc::now().timestamp_millis();
             let events = commands::current_events(&state).await;
             let mut cal = state.calendar.lock().await;

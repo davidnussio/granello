@@ -94,13 +94,20 @@ pub fn finalize(wav: &Path, trim: bool) -> Option<Finished> {
         return None;
     }
     let plain = Finished { path: wav.to_path_buf(), duration_ms: wav_duration_ms(bytes), bytes, trimmed: false };
-    let Some(tool) = ffmpeg() else { return Some(plain) };
+    let Some(tool) = ffmpeg() else {
+        return Some(plain);
+    };
     let output = wav.with_extension("m4a");
     match convert(&tool, wav, &output, trim) {
         Ok(duration_ms) => {
             let _ = std::fs::remove_file(wav);
             let bytes = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
-            Some(Finished { path: output, duration_ms: if duration_ms > 0 { duration_ms } else { plain.duration_ms }, bytes, trimmed: trim })
+            Some(Finished {
+                path: output,
+                duration_ms: if duration_ms > 0 { duration_ms } else { plain.duration_ms },
+                bytes,
+                trimmed: trim,
+            })
         }
         Err(e) => {
             log::error!("registrazione {}: {e}", wav.display());
@@ -111,7 +118,12 @@ pub fn finalize(wav: &Path, trim: bool) -> Option<Finished> {
 
 /// Toglie le pause da una registrazione già salvata. Il file nuovo prende il posto del vecchio.
 pub fn trim(file: &Path) -> Result<Finished> {
-    let tool = ffmpeg().ok_or_else(|| crate::tra!("Per togliere le pause serve ffmpeg, che su questo computer non c'è", "Removing pauses needs ffmpeg, which isn't on this computer"))?;
+    let tool = ffmpeg().ok_or_else(|| {
+        crate::tra!(
+            "Per togliere le pause serve ffmpeg, che su questo computer non c'è",
+            "Removing pauses needs ffmpeg, which isn't on this computer"
+        )
+    })?;
     let temp = file.with_extension("trim.m4a");
     let duration_ms = convert(&tool, file, &temp, true)?;
     let output = file.with_extension("m4a");
@@ -200,7 +212,9 @@ pub fn waveform_cache(data_dir: &Path, id: i64, bytes: i64) -> PathBuf {
 
 /// Toglie le forme d'onda salvate di una registrazione che non c'è più o è cambiata.
 pub fn forget_waveform(data_dir: &Path, id: i64) {
-    let Ok(entries) = std::fs::read_dir(data_dir.join("waveforms")) else { return };
+    let Ok(entries) = std::fs::read_dir(data_dir.join("waveforms")) else {
+        return;
+    };
     let prefix = format!("{id}-");
     for entry in entries.flatten() {
         if entry.file_name().to_string_lossy().starts_with(&prefix) {

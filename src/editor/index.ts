@@ -34,6 +34,7 @@ import { embed } from "./plugins/embed";
 import { moment } from "./plugins/moment";
 import { transcriptQuote } from "./plugins/transcriptQuote";
 import { ai } from "./plugins/ai";
+import { voice } from "./plugins/voice";
 import { find } from "./plugins/find";
 
 export type { CommandItem, EditorPlugin, PluginContext, SuggestMenu, ToolbarItem } from "./types";
@@ -66,6 +67,7 @@ export {
   moment,
   transcriptQuote,
   ai,
+  voice,
   find,
 };
 
@@ -103,6 +105,7 @@ export const defaultPlugins: EditorPlugin[] = [
   moment,
   transcriptQuote,
   ai,
+  voice,
   mention,
   date,
   noteLink,

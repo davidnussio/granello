@@ -1,5 +1,5 @@
-use crate::secrets::ANTHROPIC_ID;
 use crate::i18n::tr;
+use crate::secrets::ANTHROPIC_ID;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -281,8 +281,7 @@ pub fn normalize_names(items: Vec<String>, max_len: usize, max_items: usize) -> 
 /// Il titolo di una nota come lo scrive un link `[[…]]`: niente parentesi quadre né barre,
 /// che chiuderebbero il link.
 pub fn link_title(title: &str) -> String {
-    let t: String =
-        title.replace('[', "(").replace(']', ")").replace('|', "-").split_whitespace().collect::<Vec<_>>().join(" ");
+    let t: String = title.replace('[', "(").replace(']', ")").replace('|', "-").split_whitespace().collect::<Vec<_>>().join(" ");
     t.chars().take(200).collect()
 }
 
@@ -547,12 +546,7 @@ impl Settings {
         if !self.providers.iter().any(|p| p.id == ANTHROPIC_ID) {
             self.providers.insert(
                 0,
-                Provider {
-                    id: ANTHROPIC_ID.into(),
-                    name: "Claude".into(),
-                    kind: ProviderKind::Anthropic,
-                    ..Default::default()
-                },
+                Provider { id: ANTHROPIC_ID.into(), name: "Claude".into(), kind: ProviderKind::Anthropic, ..Default::default() },
             );
         }
         if self.notes_model.provider_id.is_empty() {
@@ -578,12 +572,7 @@ impl Settings {
         // migrazione dal vecchio URL unico
         if let Some(url) = self.ics_url.take().map(|u| u.trim().to_string()).filter(|u| !u.is_empty()) {
             if self.calendars.is_empty() {
-                self.calendars.push(Calendar {
-                    id: "default".into(),
-                    name: tr("Calendario", "Calendar").into(),
-                    url,
-                    enabled: true,
-                });
+                self.calendars.push(Calendar { id: "default".into(), name: tr("Calendario", "Calendar").into(), url, enabled: true });
             }
         }
         self.vocabulary = crate::vocabulary::clean(&self.vocabulary);
@@ -599,9 +588,8 @@ impl Settings {
         let mut seen = std::collections::HashSet::new();
         for p in self.providers.iter_mut() {
             p.id = p.id.trim().to_string();
-            let id_ok = !p.id.is_empty()
-                && p.id.len() <= 40
-                && p.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            let id_ok =
+                !p.id.is_empty() && p.id.len() <= 40 && p.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
             if !id_ok || !seen.insert(p.id.clone()) {
                 return Err(tr("Identificatore del provider non valido o duplicato", "Invalid or duplicate provider identifier").into());
             }
@@ -610,12 +598,18 @@ impl Settings {
                 return Err(tr("Ogni provider deve avere un nome", "Every provider needs a name").into());
             }
             p.base_url = p.base_url.trim().trim_end_matches('/').to_string();
-            let url_ok = (p.base_url.starts_with("http://") || p.base_url.starts_with("https://"))
-                && !p.base_url.chars().any(char::is_whitespace);
+            let url_ok =
+                (p.base_url.starts_with("http://") || p.base_url.starts_with("https://")) && !p.base_url.chars().any(char::is_whitespace);
             match p.kind {
                 ProviderKind::Anthropic if p.base_url.is_empty() => {}
                 _ if url_ok => {}
-                _ => return Err(trf!("{}: l'indirizzo deve iniziare con http:// o https://", "{}: the address must start with http:// or https://", p.name)),
+                _ => {
+                    return Err(trf!(
+                        "{}: l'indirizzo deve iniziare con http:// o https://",
+                        "{}: the address must start with http:// or https://",
+                        p.name
+                    ))
+                }
             }
             p.context_tokens = p.context_tokens.filter(|n| *n > 0);
         }
@@ -625,9 +619,8 @@ impl Settings {
                 return Err(trf!("Il provider scelto per {label} non esiste più", "The provider selected for {label} no longer exists"));
             }
             // i nomi dei modelli locali contengono "/" e ":" (es. qwen/qwen3-8b, llama3.2:3b)
-            let model_ok = !m.model.is_empty()
-                && m.model.len() <= 200
-                && m.model.chars().all(|c| c.is_ascii_alphanumeric() || "-._:@/+".contains(c));
+            let model_ok =
+                !m.model.is_empty() && m.model.len() <= 200 && m.model.chars().all(|c| c.is_ascii_alphanumeric() || "-._:@/+".contains(c));
             if !model_ok {
                 return Err(trf!("Scegli un modello valido per {label}", "Choose a valid model for {label}"));
             }
@@ -642,9 +635,7 @@ impl Settings {
         let mut calendar_ids = std::collections::HashSet::new();
         for (i, c) in self.calendars.iter_mut().enumerate() {
             c.id = c.id.trim().to_string();
-            let id_ok = !c.id.is_empty()
-                && c.id.len() <= 40
-                && c.id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-');
+            let id_ok = !c.id.is_empty() && c.id.len() <= 40 && c.id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-');
             if !id_ok || !calendar_ids.insert(c.id.clone()) {
                 return Err(tr("Identificatore del calendario non valido o duplicato", "Invalid or duplicate calendar identifier").into());
             }
@@ -655,13 +646,21 @@ impl Settings {
             c.url = c.url.trim().to_string();
             let ok = ["https://", "http://", "webcal://"].iter().any(|p| c.url.starts_with(p));
             if !ok || c.url.chars().any(char::is_whitespace) {
-                return Err(trf!("{}: l'URL del calendario deve iniziare con https:// o webcal://", "{}: the calendar URL must start with https:// or webcal://", c.name));
+                return Err(trf!(
+                    "{}: l'URL del calendario deve iniziare con https:// o webcal://",
+                    "{}: the calendar URL must start with https:// or webcal://",
+                    c.name
+                ));
             }
         }
         self.mic_device = self.mic_device.filter(|d| !d.is_empty());
         self.system_device = self.system_device.filter(|d| !d.is_empty());
         if self.system_device.is_some() && self.system_device == self.mic_device {
-            return Err(tr("Microfono e audio degli altri partecipanti devono essere dispositivi diversi", "The microphone and the other participants' audio must be different devices").into());
+            return Err(tr(
+                "Microfono e audio degli altri partecipanti devono essere dispositivi diversi",
+                "The microphone and the other participants' audio must be different devices",
+            )
+            .into());
         }
         self.notify_before_min = self.notify_before_min.clamp(1, 60);
         Ok(self.with_defaults())
@@ -749,9 +748,7 @@ mod tests {
     #[test]
     fn calendars_migrate_and_validate() {
         // il vecchio URL unico diventa il primo calendario, attivo
-        let s = Settings { ics_url: Some(" https://example.com/a.ics ".into()), ..Default::default() }
-            .validated()
-            .unwrap();
+        let s = Settings { ics_url: Some(" https://example.com/a.ics ".into()), ..Default::default() }.validated().unwrap();
         assert_eq!(s.ics_url, None);
         assert_eq!(s.calendars.len(), 1);
         assert_eq!((s.calendars[0].id.as_str(), s.calendars[0].enabled), ("default", true));

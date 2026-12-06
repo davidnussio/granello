@@ -439,8 +439,97 @@ async function fakeEnhance(meetingId: string, streamId: string) {
   return text;
 }
 
+// L'assistente di scrittura per finta: una tabella se la si chiede, altrimenti il testo
+// incollato torna come elenco ordinato. Basta per provare il registro, l'inserimento e «Annulla».
+// le conversazioni dell'assistente, in memoria come nell'app (scope = id della nota)
+const chats = new Map<
+  string,
+  { id: number; scope: string; role: string; content: string; createdAt: number }[]
+>();
+let chatId = 1;
+function addChat(scope: string, role: string, content: string) {
+  const list = chats.get(scope) ?? [];
+  list.push({ id: chatId++, scope, role, content, createdAt: Date.now() });
+  chats.set(scope, list);
+}
+
+async function fakeWrite(
+  request: { meetingId: string; instruction: string; selection: string | null },
+  streamId: string,
+) {
+  const ask = request.instruction;
+  let text: string;
+  let action = request.selection ? "replace" : "insert";
+  const table = ask.match(/(\d+)\s*(?:righe|rows).*?(\d+)\s*(?:colonne|columns)(?:.*?:\s*(.+))?/i);
+  if (table) {
+    const rows = Number(table[1]);
+    const cols = Number(table[2]);
+    const titles = (table[3] ?? "").split(/,\s*/).filter(Boolean);
+    const head = Array.from({ length: cols }, (_, i) => titles[i]?.trim() || `${i + 1}`);
+    text = [
+      `| ${head.join(" | ")} |`,
+      `| ${head.map(() => "---").join(" | ")} |`,
+      ...Array.from({ length: rows }, () => `| ${head.map(() => " ").join(" | ")} |`),
+    ].join("\n");
+  } else if (
+    /\?\s*$|^(come|perché|quanto|cosa|chi|scrivi una email|how|why|what|who|write a follow)/i.test(ask)
+  ) {
+    action = "reply";
+    text =
+      lang === "it"
+        ? "**8 persone × 1,5 h × CHF 65 ≈ CHF 780.** Nell'anteprima rispondo sempre così."
+        : "**8 people × 1.5 h × CHF 65 ≈ CHF 780.** In the preview I always answer like this.";
+  } else {
+    const lines = (request.selection ?? ask)
+      .split(/[\n.;]+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    text = `### ${lang === "it" ? "Appunti" : "Notes"}\n\n${lines
+      .map((l) => `- ${l[0].toUpperCase()}${l.slice(1)}`)
+      .join("\n")}`;
+  }
+  const chunks = `[[${action.toUpperCase()}]]\n${text}`.split(/(?<=[ \n])/);
+  for (const chunk of chunks) {
+    await new Promise((resolve) => setTimeout(resolve, 2500 / chunks.length));
+    if (cancelled.delete(streamId)) throw lang === "it" ? "Generazione annullata" : "Generation cancelled";
+    await emit("llm-delta", { streamId, delta: chunk });
+  }
+  addChat(request.meetingId, "user", ask);
+  addChat(request.meetingId, "assistant", action === "reply" ? text : `[[${action.toUpperCase()}]]\n${text}`);
+  return { action, text };
+}
+
+// la dettatura per finta: a ogni richiesta una frase in più, come se si parlasse
+const spoken =
+  lang === "it"
+    ? [
+        "Il cliente conferma il rinnovo per due anni.",
+        "Serve il contratto entro venerdì.",
+        "Marco prepara la bozza.",
+      ]
+    : ["The client confirms the two-year renewal.", "We need the contract by Friday.", "Marco drafts it."];
+let spokenAt = 0;
+let takes = 0;
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
+  dictation_start: () => {
+    spokenAt = 0;
+    takes = 0;
+    return null;
+  },
+  // una frase ogni due richieste: tra una e l'altra si sta ancora parlando
+  dictation_take: () => (++takes % 2 === 0 && spokenAt < spoken.length - 1 ? spoken[spokenAt++] : ""),
+  dictation_stop: (a) => (a.discard ? "" : (spoken[spokenAt++] ?? "")),
+  write_notes: (a) =>
+    fakeWrite(
+      a.request as { meetingId: string; instruction: string; selection: string | null },
+      a.streamId as string,
+    ),
+  clear_chat: (a) => {
+    chats.delete(a.scope as string);
+    return null;
+  },
   cancel_stream: (a) => {
     cancelled.add(a.streamId as string);
     return null;
@@ -970,7 +1059,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     return null;
   },
   list_audio_devices: () => ["MacBook Pro Microphone"],
-  get_chat: () => [],
+  get_chat: (a) => chats.get(a.scope as string) ?? [],
   kept_audio: () => false,
   // due eventi inventati per provare le proposte dei gruppi: un invito alla mailing list
   // dell'azienda e uno con tanti invitati

@@ -1,6 +1,6 @@
 use crate::audio::{self, Session, SessionConfig};
-use crate::i18n::tr;
 use crate::db::Db;
+use crate::i18n::tr;
 use crate::models::*;
 use crate::transcribe::{self, TranscriberCache};
 use crate::{attachments, calendar, contacts, gladia, keep, llm, prompts, recordings, secrets, vocabulary};
@@ -48,13 +48,7 @@ impl CalendarCache {
             .iter()
             .map(|c| {
                 let kept = old.iter().position(|f| f.id == c.id && f.url == c.url).map(|i| old.swap_remove(i));
-                CalendarFeed {
-                    id: c.id.clone(),
-                    name: c.name.clone(),
-                    url: c.url.clone(),
-                    enabled: c.enabled,
-                    ..kept.unwrap_or_default()
-                }
+                CalendarFeed { id: c.id.clone(), name: c.name.clone(), url: c.url.clone(), enabled: c.enabled, ..kept.unwrap_or_default() }
             })
             .collect();
     }
@@ -284,11 +278,7 @@ pub fn update_meeting(
     enhanced_md: Option<String>,
     template_id: Option<String>,
 ) -> CmdResult<()> {
-    state
-        .db
-        .lock()
-        .update_meeting(&id, title.as_deref(), notes_md.as_deref(), enhanced_md.as_deref(), template_id.as_deref())
-        .map_err(err)
+    state.db.lock().update_meeting(&id, title.as_deref(), notes_md.as_deref(), enhanced_md.as_deref(), template_id.as_deref()).map_err(err)
 }
 
 /// Aggiorna partecipanti, gruppi e/o tag di un meeting (i campi assenti restano invariati).
@@ -314,9 +304,7 @@ pub fn update_meeting_meta(
                 let email = known_emails.iter().find(|(n, _)| same_name(n, &name)).and_then(|(_, e)| e.clone());
                 // con la rubrica del Mac attiva, l'email di chi in Granello non ne ha ancora una
                 let email = email.or_else(|| {
-                    (from_contacts && db.person_email(&name).ok().flatten().is_none())
-                        .then(|| contacts::email_for(&name))
-                        .flatten()
+                    (from_contacts && db.person_email(&name).ok().flatten().is_none()).then(|| contacts::email_for(&name)).flatten()
                 });
                 (name, email)
             })
@@ -378,7 +366,9 @@ pub fn load_demo(state: State<AppState>) -> CmdResult<usize> {
 #[tauri::command]
 pub fn remove_demo(state: State<AppState>) -> CmdResult<usize> {
     if state.session.lock().as_ref().is_some_and(|s| s.meeting_id.starts_with(crate::demo::ID_PREFIX)) {
-        return Err(tr("Ferma la registrazione prima di togliere i dati di esempio", "Stop the recording before removing the sample data").into());
+        return Err(
+            tr("Ferma la registrazione prima di togliere i dati di esempio", "Stop the recording before removing the sample data").into()
+        );
     }
     // i nomi di progetti e persone sono gli stessi nelle due lingue
     let data = crate::demo::load(crate::i18n::lang()).map_err(err)?;
@@ -469,12 +459,7 @@ pub fn save_group(
 
 /// Aggiunge e toglie persone da un gruppo.
 #[tauri::command]
-pub fn change_group_members(
-    state: State<AppState>,
-    id: String,
-    add: Vec<String>,
-    remove: Vec<String>,
-) -> CmdResult<Group> {
+pub fn change_group_members(state: State<AppState>, id: String, add: Vec<String>, remove: Vec<String>) -> CmdResult<Group> {
     let add = normalize_names(add, 80, MAX_GROUP_MEMBERS);
     state.db.lock().change_group_members(&id, &add, &remove).map_err(err)
 }
@@ -652,7 +637,9 @@ pub async fn export_people(app: AppHandle, state: State<'_, AppState>) -> CmdRes
     dialog.save_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     let path = picked.into_path().map_err(err)?;
     // con il BOM Excel riconosce gli accenti
     std::fs::write(&path, format!("\u{feff}{csv}")).map_err(err)?;
@@ -677,7 +664,9 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     dialog.pick_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     let path = picked.into_path().map_err(err)?;
     let size = std::fs::metadata(&path).map_err(err)?.len();
     if size > MAX_BYTES {
@@ -715,13 +704,7 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     let canonical = db.canonical_each(&pairs).map_err(err)?;
     let mut out = Vec::with_capacity(rows.len());
     for (r, (name, email)) in rows.into_iter().zip(canonical) {
-        out.push(ImportedPerson {
-            known: known.iter().any(|p| same_name(&p.name, &name)),
-            name,
-            email,
-            role: r.role,
-            groups: r.groups,
-        });
+        out.push(ImportedPerson { known: known.iter().any(|p| same_name(&p.name, &name)), name, email, role: r.role, groups: r.groups });
     }
     Ok(Some(out))
 }
@@ -788,9 +771,8 @@ pub fn suggest_people(state: State<AppState>, query: String) -> CmdResult<Vec<Pe
         .into_iter()
         .map(|p| {
             // trovata da uno degli altri nomi: la proposta dice quale
-            let alias = (!p.name.to_lowercase().contains(&q))
-                .then(|| p.aliases.iter().find(|a| a.to_lowercase().contains(&q)).cloned())
-                .flatten();
+            let alias =
+                (!p.name.to_lowercase().contains(&q)).then(|| p.aliases.iter().find(|a| a.to_lowercase().contains(&q)).cloned()).flatten();
             PersonSuggestion { name: p.name, email: p.email, alias, source: "people".into() }
         })
         .collect();
@@ -798,8 +780,7 @@ pub fn suggest_people(state: State<AppState>, query: String) -> CmdResult<Vec<Pe
         if out.len() >= LIMIT {
             break;
         }
-        let matches = name.to_lowercase().contains(&q)
-            || email.as_deref().map(|e| e.to_lowercase().contains(&q)).unwrap_or(false);
+        let matches = name.to_lowercase().contains(&q) || email.as_deref().map(|e| e.to_lowercase().contains(&q)).unwrap_or(false);
         if matches && !out.iter().any(|o| same_name(&o.name, &name)) {
             out.push(PersonSuggestion { name, email, alias: None, source: "calendar".into() });
         }
@@ -840,7 +821,9 @@ pub async fn calendar_match(state: State<'_, AppState>, meeting_id: String) -> C
                 .filter(|e| !e.attendees.is_empty() && e.start - SLACK_MS <= when && when < e.end)
                 .min_by_key(|e| (e.start - when).abs())
         });
-    let Some(mut event) = pick.cloned() else { return Ok(None) };
+    let Some(mut event) = pick.cloned() else {
+        return Ok(None);
+    };
     // gli invitati come sono in rubrica: «E. Rossi» (o la sua email) è Elena Rossi
     let known = state.db.lock().canonical_people(&event.people).map_err(err)?;
     event.attendees = known.into_iter().map(|(name, _)| name).collect();
@@ -895,7 +878,8 @@ mod privacy_tests {
         for url in ["http://localhost:1234/v1", "http://127.0.0.1:11434/v1", "http://[::1]:8080/v1", "http://ollama.localhost/v1"] {
             assert!(provider_is_local(&provider(ProviderKind::Openai, url)), "{url}");
         }
-        for url in ["https://api.openai.com/v1", "http://192.168.1.20:1234/v1", "http://localhost.example.com/v1", "", "non è un indirizzo"] {
+        for url in ["https://api.openai.com/v1", "http://192.168.1.20:1234/v1", "http://localhost.example.com/v1", "", "non è un indirizzo"]
+        {
             assert!(!provider_is_local(&provider(ProviderKind::Openai, url)), "{url}");
         }
         // Anthropic è sempre online, qualunque indirizzo abbia
@@ -1028,7 +1012,12 @@ pub async fn merge_recordings(state: State<'_, AppState>, meeting_id: String) ->
         return Err(tr("Attendi la fine della registrazione", "Wait for the recording to finish").into());
     }
     let work = state.work();
-    let tool = recordings::ffmpeg().ok_or_else(|| tr("Per unire le registrazioni serve ffmpeg, che su questo computer non c'è", "Merging recordings needs ffmpeg, which isn't on this computer"))?;
+    let tool = recordings::ffmpeg().ok_or_else(|| {
+        tr(
+            "Per unire le registrazioni serve ffmpeg, che su questo computer non c'è",
+            "Merging recordings needs ffmpeg, which isn't on this computer",
+        )
+    })?;
     // solo quelle chiuse e con il file ancora al suo posto, in ordine di tempo
     let mut parts: Vec<Recording> = work
         .db()?
@@ -1118,7 +1107,9 @@ pub(crate) async fn pick_folder(app: &AppHandle, title: &str) -> CmdResult<Optio
     dialog.pick_folder(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     Ok(Some(picked.into_path().map_err(err)?.to_string_lossy().into()))
 }
 
@@ -1166,10 +1157,16 @@ pub async fn refine_transcript(state: State<'_, AppState>, meeting_id: String) -
             return Err(tr("L'affinamento online è spento nelle Impostazioni", "Online refinement is off in Settings").into());
         }
         if meeting.privacy != Privacy::Open {
-            return Err(tr("La privacy di questa nota tiene l'audio su questo computer", "This note's privacy keeps the audio on this computer").into());
+            return Err(tr(
+                "La privacy di questa nota tiene l'audio su questo computer",
+                "This note's privacy keeps the audio on this computer",
+            )
+            .into());
         }
         if db.pending_reviews(&meeting_id).map_err(err)? > 0 {
-            return Err(tr("Ci sono parti da verificare: decidi prima su quelle", "There are parts to review: decide on those first").into());
+            return Err(
+                tr("Ci sono parti da verificare: decidi prima su quelle", "There are parts to review: decide on those first").into()
+            );
         }
         (settings.language, settings.vocabulary)
     };
@@ -1179,7 +1176,11 @@ pub async fn refine_transcript(state: State<'_, AppState>, meeting_id: String) -
         .ok_or(tr("Non c'è audio conservato per questa nota", "There is no kept audio for this note"))?;
     let utterances = gladia::transcribe(&state.http, gladia::BASE_URL, &key, &path, &language, &terms).await.map_err(err)?;
     if utterances.is_empty() {
-        return Err(tr("Gladia non ha trovato parlato nell'audio: la trascrizione locale resta com'è", "Gladia found no speech in the audio: the local transcript is unchanged").into());
+        return Err(tr(
+            "Gladia non ha trovato parlato nell'audio: la trascrizione locale resta com'è",
+            "Gladia found no speech in the audio: the local transcript is unchanged",
+        )
+        .into());
     }
     // l'audio parte dal punto del meeting in cui è cominciata la registrazione conservata:
     // dopo una ripresa non è l'inizio, e ciò che viene prima non va toccato
@@ -1191,7 +1192,9 @@ pub async fn refine_transcript(state: State<'_, AppState>, meeting_id: String) -
         .map_err(err)?
         .iter()
         .filter(|s| s.start_ms < origin)
-        .filter_map(|s| s.source.strip_prefix("Parlante ").or_else(|| s.source.strip_prefix("Speaker ")).and_then(|n| n.parse::<u32>().ok()))
+        .filter_map(|s| {
+            s.source.strip_prefix("Parlante ").or_else(|| s.source.strip_prefix("Speaker ")).and_then(|n| n.parse::<u32>().ok())
+        })
         .max()
         .unwrap_or(0);
     let rows: Vec<(String, i64, i64, String)> = utterances
@@ -1326,11 +1329,7 @@ pub fn save_attachment(state: State<AppState>, name: String, data: String) -> Cm
 
 /// Fa scegliere un file e lo copia tra gli allegati. Ritorna None se la scelta viene annullata.
 #[tauri::command]
-pub async fn pick_attachment(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    images_only: bool,
-) -> CmdResult<Option<attachments::Attachment>> {
+pub async fn pick_attachment(app: AppHandle, state: State<'_, AppState>, images_only: bool) -> CmdResult<Option<attachments::Attachment>> {
     use tauri::Manager;
     use tauri_plugin_dialog::DialogExt;
 
@@ -1349,24 +1348,19 @@ pub async fn pick_attachment(
     dialog.pick_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     let source = picked.into_path().map_err(err)?;
     let data_dir = state.vault_dir();
-    tokio::task::spawn_blocking(move || attachments::import(&data_dir, &source))
-        .await
-        .map_err(err)?
-        .map(Some)
-        .map_err(err)
+    tokio::task::spawn_blocking(move || attachments::import(&data_dir, &source)).await.map_err(err)?.map(Some).map_err(err)
 }
 
 /// Un'immagine allegata come data URL, da mostrare nell'editor.
 #[tauri::command]
 pub async fn read_attachment(state: State<'_, AppState>, path: String) -> CmdResult<String> {
     let data_dir = state.vault_dir();
-    tokio::task::spawn_blocking(move || attachments::image_data_url(&data_dir, &path))
-        .await
-        .map_err(err)?
-        .map_err(err)
+    tokio::task::spawn_blocking(move || attachments::image_data_url(&data_dir, &path)).await.map_err(err)?.map_err(err)
 }
 
 /// Apre un allegato con l'app predefinita per quel tipo di file.
@@ -1391,7 +1385,9 @@ pub async fn link_title(state: State<'_, AppState>, url: String) -> CmdResult<Op
         .header("accept", "text/html")
         .header("user-agent", "Mozilla/5.0 (Macintosh) Granello")
         .timeout(Duration::from_secs(8));
-    let Ok(resp) = request.send().await else { return Ok(None) };
+    let Ok(resp) = request.send().await else {
+        return Ok(None);
+    };
     if !resp.status().is_success() {
         return Ok(None);
     }
@@ -1514,7 +1510,9 @@ pub async fn import_audio(app: AppHandle, state: State<'_, AppState>, meeting_id
     dialog.pick_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(false) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(false);
+    };
     let path = picked.into_path().map_err(err)?;
     log::info!("trascrizione da file per {meeting_id}");
     // caricare il modello e aprire il file può richiedere qualche secondo
@@ -1573,10 +1571,10 @@ pub fn recording_position(state: State<AppState>, meeting_id: String) -> Option<
     s.as_ref().filter(|s| s.meeting_id == meeting_id).and_then(|s| s.position_ms())
 }
 
-/// Comincia ad ascoltare il microfono per dettare una richiesta. Una dettatura già in corso
-/// viene scartata.
+/// Comincia ad ascoltare il microfono per dettare una richiesta o, con `long`, nella nota. Una
+/// dettatura già in corso viene scartata.
 #[tauri::command]
-pub fn dictation_start(state: State<AppState>) -> CmdResult<()> {
+pub fn dictation_start(state: State<AppState>, long: Option<bool>) -> CmdResult<()> {
     let settings = state.main.lock().get_settings().map_err(err)?;
     if !transcribe::model_path(&state.models_dir, &settings.whisper_model).exists() {
         return Err(tr(
@@ -1589,36 +1587,56 @@ pub fn dictation_start(state: State<AppState>) -> CmdResult<()> {
     if let Some(old) = slot.take() {
         std::thread::spawn(move || drop(old.stop()));
     }
-    *slot = Some(audio::Dictation::start(settings.mic_device).map_err(err)?);
+    *slot = Some(audio::Dictation::start(settings.mic_device, long.unwrap_or(false)).map_err(err)?);
     Ok(())
 }
 
-/// Ferma la dettatura e ritorna il testo detto, trascritto in locale. Con `discard` l'audio
-/// viene buttato e torna una stringa vuota.
-#[tauri::command]
-pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -> CmdResult<String> {
-    let Some(dictation) = state.dictation.lock().take() else { return Ok(String::new()) };
+/// Trascrive in locale l'audio di una dettatura, con il vocabolario.
+fn dictation_text(state: &AppState, samples: Vec<f32>) -> CmdResult<impl FnOnce() -> CmdResult<String> + Send + 'static> {
     let (settings, cache) = (state.main.lock().get_settings().map_err(err)?, state.transcribers.clone());
     let model = transcribe::model_path(&state.models_dir, &settings.whisper_model);
-    let discard = discard.unwrap_or(false);
-    tokio::task::spawn_blocking(move || -> CmdResult<String> {
-        let samples = dictation.stop();
+    Ok(move || {
         // meno di tre decimi di secondo: un clic per sbaglio
-        if discard || samples.len() < transcribe::SAMPLE_RATE as usize * 3 / 10 {
+        if samples.len() < transcribe::SAMPLE_RATE as usize * 3 / 10 {
             return Ok(String::new());
         }
         let prompt = vocabulary::whisper_prompt(&[], &settings.vocabulary, "");
         let segments = cache.get(&model).and_then(|t| t.transcribe(&samples, &settings.language, &prompt)).map_err(err)?;
-        let text = segments
-            .iter()
-            .map(|s| s.text.trim())
-            .filter(|t| !transcribe::is_hallucination(t))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let text = segments.iter().map(|s| s.text.trim()).filter(|t| !transcribe::is_hallucination(t)).collect::<Vec<_>>().join(" ");
         Ok(vocabulary::fix(&text, &settings.vocabulary))
     })
-    .await
-    .map_err(err)?
+}
+
+/// Mentre si detta: il testo delle frasi finite da quando lo si è chiesto l'ultima volta (vuoto
+/// se non ce ne sono). La registrazione continua.
+#[tauri::command]
+pub async fn dictation_take(state: State<'_, AppState>) -> CmdResult<String> {
+    // il lucchetto si lascia subito: togliere l'audio è un attimo, trascriverlo no
+    let samples = match state.dictation.lock().as_ref() {
+        Some(d) => d.take_phrase(),
+        None => return Ok(String::new()),
+    };
+    if samples.is_empty() {
+        return Ok(String::new());
+    }
+    let job = dictation_text(&state, samples)?;
+    tokio::task::spawn_blocking(job).await.map_err(err)?
+}
+
+/// Ferma la dettatura e ritorna il testo detto (quello non ancora preso con `dictation_take`),
+/// trascritto in locale. Con `discard` l'audio viene buttato e torna una stringa vuota.
+#[tauri::command]
+pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -> CmdResult<String> {
+    let Some(dictation) = state.dictation.lock().take() else {
+        return Ok(String::new());
+    };
+    if discard.unwrap_or(false) {
+        tokio::task::spawn_blocking(move || drop(dictation.stop())).await.map_err(err)?;
+        return Ok(String::new());
+    }
+    let samples = tokio::task::spawn_blocking(move || dictation.stop()).await.map_err(err)?;
+    let job = dictation_text(&state, samples)?;
+    tokio::task::spawn_blocking(job).await.map_err(err)?
 }
 
 // ---------------- AI ----------------
@@ -1635,8 +1653,12 @@ fn provider_is_local(provider: &Provider) -> bool {
     if provider.kind != ProviderKind::Openai {
         return false;
     }
-    let Ok(url) = reqwest::Url::parse(provider.base_url.trim()) else { return false };
-    let Some(host) = url.host_str() else { return false };
+    let Ok(url) = reqwest::Url::parse(provider.base_url.trim()) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
     let host = host.trim_start_matches('[').trim_end_matches(']');
     host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
@@ -1649,18 +1671,22 @@ pub(crate) fn local_only(db: &Db, meeting: &Meeting) -> CmdResult<Option<String>
     }
     let pending = db.pending_reviews(&meeting.id).map_err(err)?;
     Ok((pending > 0).then(|| {
-        trf!(
-            "Questa nota ha {pending} parti della trascrizione da verificare",
-            "This note has {pending} transcript parts to review"
-        )
+        trf!("Questa nota ha {pending} parti della trascrizione da verificare", "This note has {pending} transcript parts to review")
     }))
 }
 
 /// Il modello da usare per un meeting. Se il meeting chiede un modello locale (`reason`) e
 /// quello scelto non lo è, si ripiega sull'altro modello configurato se è locale; altrimenti
 /// la funzione non è disponibile e l'errore dice perché.
-pub(crate) fn resolve_model_for(state: &AppState, settings: &Settings, which: &ModelRef, reason: Option<String>) -> CmdResult<ResolvedModel> {
-    let Some(reason) = reason else { return resolve_model(state, settings, which) };
+pub(crate) fn resolve_model_for(
+    state: &AppState,
+    settings: &Settings,
+    which: &ModelRef,
+    reason: Option<String>,
+) -> CmdResult<ResolvedModel> {
+    let Some(reason) = reason else {
+        return resolve_model(state, settings, which);
+    };
     let local = [which, &settings.notes_model, &settings.chat_model]
         .into_iter()
         .find(|m| settings.providers.iter().any(|p| p.id == m.provider_id && provider_is_local(p)));
@@ -1674,12 +1700,10 @@ pub(crate) fn resolve_model_for(state: &AppState, settings: &Settings, which: &M
 }
 
 fn resolve_model(state: &AppState, settings: &Settings, which: &ModelRef) -> CmdResult<ResolvedModel> {
-    let provider = settings
-        .providers
-        .iter()
-        .find(|p| p.id == which.provider_id)
-        .cloned()
-        .ok_or(tr("Il provider AI scelto non esiste più: controlla le Impostazioni", "The selected AI provider no longer exists: check Settings"))?;
+    let provider = settings.providers.iter().find(|p| p.id == which.provider_id).cloned().ok_or(tr(
+        "Il provider AI scelto non esiste più: controlla le Impostazioni",
+        "The selected AI provider no longer exists: check Settings",
+    ))?;
     let api_key = secrets::get_api_key(&state.data_dir, &provider.id).map_err(err)?;
     if provider.kind == ProviderKind::Anthropic && api_key.is_none() {
         return Err(trf!("Configura la API key di {} nelle Impostazioni", "Set the {} API key in Settings", provider.name));
@@ -1705,7 +1729,9 @@ impl ResolvedModel {
     /// I server locali troncano in silenzio i prompt più lunghi del contesto: se l'utente
     /// ha indicato la finestra del modello, meglio un errore chiaro di note inventate a metà.
     fn check_context(&self, system: &str, messages: &[llm::Msg]) -> CmdResult<()> {
-        let Some(limit) = self.provider.context_tokens else { return Ok(()) };
+        let Some(limit) = self.provider.context_tokens else {
+            return Ok(());
+        };
         let chars: usize = system.chars().count() + messages.iter().map(|m| m.content.chars().count()).sum::<usize>();
         let estimated = estimate_tokens(chars);
         if estimated > limit as usize {
@@ -1727,12 +1753,7 @@ fn estimate_tokens(chars: usize) -> usize {
 }
 
 #[tauri::command]
-pub async fn enhance_notes(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    meeting_id: String,
-    stream_id: String,
-) -> CmdResult<String> {
+pub async fn enhance_notes(app: AppHandle, state: State<'_, AppState>, meeting_id: String, stream_id: String) -> CmdResult<String> {
     // registrata subito: «Interrompi» premuto mentre si prepara la richiesta vale anche lui
     let guard = StreamGuard::new(&state, &stream_id);
     let work = state.work();
@@ -1744,7 +1765,11 @@ pub async fn enhance_notes(
         let meeting = db.with_groups(meeting).map_err(err)?;
         let segments = db.segments(&meeting_id).map_err(err)?;
         if meeting.notes_md.trim().is_empty() && segments.is_empty() {
-            return Err(tr("Non c'è niente da arricchire: scrivi qualcosa o avvia la registrazione", "There is nothing to enhance: write something or start recording").into());
+            return Err(tr(
+                "Non c'è niente da arricchire: scrivi qualcosa o avvia la registrazione",
+                "There is nothing to enhance: write something or start recording",
+            )
+            .into());
         }
         let template = meeting
             .template_id
@@ -1757,14 +1782,9 @@ pub async fn enhance_notes(
     };
     let messages = [llm::Msg::user(user)];
     model.check_context(&system, &messages)?;
-    let done = llm::stream_message(
-        &state.llm_http,
-        &model.request(&system, &messages, ENHANCE_MAX_TOKENS, false),
-        &guard.cancel,
-        |d| {
-            let _ = app.emit("llm-delta", DeltaEvent { stream_id: &stream_id, delta: d });
-        },
-    )
+    let done = llm::stream_message(&state.llm_http, &model.request(&system, &messages, ENHANCE_MAX_TOKENS, false), &guard.cancel, |d| {
+        let _ = app.emit("llm-delta", DeltaEvent { stream_id: &stream_id, delta: d });
+    })
     .await
     .map_err(err)?;
     drop(guard);
@@ -1831,11 +1851,7 @@ pub async fn fill_moments(state: State<'_, AppState>, meeting_id: String, moment
     // i momenti sono di un meeting del vault in cui è partita la richiesta
     work.check()?;
     let texts = prompts::parse_moments(&done.text, asked.len());
-    Ok(asked
-        .into_iter()
-        .zip(texts)
-        .filter_map(|((ms, _), text)| text.map(|text| MomentFill { ms, text }))
-        .collect())
+    Ok(asked.into_iter().zip(texts).filter_map(|((ms, _), text)| text.map(|text| MomentFill { ms, text })).collect())
 }
 
 /// Una richiesta dell'editor all'AI: una domanda sul meeting, un blocco da creare o modificare,
@@ -1929,6 +1945,119 @@ pub async fn ai_assist(state: State<'_, AppState>, request: AssistRequest) -> Cm
     Ok(text)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteRequest {
+    meeting_id: String,
+    instruction: String,
+    /// Le note come sono ora nell'editor: quelle salvate possono essere indietro di un istante.
+    notes: String,
+    /// Il testo selezionato nelle note, se la richiesta è su quello.
+    selection: Option<String>,
+    /// La trascrizione (e con lei le note AI) va al modello solo se l'utente la lascia attiva.
+    transcript: bool,
+}
+
+#[derive(serde::Serialize)]
+pub struct WriteResult {
+    action: prompts::WriteAction,
+    text: String,
+}
+
+/// I messaggi precedenti che il modello rivede: bastano gli ultimi, il resto è già nelle note.
+const WRITE_HISTORY: usize = 12;
+/// Una richiesta vecchia lunga (di solito testo incollato) si rivede solo in parte.
+const WRITE_HISTORY_CHARS: usize = 600;
+/// Una risposta vecchia in chat si rivede quasi tutta: le domande dopo spesso la riprendono.
+const WRITE_REPLY_CHARS: usize = 4000;
+
+/// L'assistente AI di una nota: trasforma testo incollato in appunti ordinati, crea tabelle e
+/// liste, sistema le note o la selezione, risponde alle domande sul meeting. La conversazione si
+/// salva come la chat della nota (scope = id del meeting); il testo per le note lo mette nelle
+/// note l'interfaccia, dove si annulla con ⌘Z come ogni altra modifica.
+#[tauri::command]
+pub async fn write_notes(app: AppHandle, state: State<'_, AppState>, request: WriteRequest, stream_id: String) -> CmdResult<WriteResult> {
+    let guard = StreamGuard::new(&state, &stream_id);
+    let WriteRequest { meeting_id, instruction, notes, selection, transcript } = request;
+    let instruction = instruction.trim().to_string();
+    if instruction.is_empty() {
+        return Err(tr("Scrivi cosa ti serve, o incolla il testo da sistemare", "Write what you need, or paste the text to tidy up").into());
+    }
+    let work = state.work();
+    let (model, system, history, user_msg_id, private) = {
+        let db = work.db()?;
+        let settings = state.main.lock().get_settings().map_err(err)?;
+        let meeting = db.get_meeting(&meeting_id).map_err(err)?.ok_or(tr("Nota non trovata", "Note not found"))?;
+        // i gruppi per nome e dimensione, mai i loro membri
+        let meeting = db.with_groups(meeting).map_err(err)?;
+        // anche senza trascrizione le note sono contenuto del meeting: vale il vincolo del modello locale
+        let model = resolve_model_for(&state, &settings, &settings.chat_model, local_only(&db, &meeting)?)?;
+        let transcript =
+            if transcript { Some(prompts::transcript_text(&db.segments(&meeting_id).map_err(err)?, &settings.user_name)) } else { None };
+        let system = prompts::write_system(&meeting, &settings.vocabulary, transcript.as_deref());
+        let history = db.chat_history(&meeting_id).map_err(err)?;
+        // la conversazione resta sul Mac se ha letto (ora o prima) una nota blindata
+        let private = db.chat_is_private(&meeting_id).map_err(err)?;
+        let user_msg = db.add_chat_message_as(&meeting_id, "user", &instruction, private).map_err(err)?;
+        (model, system, history, user_msg.id, private)
+    };
+    let skip = history.len().saturating_sub(WRITE_HISTORY);
+    let mut messages: Vec<llm::Msg> = history
+        .into_iter()
+        .skip(skip)
+        .map(|m| {
+            if m.role == "user" {
+                llm::Msg::user(truncate_chars(m.content.trim(), WRITE_HISTORY_CHARS))
+            } else {
+                let (action, text) = prompts::write_parse_stored(&m.content);
+                llm::Msg::assistant(prompts::write_history_reply(action, &truncate_chars(text, WRITE_REPLY_CHARS)))
+            }
+        })
+        .collect();
+    // la conversazione deve iniziare con un messaggio "user"
+    while messages.first().is_some_and(|m| m.role != "user") {
+        messages.remove(0);
+    }
+    messages.push(llm::Msg::user(prompts::write_user(&notes, selection.as_deref(), &instruction)));
+    let forget = |e: String| -> String {
+        // la richiesta senza risposta non resta nella conversazione: l'interfaccia la rimette nel campo
+        if let Ok(db) = work.db() {
+            let _ = db.delete_chat_message(user_msg_id);
+        }
+        e
+    };
+    model.check_context(&system, &messages).map_err(forget)?;
+    let done = llm::stream_message(
+        &state.llm_http,
+        // il sistema (con la trascrizione, se c'è) resta uguale tra una richiesta e l'altra
+        &model.request(&system, &messages, ENHANCE_MAX_TOKENS, true),
+        &guard.cancel,
+        |d| {
+            let _ = app.emit("llm-delta", DeltaEvent { stream_id: &stream_id, delta: d });
+        },
+    )
+    .await
+    .map_err(|e| forget(err(e)))?;
+    drop(guard);
+    if done.truncated {
+        return Err(forget(
+            tr(
+                "La risposta dell'AI si è interrotta prima della fine e non è stata messa nelle note. Chiedi un pezzo alla volta.",
+                "The AI's answer was cut off and was not added to the notes. Ask for one part at a time.",
+            )
+            .into(),
+        ));
+    }
+    let (action, text) = prompts::parse_write(&done.text);
+    if text.is_empty() {
+        return Err(forget(tr("L'AI non ha risposto. Riprova.", "The AI gave no answer. Try again.").into()));
+    }
+    // il testo va nelle note (e nella conversazione) di un meeting del vault in cui è partita la richiesta
+    work.check()?;
+    work.db()?.add_chat_message_as(&meeting_id, "assistant", &prompts::write_stored(action, &text), private).map_err(err)?;
+    Ok(WriteResult { action, text })
+}
+
 /// Fa proporre all'AI un template descritto a parole, partendo da quello che l'utente sta
 /// scrivendo. Non salva nulla: i campi li riempie l'interfaccia e l'utente decide se salvare.
 /// La richiesta non contiene meeting, quindi va al modello delle note anche se è online.
@@ -2005,7 +2134,8 @@ fn truncate_chars(s: &str, max: usize) -> String {
     out
 }
 
-/// `scope`: "global" per tutti i meeting, altrimenti l'id del meeting.
+/// La chat su tutte le note (`scope` "global"). Sulla singola nota risponde l'assistente
+/// (`write_notes`), che salva la conversazione con lo scope = id del meeting.
 #[tauri::command]
 pub async fn chat(
     app: AppHandle,
@@ -2026,7 +2156,14 @@ pub async fn chat(
         let settings = state.main.lock().get_settings().map_err(err)?;
         // la conversazione resta sul Mac se ha letto (ora o prima) una nota blindata
         let mut private = db.chat_is_private(&scope).map_err(err)?;
-        let (model, system) = if scope == "global" {
+        if scope != "global" {
+            return Err(tr(
+                "Le domande su una nota si fanno all'assistente sotto le note",
+                "Ask about a note with the assistant under its notes",
+            )
+            .into());
+        }
+        let (model, system) = {
             let model = resolve_model(&state, &settings, &settings.chat_model)?;
             let online = !provider_is_local(&model.provider);
             let meetings = db.relevant_meetings(&question, 8).map_err(err)?;
@@ -2047,13 +2184,6 @@ pub async fn chat(
                 return Err(tr("Non ci sono ancora note su cui fare domande", "There are no notes to ask about yet").into());
             }
             (model, prompts::chat_system_global(&with_tr))
-        } else {
-            let m = db.get_meeting(&scope).map_err(err)?.ok_or(tr("Nota non trovata", "Note not found"))?;
-            // i gruppi per nome e dimensione, mai i loro membri
-            let m = db.with_groups(m).map_err(err)?;
-            let model = resolve_model_for(&state, &settings, &settings.chat_model, local_only(&db, &m)?)?;
-            let segs = db.segments(&scope).map_err(err)?;
-            (model, prompts::chat_system_meeting(&m, &segs, &settings.user_name, &settings.vocabulary))
         };
         let history = db.chat_history(&scope).map_err(err)?;
         let user_msg = db.add_chat_message_as(&scope, "user", &question, private).map_err(err)?;
@@ -2061,10 +2191,8 @@ pub async fn chat(
     };
     // ultimi 20 messaggi come contesto conversazionale
     let skip = history.len().saturating_sub(20);
-    let mut msgs: Vec<llm::Msg> = history
-        .drain(skip..)
-        .map(|m| if m.role == "user" { llm::Msg::user(m.content) } else { llm::Msg::assistant(m.content) })
-        .collect();
+    let mut msgs: Vec<llm::Msg> =
+        history.drain(skip..).map(|m| if m.role == "user" { llm::Msg::user(m.content) } else { llm::Msg::assistant(m.content) }).collect();
     // la conversazione deve iniziare con un messaggio "user"
     while msgs.first().map(|m| m.role != "user").unwrap_or(false) {
         msgs.remove(0);
@@ -2077,9 +2205,8 @@ pub async fn chat(
     }
     let answer = llm::stream_message(
         &state.llm_http,
-        // sul singolo meeting il contesto resta identico tra una domanda e l'altra:
-        // con la cache le domande successive costano e aspettano molto meno
-        &model.request(&system, &msgs, CHAT_MAX_TOKENS, scope != "global"),
+        // i meeting pertinenti cambiano a ogni domanda: la cache non servirebbe
+        &model.request(&system, &msgs, CHAT_MAX_TOKENS, false),
         &guard.cancel,
         |d| {
             let _ = app.emit("llm-delta", DeltaEvent { stream_id: &stream_id, delta: d });
@@ -2218,7 +2345,9 @@ pub fn system_time_format() -> SystemTime {
 /// Le note AI sono utilizzabili? (provider esistente e, se serve, chiave presente)
 #[tauri::command]
 pub fn ai_ready(state: State<AppState>) -> bool {
-    let Ok(settings) = state.main.lock().get_settings() else { return false };
+    let Ok(settings) = state.main.lock().get_settings() else {
+        return false;
+    };
     resolve_model(&state, &settings, &settings.notes_model).is_ok()
 }
 
@@ -2239,7 +2368,9 @@ pub async fn list_provider_models(state: State<'_, AppState>, provider: Provider
         }
         ProviderKind::Openai => {
             if !(base.starts_with("http://") || base.starts_with("https://")) {
-                return Err(tr("L'indirizzo deve iniziare con http:// o https://", "The address must start with http:// or https://").into());
+                return Err(
+                    tr("L'indirizzo deve iniziare con http:// o https://", "The address must start with http:// or https://").into()
+                );
             }
             let r = state.http.get(format!("{base}/models"));
             match key {
@@ -2261,11 +2392,10 @@ pub async fn list_provider_models(state: State<'_, AppState>, provider: Provider
             code => trf!("Il server ha risposto {code}", "The server answered {code}"),
         });
     }
-    let body: serde_json::Value = resp.json().await.map_err(|_| tr("Risposta non valida dal server", "Invalid response from the server").to_string())?;
-    let mut models: Vec<String> = body["data"]
-        .as_array()
-        .map(|a| a.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect())
-        .unwrap_or_default();
+    let body: serde_json::Value =
+        resp.json().await.map_err(|_| tr("Risposta non valida dal server", "Invalid response from the server").to_string())?;
+    let mut models: Vec<String> =
+        body["data"].as_array().map(|a| a.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect()).unwrap_or_default();
     models.sort();
     models.dedup();
     Ok(models)
@@ -2302,8 +2432,8 @@ pub fn has_api_key(state: State<AppState>, provider_id: String) -> bool {
 
 #[tauri::command]
 pub fn set_api_key(state: State<AppState>, provider_id: String, key: String) -> CmdResult<()> {
-    let known = provider_id == gladia::KEY_ID
-        || state.main.lock().get_settings().map_err(err)?.providers.iter().any(|p| p.id == provider_id);
+    let known =
+        provider_id == gladia::KEY_ID || state.main.lock().get_settings().map_err(err)?.providers.iter().any(|p| p.id == provider_id);
     if !known {
         return Err(tr("Salva il provider prima di impostare la chiave", "Save the provider before setting its key").into());
     }
@@ -2377,12 +2507,8 @@ async fn download(app: &AppHandle, state: &AppState, name: &str) -> CmdResult<()
 
 async fn download_to(app: &AppHandle, state: &AppState, name: &str, part: &std::path::Path) -> CmdResult<()> {
     use tokio::io::AsyncWriteExt;
-    let resp = state
-        .http
-        .get(transcribe::model_url(name))
-        .send()
-        .await
-        .map_err(|e| trf!("Download fallito: {e}", "Download failed: {e}"))?;
+    let resp =
+        state.http.get(transcribe::model_url(name)).send().await.map_err(|e| trf!("Download fallito: {e}", "Download failed: {e}"))?;
     if !resp.status().is_success() {
         return Err(trf!("Download fallito: {}", "Download failed: {}", resp.status()));
     }
@@ -2397,7 +2523,9 @@ async fn download_to(app: &AppHandle, state: &AppState, name: &str, part: &std::
         if !checked_magic && !chunk.is_empty() {
             // un captive portal o una pagina di errore non sono un modello
             if !transcribe::looks_like_ggml(&chunk) {
-                return Err(tr("Il file scaricato non è un modello Whisper valido", "The downloaded file is not a valid Whisper model").into());
+                return Err(
+                    tr("Il file scaricato non è un modello Whisper valido", "The downloaded file is not a valid Whisper model").into()
+                );
             }
             checked_magic = true;
         }
@@ -2405,10 +2533,7 @@ async fn download_to(app: &AppHandle, state: &AppState, name: &str, part: &std::
         downloaded += chunk.len() as u64;
         if last_emit.elapsed() > Duration::from_millis(250) {
             last_emit = Instant::now();
-            let _ = app.emit(
-                "model-download",
-                DownloadEvent { name: name.into(), downloaded, total, done: false },
-            );
+            let _ = app.emit("model-download", DownloadEvent { name: name.into(), downloaded, total, done: false });
         }
     }
     file.flush().await.map_err(err)?;
@@ -2437,15 +2562,10 @@ pub async fn refresh_calendar(state: &AppState, force: bool) -> CmdResult<bool> 
         .feeds
         .iter()
         .enumerate()
-        .filter(|(_, f)| {
-            f.enabled
-                && !hidden.contains(&f.id)
-                && (force || f.fetched_at.map(|t| t.elapsed() > CAL_TTL).unwrap_or(true))
-        })
+        .filter(|(_, f)| f.enabled && !hidden.contains(&f.id) && (force || f.fetched_at.map(|t| t.elapsed() > CAL_TTL).unwrap_or(true)))
         .map(|(i, f)| (i, f.url.clone()))
         .collect();
-    let results =
-        futures_util::future::join_all(stale.iter().map(|(_, url)| calendar::fetch_ics(&state.http, url))).await;
+    let results = futures_util::future::join_all(stale.iter().map(|(_, url)| calendar::fetch_ics(&state.http, url))).await;
     let mut downloaded = false;
     for ((i, _), result) in stale.into_iter().zip(results) {
         let feed = &mut cache.feeds[i];
@@ -2476,11 +2596,8 @@ fn hidden_calendars(state: &AppState) -> Vec<String> {
 pub async fn current_events(state: &AppState) -> Vec<CalendarEvent> {
     let now = chrono::Utc::now();
     let hidden = hidden_calendars(state);
-    let mut events = state.calendar.lock().await.events_between(
-        now - chrono::Duration::hours(12),
-        now + chrono::Duration::days(7),
-        &hidden,
-    );
+    let mut events =
+        state.calendar.lock().await.events_between(now - chrono::Duration::hours(12), now + chrono::Duration::days(7), &hidden);
     let db = state.db.lock();
     for e in events.iter_mut() {
         e.meeting_id = db.meeting_for_event(&e.id).ok().flatten();
@@ -2533,9 +2650,7 @@ mod tests {
     fn ics(events: &[(&str, &str, &str)]) -> String {
         let mut s = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
         for (uid, title, start) in events {
-            s.push_str(&format!(
-                "BEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{title}\r\nDTSTART:{start}\r\nDURATION:PT30M\r\nEND:VEVENT\r\n"
-            ));
+            s.push_str(&format!("BEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{title}\r\nDTSTART:{start}\r\nDURATION:PT30M\r\nEND:VEVENT\r\n"));
         }
         s.push_str("END:VCALENDAR\r\n");
         s

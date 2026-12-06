@@ -23,7 +23,8 @@ import TranscriptPanel from "./TranscriptPanel";
 import Recordings from "./Recordings";
 import PrivacyIcon, { privacyHint, privacyLabel } from "./PrivacyIcon";
 import PinIcon from "./PinIcon";
-import ChatPanel from "./ChatPanel";
+import NotesAssistant from "./NotesAssistant";
+import NoteDictation from "./NoteDictation";
 import ProjectDialog, { ProjectDot, projectColor } from "./ProjectDialog";
 import { projectOptions } from "../tree";
 import { dayLabel, longWhen, mmss, sameDay, shortWhen, time } from "../format";
@@ -69,7 +70,11 @@ interface Props {
 const NEW_PROJECT = "+new";
 
 type Tab = "notes" | "enhanced";
-type Side = "none" | "transcript" | "chat";
+type Side = "none" | "transcript";
+
+/** L'assistente AI sotto le note è aperto o chiuso: la scelta vale per tutte le note e resta. */
+const ASSISTANT_KEY = "granello.assistant.open";
+const assistantWasOpen = () => localStorage.getItem(ASSISTANT_KEY) !== "0";
 
 /**
  * Il pannello di destra si apre sempre sulla trascrizione: lo spazio per le note basta anche
@@ -236,6 +241,14 @@ export default function MeetingView({
   const [transcriptFocus, setTranscriptFocus] = useState<{ ms: number } | null>(null);
   // l'editor delle note, quando è a schermo: i momenti segnati vanno lì
   const notesEditor = useRef<Editor | null>(null);
+  // anche come stato: l'assistente di scrittura deve sapere quando l'editor c'è
+  const [notesEd, setNotesEd] = useState<Editor | null>(null);
+  const [assistantOpen, setAssistantOpenState] = useState(assistantWasOpen);
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const setAssistantOpen = useCallback((open: boolean) => {
+    localStorage.setItem(ASSISTANT_KEY, open ? "1" : "0");
+    setAssistantOpenState(open);
+  }, []);
   const notesRef = useRef("");
   const enhancedEditor = useRef<Editor | null>(null);
   const [userName, setUserName] = useState("");
@@ -930,13 +943,30 @@ export default function MeetingView({
     </button>
   );
 
-  // la chat si apre da sotto; richiudendola si torna alla trascrizione
-  const chatButton = (
+  // l'assistente AI si apre e si chiude dall'angolo in basso a destra; dalle note AI riporta alle tue note
+  const assistantButton = (
     <button
-      className={"btn small ghost" + (side === "chat" ? " on" : "")}
-      onClick={() => setSide(side === "chat" ? "transcript" : "chat")}
+      type="button"
+      className={
+        "ai-toggle" + (assistantOpen && tab === "notes" ? " on" : "") + (assistantBusy ? " busy" : "")
+      }
+      onClick={() => {
+        if (tab !== "notes") {
+          setTab("notes");
+          setAssistantOpen(true);
+        } else setAssistantOpen(!assistantOpen);
+      }}
+      aria-pressed={assistantOpen && tab === "notes"}
+      aria-label={assistantOpen && tab === "notes" ? t("Chiudi l'assistente AI") : t("Apri l'assistente AI")}
+      title={
+        assistantBusy
+          ? t("L'AI sta scrivendo…")
+          : assistantOpen && tab === "notes"
+            ? t("Chiudi l'assistente AI (⌘J per tornare al campo)")
+            : t("Assistente AI: scrive nelle note e risponde sulla nota (⌘J)")
+      }
     >
-      {sparkle(t("✦ Chiedi"))}
+      <Sparkles />
     </button>
   );
 
@@ -1347,7 +1377,10 @@ export default function MeetingView({
               placeholder={t(
                 "Scrivi i punti importanti, al resto pensa la trascrizione. Digita / per i comandi.",
               )}
-              onEditor={(editor) => (notesEditor.current = editor)}
+              onEditor={(editor) => {
+                notesEditor.current = editor;
+                setNotesEd(editor);
+              }}
               onChange={setNotes}
             />
           )}
@@ -1366,6 +1399,19 @@ export default function MeetingView({
               />
             ))}
         </div>
+
+        <NotesAssistant
+          key={id}
+          meetingId={id}
+          editor={notesEd}
+          notes={meeting.notesMd}
+          transcriptCount={segments.length}
+          open={assistantOpen}
+          onOpenChange={setAssistantOpen}
+          active={tab === "notes"}
+          onBusy={setAssistantBusy}
+          toast={toast}
+        />
 
         {isRecording && (meeting.attendees.length > 0 || floor.length > 0) && (
           <SpeakerStrip
@@ -1467,7 +1513,10 @@ export default function MeetingView({
               {quoteButton}
             </>
           )}
-          {side === "none" && chatButton}
+          <NoteDictation
+            fallback={() => (tabRef.current === "enhanced" ? enhancedEditor.current : notesEditor.current)}
+          />
+          {assistantButton}
         </footer>
         {side === "none" && sidebarToggle}
       </div>
@@ -1476,53 +1525,35 @@ export default function MeetingView({
         <aside className="side-panel">
           <div className="side-panel-head">
             <strong>
-              {side === "transcript"
-                ? segments.length
-                  ? t("Trascrizione ({n})", { n: segments.length })
-                  : t("Trascrizione")
-                : t("Chiedi su questa nota")}
+              {segments.length ? t("Trascrizione ({n})", { n: segments.length }) : t("Trascrizione")}
             </strong>
             {sidebarToggle}
           </div>
           {/* l'audio salvato di questo meeting, se c'è: si riascolta accanto alla trascrizione */}
-          {side === "transcript" && <Recordings meetingId={id} version={recVersion} toast={toast} />}
-          {side === "transcript" ? (
-            <TranscriptPanel
-              segments={segments}
-              live={isRecording}
-              importing={isImporting}
-              focus={transcriptFocus}
-              onQuote={addQuote}
-              onRedact={redact}
-              onReview={review}
-              onRename={renameSpeaker}
-              privacy={meeting.privacy}
-              people={[...meeting.attendees, ...floor]}
-              onAssign={assignSpeaker}
-              onCorrect={correctTranscript}
-              kept={keptAudio && !inSession ? { refining, refine, discard: discardAudio } : null}
-            />
-          ) : (
-            <ChatPanel
-              scope={id}
-              toast={toast}
-              suggestions={[
-                t("Scrivi una email di follow-up"),
-                t("Quali sono le azioni e chi le fa?"),
-                t("Cosa non è stato deciso?"),
-              ]}
-            />
-          )}
+          <Recordings meetingId={id} version={recVersion} toast={toast} />
+          <TranscriptPanel
+            segments={segments}
+            live={isRecording}
+            importing={isImporting}
+            focus={transcriptFocus}
+            onQuote={addQuote}
+            onRedact={redact}
+            onReview={review}
+            onRename={renameSpeaker}
+            privacy={meeting.privacy}
+            people={[...meeting.attendees, ...floor]}
+            onAssign={assignSpeaker}
+            onCorrect={correctTranscript}
+            kept={keptAudio && !inSession ? { refining, refine, discard: discardAudio } : null}
+          />
           <footer className="recbar side-foot">
             {/* mentre si registra: segnare il momento e citare l'ultima frase, accanto alla trascrizione */}
             {isRecording && (
               <>
                 {markButton}
                 {quoteButton}
-                <div className="spacer" />
               </>
             )}
-            {chatButton}
           </footer>
         </aside>
       )}

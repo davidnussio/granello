@@ -137,11 +137,7 @@ fn parse_events(ics: &str) -> Vec<RawEvent> {
 }
 
 fn unescape(s: &str) -> String {
-    s.replace("\\n", "\n")
-        .replace("\\N", "\n")
-        .replace("\\,", ",")
-        .replace("\\;", ";")
-        .replace("\\\\", "\\")
+    s.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -174,11 +170,7 @@ fn parse_dt(p: &Prop) -> Option<(DateTime<Utc>, Zone, NaiveDateTime)> {
 }
 
 fn parse_dt_list(p: &Prop) -> Vec<DateTime<Utc>> {
-    p.value
-        .split(',')
-        .filter_map(|v| parse_dt(&Prop { params: p.params.clone(), value: v.to_string() }))
-        .map(|(u, _, _)| u)
-        .collect()
+    p.value.split(',').filter_map(|v| parse_dt(&Prop { params: p.params.clone(), value: v.to_string() })).map(|(u, _, _)| u).collect()
 }
 
 fn parse_duration(s: &str) -> Option<Duration> {
@@ -211,9 +203,7 @@ fn parse_duration(s: &str) -> Option<Duration> {
 
 /// Un invitato che non è una persona: una mailing list (`CUTYPE=GROUP`), una sala o un oggetto.
 fn not_a_person(a: &Prop) -> bool {
-    a.params
-        .get("CUTYPE")
-        .is_some_and(|t| ["GROUP", "RESOURCE", "ROOM"].iter().any(|k| t.eq_ignore_ascii_case(k)))
+    a.params.get("CUTYPE").is_some_and(|t| ["GROUP", "RESOURCE", "ROOM"].iter().any(|k| t.eq_ignore_ascii_case(k)))
 }
 
 /// Gli indirizzi di tutti gli invitati, minuscoli, comprese le mailing list.
@@ -234,12 +224,7 @@ fn attendee_pairs(e: &RawEvent) -> Vec<(String, Option<String>)> {
     let mut out: Vec<(String, Option<String>)> = Vec::new();
     for a in e.all("ATTENDEE").iter().filter(|a| !not_a_person(a)) {
         let email = a.value.trim().trim_start_matches("mailto:").trim_start_matches("MAILTO:");
-        let name = a
-            .params
-            .get("CN")
-            .cloned()
-            .filter(|cn| !cn.is_empty() && cn != email)
-            .unwrap_or_else(|| email.to_string());
+        let name = a.params.get("CN").cloned().filter(|cn| !cn.is_empty() && cn != email).unwrap_or_else(|| email.to_string());
         if !name.is_empty() && !out.iter().any(|(n, _)| *n == name) {
             out.push((name, Some(email.to_string()).filter(|e| e.contains('@'))));
         }
@@ -280,8 +265,12 @@ pub fn events_between(ics: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<
         if e.first("STATUS").map(|s| s.value.eq_ignore_ascii_case("CANCELLED")).unwrap_or(false) {
             continue;
         }
-        let Some(dtstart) = e.first("DTSTART") else { continue };
-        let Some((start, zone, naive)) = parse_dt(dtstart) else { continue }; // tutto il giorno
+        let Some(dtstart) = e.first("DTSTART") else {
+            continue;
+        };
+        let Some((start, zone, naive)) = parse_dt(dtstart) else {
+            continue;
+        }; // tutto il giorno
         let uid = e.first("UID").map(|u| u.value.clone()).unwrap_or_default();
         let dur = e
             .first("DTEND")
@@ -301,12 +290,7 @@ pub fn events_between(ics: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<
 
         let starts: Vec<DateTime<Utc>> = match e.first("RRULE") {
             Some(rule) if e.first("RECURRENCE-ID").is_none() => {
-                let exdates: HashSet<i64> = e
-                    .all("EXDATE")
-                    .iter()
-                    .flat_map(parse_dt_list)
-                    .map(|d| d.timestamp())
-                    .collect();
+                let exdates: HashSet<i64> = e.all("EXDATE").iter().flat_map(parse_dt_list).map(|d| d.timestamp()).collect();
                 let skip = overridden.get(&uid);
                 expand_rrule(&rule.value, start, zone, naive, from - dur, to)
                     .into_iter()
@@ -361,9 +345,7 @@ fn expand_rrule(
             return vec![start];
         }
     };
-    let set = set
-        .after(from.with_timezone(&rrule::Tz::UTC))
-        .before(to.with_timezone(&rrule::Tz::UTC));
+    let set = set.after(from.with_timezone(&rrule::Tz::UTC)).before(to.with_timezone(&rrule::Tz::UTC));
     set.all(500).dates.into_iter().map(|d| d.with_timezone(&Utc)).collect()
 }
 
@@ -408,12 +390,7 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
         let ev = events_between(ICS, from, to);
         let titles: Vec<(&str, String)> = ev
             .iter()
-            .map(|e| {
-                (
-                    e.title.as_str(),
-                    DateTime::from_timestamp_millis(e.start).unwrap().format("%m-%d %H:%M").to_string(),
-                )
-            })
+            .map(|e| (e.title.as_str(), DateTime::from_timestamp_millis(e.start).unwrap().format("%m-%d %H:%M").to_string()))
             .collect();
         // lun 9 (08:15 UTC), [mer 11 escluso], lun 16 spostato alle 13:00 UTC, mer 18, call delle 13:00
         assert_eq!(

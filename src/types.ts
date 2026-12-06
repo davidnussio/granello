@@ -237,6 +237,19 @@ export interface ChatMessage {
   createdAt: number;
 }
 
+/** Cosa fare con il testo dell'assistente di scrittura delle note. */
+export type WriteAction = "insert" | "replace" | "reply";
+
+export interface WriteRequest {
+  meetingId: string;
+  instruction: string;
+  /** Le note come sono ora nell'editor. */
+  notes: string;
+  selection: string | null;
+  /** La trascrizione (e con lei le note AI) va al modello solo se è attiva. */
+  transcript: boolean;
+}
+
 export interface Provider {
   id: string;
   name: string;

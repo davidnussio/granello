@@ -152,12 +152,8 @@ fn c_priv_02_logs_never_contain_content_keys_or_calendar_urls() {
 
     // un calendario che non risponde: l'indirizzo iCal è segreto
     let mut settings = state.main.lock().get_settings().unwrap();
-    settings.calendars = vec![Calendar {
-        id: "cal".into(),
-        name: "Lavoro".into(),
-        url: format!("http://127.0.0.1:9/{SECRET}.ics"),
-        enabled: true,
-    }];
+    settings.calendars =
+        vec![Calendar { id: "cal".into(), name: "Lavoro".into(), url: format!("http://127.0.0.1:9/{SECRET}.ics"), enabled: true }];
     state.main.lock().save_settings(&settings).unwrap();
     let _ = tauri::async_runtime::block_on(crate::commands::refresh_calendar(&state, true));
     let cache = tauri::async_runtime::block_on(state.calendar.lock());
@@ -252,8 +248,7 @@ fn c_vault_01_a_long_job_never_writes_into_another_vault() {
     {
         let mut current = state.db.lock();
         *current = other;
-        *state.vault.write() =
-            crate::vaults::Open { id: "altro".into(), dir: other_dir.clone(), min_privacy: Privacy::Open, lock: None };
+        *state.vault.write() = crate::vaults::Open { id: "altro".into(), dir: other_dir.clone(), min_privacy: Privacy::Open, lock: None };
     }
 
     assert!(work.db().is_err(), "il lavoro ha scritto nel vault sbagliato");

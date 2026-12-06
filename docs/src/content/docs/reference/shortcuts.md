@@ -24,6 +24,8 @@ description: The shortcuts of Granello, in the app, in a note and in the Library
 | `-` + space | Bullet list |
 | `1.` + space | Numbered list |
 | ⇧⌘M | Mark this moment, while recording |
+| ⇧⌘D | [Dictate into the note](/reference/slash-commands/#dictate-into-the-note); again, or Esc, to stop |
+| ⌘J | Open the [AI assistant](/guides/notes/#ai-assistant), then move between the note and its field |
 
 ## In find and replace
 

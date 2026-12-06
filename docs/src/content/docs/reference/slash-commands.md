@@ -263,6 +263,12 @@ Markdown: `::: ai Request` … `:::`.
 
 ![An AI block: a question about the client's objections and three answers](../../../assets/shots/en/commands/ask-ai.webp)
 
+### Dictate into the note
+
+Write by speaking, also with ⇧⌘D. The text comes in at the cursor one sentence at a time, at every pause, while a red dot blinks in the bar at the bottom of the note with the elapsed time. **■ Stop**, Esc or ⇧⌘D again stop it and write the last sentence. The audio is transcribed on your Mac with the transcription model and is not saved. While you record a meeting, what you dictate also ends up in its transcript, because the microphone hears it.
+
+Markdown: plain text.
+
 ## Tools
 
 Polls, kanban boards, timelines, pros and cons, decision matrices and diagrams have a **✦** button that creates or edits the block from a request written in your words. Like every AI feature, it sends the notes and the transcript to your provider.

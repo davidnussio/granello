@@ -16,7 +16,7 @@ Granello is built so that what is said in a conversation stays yours. This page 
 
 | What | When | How to prevent it |
 | --- | --- | --- |
-| Notes and transcript, as text | You generate AI notes, ask the chat or use ✦ in the editor, with an online AI provider | Use a [local provider](/privacy/local-models/), or set the note to [hardened](/privacy/levels/) |
+| Notes and transcript, as text | You generate AI notes, ask the chat, use ✦ in the editor or the AI assistant, with an online AI provider | Use a [local provider](/privacy/local-models/), or set the note to [hardened](/privacy/levels/) |
 | A template you describe to the AI, with its current fields | You use **Set up with AI** in a template, with an online AI provider | Use a [local provider](/privacy/local-models/) for AI notes |
 | The recorded audio | Only with **online transcription** turned on, and only when you press *Refine online* on that note | Leave the option off (the default), or set the note to local audio or hardened |
 | The address of a link | You create a link preview: the linked page is asked for its title, once | Do not create link previews |

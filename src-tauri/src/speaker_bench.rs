@@ -93,7 +93,15 @@ fn load(dir: &Path) -> (Vec<f32>, Vec<Turn>) {
 
 /// Il turno a cui appartiene un punto: quello che lo contiene, o il più vicino.
 fn turn_at(turns: &[Turn], ms: i64) -> usize {
-    let distance = |t: &Turn| if ms < t.start { t.start - ms } else if ms > t.end { ms - t.end } else { 0 };
+    let distance = |t: &Turn| {
+        if ms < t.start {
+            t.start - ms
+        } else if ms > t.end {
+            ms - t.end
+        } else {
+            0
+        }
+    };
     (0..turns.len()).min_by_key(|&i| distance(&turns[i])).unwrap()
 }
 

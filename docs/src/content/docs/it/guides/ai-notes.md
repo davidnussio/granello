@@ -40,7 +40,7 @@ Il template di ogni nota si sceglie nella sua intestazione.
 
 ## Chat
 
-- **Chiedi** dentro una nota risponde da quello che hai scritto lì e dalla sua trascrizione.
+- Dentro una nota risponde l'[assistente AI](/it/guides/notes/#assistente-ai) sotto le note, da quello che hai scritto lì, dalla trascrizione e dalle note AI.
 - **Chiedi alle note** nella barra laterale risponde su tutte le tue note: una ricerca nel testo trova quelle pertinenti, e la risposta cita titolo e data.
 
 La chat invia testo al provider AI che hai configurato. Le note che non possono andare a quel modello, perché blindate o con parti da verificare, restano fuori. Vedi [livelli di privacy](/it/privacy/levels/).

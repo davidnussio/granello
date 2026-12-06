@@ -263,6 +263,12 @@ Markdown: `::: ai Richiesta` … `:::`.
 
 ![Un blocco AI: una domanda sulle obiezioni del cliente e tre risposte](../../../../assets/shots/it/commands/ask-ai.webp)
 
+### Detta nella nota
+
+Scrivi parlando, anche con ⇧⌘D. Il testo entra al cursore una frase alla volta, a ogni pausa, mentre nella barra in fondo alla nota lampeggia un pallino rosso con il tempo trascorso. **■ Ferma**, Esc o di nuovo ⇧⌘D la fermano e scrivono l'ultima frase. L'audio viene trascritto sul Mac con il modello di trascrizione e non viene salvato. Mentre registri un meeting, quello che detti finisce anche nella sua trascrizione, perché il microfono lo sente.
+
+Markdown: testo normale.
+
 ## Strumenti
 
 Sondaggi, lavagne a colonne, timeline, pro e contro, matrici di decisione e diagrammi hanno un pulsante **✦** che crea o modifica il blocco da una richiesta scritta con parole tue. Come ogni funzione AI, invia le note e la trascrizione al tuo provider.
