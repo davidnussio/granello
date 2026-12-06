@@ -11,9 +11,9 @@
     "dev:secrets": "envsec -c ai run --inject \"pnpm tauri dev\"",
     "test": "cd src-tauri && cargo test",
     "certify": "node scripts/certify.mjs && cd src-tauri && cargo test --lib certification",
-    "check": "tsc && oxlint --deny-warnings && oxfmt --check && node scripts/check-i18n.mjs && node scripts/certify.mjs && cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test",
+    "check": "tsc && oxlint --deny-warnings && oxfmt --check && (cd src-tauri && cargo fmt --check) && node scripts/check-i18n.mjs && node scripts/certify.mjs && cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test",
     "lint": "oxlint --deny-warnings",
-    "fmt": "oxfmt",
+    "fmt": "oxfmt && cd src-tauri && cargo fmt",
     "preview:data": "cd src-tauri && cargo test --lib preview_fixtures -- --ignored --quiet",
     "preview": "pnpm preview:data && vite --port 1430 --strictPort",
     "screenshots": "node scripts/screenshots.mjs"

@@ -105,7 +105,9 @@ pub fn fix(text: &str, terms: &[String]) -> String {
         for n in 1..=MAX_PIECES {
             if n > 1 {
                 // il pezzo successivo deve essere un separatore ammesso seguito da una parola
-                let (Some(&(false, sep)), Some(&(true, _))) = (parts.get(end + 1), parts.get(end + 2)) else { break };
+                let (Some(&(false, sep)), Some(&(true, _))) = (parts.get(end + 1), parts.get(end + 2)) else {
+                    break;
+                };
                 if !joins(sep) {
                     break;
                 }
@@ -283,7 +285,10 @@ mod tests {
 
     #[test]
     fn a_correction_replaces_whole_words_only() {
-        assert_eq!(replace_phrase("Apri eoc nurse, poi Eoc Nurse.", "eoc nurse", "EOCnurse").as_deref(), Some("Apri EOCnurse, poi EOCnurse."));
+        assert_eq!(
+            replace_phrase("Apri eoc nurse, poi Eoc Nurse.", "eoc nurse", "EOCnurse").as_deref(),
+            Some("Apri EOCnurse, poi EOCnurse.")
+        );
         assert_eq!(replace_phrase("documento", "doc", "Doc").as_deref(), None);
         assert_eq!(replace_phrase("il doc è qui", "doc", "Doc").as_deref(), Some("il Doc è qui"));
         assert_eq!(replace_phrase("niente", "  ", "x"), None);

@@ -59,9 +59,7 @@ pub fn list_input_devices() -> Vec<String> {
 fn find_device(name: Option<&str>) -> Result<cpal::Device> {
     let host = cpal::default_host();
     match name.filter(|n| !n.is_empty()) {
-        None => host
-            .default_input_device()
-            .ok_or_else(|| tra!("nessun microfono disponibile", "no microphone available")),
+        None => host.default_input_device().ok_or_else(|| tra!("nessun microfono disponibile", "no microphone available")),
         Some(n) => host
             .input_devices()?
             .find(|d| device_name(d).is_some_and(|dn| dn == n))
@@ -92,19 +90,14 @@ fn open_system_audio(buf: Arc<Mutex<Vec<f32>>>, error: StreamError) -> Result<(c
             "capturing system audio needs PulseAudio or PipeWire: otherwise pick a \"Monitor\" device as the source"
         ));
     }
-    let sink = host
-        .default_output_device()
-        .ok_or_else(|| tra!("nessuna uscita audio disponibile", "no audio output available"))?;
+    let sink = host.default_output_device().ok_or_else(|| tra!("nessuna uscita audio disponibile", "no audio output available"))?;
     let monitor = format!("{}.monitor", sink.id().context("id dell'uscita")?.id());
-    let device = host
-        .input_devices()?
-        .find(|d| d.id().is_ok_and(|id| id.id() == monitor))
-        .ok_or_else(|| {
-            tra!(
-                "l'uscita audio predefinita non ha una sorgente monitor: scegli come sorgente un dispositivo \"Monitor\"",
-                "the default audio output has no monitor source: pick a \"Monitor\" device as the source"
-            )
-        })?;
+    let device = host.input_devices()?.find(|d| d.id().is_ok_and(|id| id.id() == monitor)).ok_or_else(|| {
+        tra!(
+            "l'uscita audio predefinita non ha una sorgente monitor: scegli come sorgente un dispositivo \"Monitor\"",
+            "the default audio output has no monitor source: pick a \"Monitor\" device as the source"
+        )
+    })?;
     let config = device.default_input_config().context("config monitor")?;
     open_stream(&device, config, buf, error)
 }
@@ -173,7 +166,9 @@ fn open_stream(
         let mut slot = error.lock();
         if slot.is_none() {
             *slot = Some(match e.kind() {
-                cpal::ErrorKind::DeviceNotAvailable => trf!("\"{label}\" non è più disponibile", "\"{label}\" is no longer available"),
+                cpal::ErrorKind::DeviceNotAvailable => {
+                    trf!("\"{label}\" non è più disponibile", "\"{label}\" is no longer available")
+                }
                 _ => format!("{label}: {e}"),
             });
         }
@@ -312,7 +307,11 @@ impl Chunker {
         let rate = self.rate as f32;
         let dur = self.pending.len() as f32 / rate;
         let cut_at = if force {
-            if dur > 0.3 { Some(self.pending.len()) } else { None }
+            if dur > 0.3 {
+                Some(self.pending.len())
+            } else {
+                None
+            }
         } else if dur >= MAX_CHUNK_SECS {
             // nessuna pausa: taglia nel punto più silenzioso degli ultimi 4 secondi
             Some(self.quietest_cut(4.0))
@@ -411,7 +410,11 @@ enum Control {
     /// Cambia al volo il dispositivo degli altri partecipanti (`None` = solo microfono).
     SystemDevice(Option<String>),
     /// Su `channel` adesso parla `name`: il clic è arrivato al punto `at_ms` del meeting.
-    Speaker { channel: Channel, name: String, at_ms: i64 },
+    Speaker {
+        channel: Channel,
+        name: String,
+        at_ms: i64,
+    },
 }
 
 /// Quanto indietro dal clic si cerca dove ha cominciato a parlare il nuovo parlante. Le misure
@@ -588,9 +591,8 @@ fn spawn_transcriber(
             let keeper = crate::keep::Keeper::open(&path).map_err(|e| log::error!("audio conservato: {e}")).ok()?;
             Some((keeper, origin))
         });
-        let mut recorder = save_recording.as_ref().and_then(|r| {
-            crate::keep::Keeper::open(&r.path).map_err(|e| log::error!("registrazione: {e}")).ok()
-        });
+        let mut recorder =
+            save_recording.as_ref().and_then(|r| crate::keep::Keeper::open(&r.path).map_err(|e| log::error!("registrazione: {e}")).ok());
         for chunk in chunk_rx {
             if let Some((k, origin)) = keeper.as_mut() {
                 if let Err(e) = k.add(chunk.start_ms - *origin, &chunk.samples) {
@@ -604,9 +606,7 @@ fn spawn_transcriber(
                 }
             }
             // con i tempi delle parole: chi parla può cambiare a metà di un segmento
-            let res = cache
-                .get(&model_path)
-                .and_then(|t| t.transcribe_words(&chunk.samples, &language, &prompt));
+            let res = cache.get(&model_path).and_then(|t| t.transcribe_words(&chunk.samples, &language, &prompt));
             match res {
                 Ok(segs) => {
                     // microfono e chiamata possono essere di più persone: vale chi era indicato in quel momento
@@ -634,10 +634,7 @@ fn spawn_transcriber(
                     }
                 }
                 Err(e) => {
-                    let _ = app.emit(
-                        "transcription-error",
-                        ErrorEvent { meeting_id: meeting_id.clone(), message: e.to_string() },
-                    );
+                    let _ = app.emit("transcription-error", ErrorEvent { meeting_id: meeting_id.clone(), message: e.to_string() });
                 }
             }
             pending.fetch_sub(1, Ordering::SeqCst);
@@ -685,12 +682,7 @@ fn spawn_transcriber(
 }
 
 impl Session {
-    pub fn start(
-        app: AppHandle,
-        db: Arc<Mutex<Db>>,
-        cache: Arc<TranscriberCache>,
-        cfg: SessionConfig,
-    ) -> Result<Self> {
+    pub fn start(app: AppHandle, db: Arc<Mutex<Db>>, cache: Arc<TranscriberCache>, cfg: SessionConfig) -> Result<Self> {
         // Carica il modello subito: meglio fallire ora che a meeting in corso.
         cache.get(&cfg.model_path)?;
 
@@ -699,8 +691,7 @@ impl Session {
         let (ready_tx, ready_rx) = mpsc::channel::<Result<()>>();
         let pending = Arc::new(AtomicUsize::new(0));
 
-        let transcribe_thread =
-            spawn_transcriber(app.clone(), db, cache, &cfg, pending.clone(), chunk_rx, None)?;
+        let transcribe_thread = spawn_transcriber(app.clone(), db, cache, &cfg, pending.clone(), chunk_rx, None)?;
 
         // ---- thread audio (gli stream cpal non sono Send: vivono qui) ----
         let audio_thread = {
@@ -711,168 +702,154 @@ impl Session {
             let sys_name = cfg.system_device.clone();
             let base_ms = cfg.base_ms;
             let speakers = cfg.speakers.clone();
-            std::thread::Builder::new()
-                .name("granello-audio".into())
-                .spawn(move || {
-                    let mic_buf = Arc::new(Mutex::new(Vec::<f32>::new()));
-                    let sys_buf = Arc::new(Mutex::new(Vec::<f32>::new()));
-                    let stream_error: StreamError = Arc::new(Mutex::new(None));
-                    // gli errori della sorgente degli altri sono a parte: se è l'audio di
-                    // sistema si riapre (es. cuffie scollegate) invece di chiudere il meeting
-                    let sys_error: StreamError = Arc::new(Mutex::new(None));
+            std::thread::Builder::new().name("granello-audio".into()).spawn(move || {
+                let mic_buf = Arc::new(Mutex::new(Vec::<f32>::new()));
+                let sys_buf = Arc::new(Mutex::new(Vec::<f32>::new()));
+                let stream_error: StreamError = Arc::new(Mutex::new(None));
+                // gli errori della sorgente degli altri sono a parte: se è l'audio di
+                // sistema si riapre (es. cuffie scollegate) invece di chiudere il meeting
+                let sys_error: StreamError = Arc::new(Mutex::new(None));
 
-                    let (mic_stream, mic_rate) =
-                        match open_input(mic_name.as_deref(), mic_buf.clone(), stream_error.clone()) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                let _ = ready_tx.send(Err(e));
-                                return;
-                            }
-                        };
-                    let mut sys_name = sys_name.filter(|n| !n.is_empty());
-                    let mut sys = match sys_name.as_deref() {
-                        Some(n) => match open_others(n, sys_buf.clone(), sys_error.clone()) {
-                            Ok(v) => Some(v),
-                            Err(e) => {
-                                let _ = ready_tx.send(Err(e));
-                                return;
-                            }
-                        },
-                        None => None,
-                    };
-                    // l'uscita che stiamo ascoltando: se cambia (cuffie collegate a metà
-                    // call) l'audio di sistema va riaperto su quella nuova
-                    let mut sys_output = default_output_id();
-                    let mut ticks = 0u32;
-                    let _ = ready_tx.send(Ok(()));
-
-                    let mut chunkers = vec![Chunker::new("me", mic_rate, mic_buf, base_ms)];
-                    if let Some((_, rate)) = &sys {
-                        chunkers.push(Chunker::new("them", *rate, sys_buf, base_ms));
+                let (mic_stream, mic_rate) = match open_input(mic_name.as_deref(), mic_buf.clone(), stream_error.clone()) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e));
+                        return;
                     }
+                };
+                let mut sys_name = sys_name.filter(|n| !n.is_empty());
+                let mut sys = match sys_name.as_deref() {
+                    Some(n) => match open_others(n, sys_buf.clone(), sys_error.clone()) {
+                        Ok(v) => Some(v),
+                        Err(e) => {
+                            let _ = ready_tx.send(Err(e));
+                            return;
+                        }
+                    },
+                    None => None,
+                };
+                // l'uscita che stiamo ascoltando: se cambia (cuffie collegate a metà
+                // call) l'audio di sistema va riaperto su quella nuova
+                let mut sys_output = default_output_id();
+                let mut ticks = 0u32;
+                let _ = ready_tx.send(Ok(()));
 
-                    let started = Instant::now();
-                    let mut mic_peak = 0.0f32;
-                    let mut warned_dead_mic = false;
-                    loop {
-                        let mut switch_to = None;
-                        let stop_requested = match stop_rx.recv_timeout(Duration::from_millis(200)) {
-                            Err(mpsc::RecvTimeoutError::Timeout) => false,
-                            Ok(Control::SystemDevice(name)) => {
-                                switch_to = Some(name);
-                                false
-                            }
-                            Ok(Control::Speaker { channel, name, at_ms }) => {
-                                // il cambio vale da quando il nuovo parlante ha cominciato, che
-                                // si trova nell'audio del suo canale ancora da trascrivere
-                                let source = channel.default_speaker();
-                                let from = chunkers
-                                    .iter_mut()
-                                    .find(|c| c.source == source)
-                                    .map(|c| c.speech_onset(at_ms, ONSET_LOOK_BACK_MS))
-                                    .unwrap_or(at_ms - CLICK_BACKOFF_MS);
-                                speakers.switch(channel, from, &name);
-                                false
-                            }
-                            Ok(Control::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => true,
-                        };
-                        ticks = ticks.wrapping_add(1);
-                        if switch_to.is_none() && sys_name.as_deref() == Some(SYSTEM_AUDIO) {
-                            let failed = sys_error.lock().take();
-                            if failed.is_some() || (ticks.is_multiple_of(10) && default_output_id() != sys_output) {
-                                log::info!("uscita audio cambiata: riapro l'audio di sistema");
-                                switch_to = Some(sys_name.clone());
-                            }
+                let mut chunkers = vec![Chunker::new("me", mic_rate, mic_buf, base_ms)];
+                if let Some((_, rate)) = &sys {
+                    chunkers.push(Chunker::new("them", *rate, sys_buf, base_ms));
+                }
+
+                let started = Instant::now();
+                let mut mic_peak = 0.0f32;
+                let mut warned_dead_mic = false;
+                loop {
+                    let mut switch_to = None;
+                    let stop_requested = match stop_rx.recv_timeout(Duration::from_millis(200)) {
+                        Err(mpsc::RecvTimeoutError::Timeout) => false,
+                        Ok(Control::SystemDevice(name)) => {
+                            switch_to = Some(name);
+                            false
                         }
-                        if let Some(name) = switch_to {
-                            // chiude la sorgente attuale consegnando l'audio già catturato...
-                            if chunkers.len() > 1 {
-                                if let (_, Some(chunk)) = chunkers[1].poll(true) {
-                                    pending.fetch_add(1, Ordering::SeqCst);
-                                    if chunk_tx.send(chunk).is_err() {
-                                        pending.fetch_sub(1, Ordering::SeqCst);
-                                    }
-                                }
-                                chunkers.truncate(1);
-                            }
-                            sys = None;
-                            sys_error.lock().take();
-                            sys_name = name.filter(|n| !n.is_empty());
-                            sys_output = default_output_id();
-                            // ...e apre quella nuova, che parte dal punto in cui siamo arrivati
-                            if let Some(n) = sys_name.as_deref() {
-                                let buf = Arc::new(Mutex::new(Vec::<f32>::new()));
-                                match open_others(n, buf.clone(), sys_error.clone()) {
-                                    Ok(v) => {
-                                        let now_ms = base_ms + started.elapsed().as_millis() as i64;
-                                        chunkers.push(Chunker::new("them", v.1, buf, now_ms));
-                                        sys = Some(v);
-                                    }
-                                    Err(e) => {
-                                        log::warn!("cambio del dispositivo degli altri: {e}");
-                                        let _ = app.emit(
-                                            "recording-warning",
-                                            ErrorEvent { meeting_id: meeting_id.clone(), message: e.to_string() },
-                                        );
-                                    }
-                                }
-                            }
+                        Ok(Control::Speaker { channel, name, at_ms }) => {
+                            // il cambio vale da quando il nuovo parlante ha cominciato, che
+                            // si trova nell'audio del suo canale ancora da trascrivere
+                            let source = channel.default_speaker();
+                            let from = chunkers
+                                .iter_mut()
+                                .find(|c| c.source == source)
+                                .map(|c| c.speech_onset(at_ms, ONSET_LOOK_BACK_MS))
+                                .unwrap_or(at_ms - CLICK_BACKOFF_MS);
+                            speakers.switch(channel, from, &name);
+                            false
                         }
-                        // Un dispositivo scollegato a metà meeting chiude la sessione in modo
-                        // pulito: l'audio già catturato viene comunque trascritto.
-                        let fatal = stream_error.lock().take().or_else(|| sys_error.lock().take());
-                        let stop = stop_requested || fatal.is_some();
-                        let mut levels = Vec::new();
-                        for c in chunkers.iter_mut() {
-                            let (level, chunk) = c.poll(stop);
-                            levels.push(level);
-                            if let Some(chunk) = chunk {
+                        Ok(Control::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => true,
+                    };
+                    ticks = ticks.wrapping_add(1);
+                    if switch_to.is_none() && sys_name.as_deref() == Some(SYSTEM_AUDIO) {
+                        let failed = sys_error.lock().take();
+                        if failed.is_some() || (ticks.is_multiple_of(10) && default_output_id() != sys_output) {
+                            log::info!("uscita audio cambiata: riapro l'audio di sistema");
+                            switch_to = Some(sys_name.clone());
+                        }
+                    }
+                    if let Some(name) = switch_to {
+                        // chiude la sorgente attuale consegnando l'audio già catturato...
+                        if chunkers.len() > 1 {
+                            if let (_, Some(chunk)) = chunkers[1].poll(true) {
                                 pending.fetch_add(1, Ordering::SeqCst);
                                 if chunk_tx.send(chunk).is_err() {
                                     pending.fetch_sub(1, Ordering::SeqCst);
                                 }
                             }
+                            chunkers.truncate(1);
                         }
-                        let _ = app.emit(
-                            "audio-level",
-                            LevelEvent {
-                                meeting_id: meeting_id.clone(),
-                                mic: levels[0],
-                                system: levels.get(1).copied(),
-                            },
-                        );
-                        mic_peak = mic_peak.max(levels[0]);
-                        if !warned_dead_mic && mic_peak == 0.0 && started.elapsed().as_secs() >= DEAD_MIC_SECS {
-                            warned_dead_mic = true;
-                            log::warn!("nessun segnale dal microfono dopo {DEAD_MIC_SECS}s");
-                            let _ = app.emit(
-                                "recording-warning",
-                                ErrorEvent {
-                                    meeting_id: meeting_id.clone(),
-                                    message: tr(
-                                        "Nessun segnale dal microfono. Controlla che Granello abbia il permesso \
-in Impostazioni di Sistema → Privacy e sicurezza → Microfono e che il microfono non sia disattivato.",
-                                        "No signal from the microphone. Check that Granello is allowed in \
-System Settings → Privacy & Security → Microphone and that the microphone is not muted.",
-                                    )
-                                    .into(),
-                                },
-                            );
-                        }
-                        if let Some(message) = fatal {
-                            let _ = app.emit(
-                                "recording-error",
-                                ErrorEvent { meeting_id: meeting_id.clone(), message },
-                            );
-                        }
-                        if stop {
-                            break;
+                        sys = None;
+                        sys_error.lock().take();
+                        sys_name = name.filter(|n| !n.is_empty());
+                        sys_output = default_output_id();
+                        // ...e apre quella nuova, che parte dal punto in cui siamo arrivati
+                        if let Some(n) = sys_name.as_deref() {
+                            let buf = Arc::new(Mutex::new(Vec::<f32>::new()));
+                            match open_others(n, buf.clone(), sys_error.clone()) {
+                                Ok(v) => {
+                                    let now_ms = base_ms + started.elapsed().as_millis() as i64;
+                                    chunkers.push(Chunker::new("them", v.1, buf, now_ms));
+                                    sys = Some(v);
+                                }
+                                Err(e) => {
+                                    log::warn!("cambio del dispositivo degli altri: {e}");
+                                    let _ = app
+                                        .emit("recording-warning", ErrorEvent { meeting_id: meeting_id.clone(), message: e.to_string() });
+                                }
+                            }
                         }
                     }
-                    drop(mic_stream);
-                    drop(sys);
-                    drop(chunk_tx); // chiude la coda: il thread di trascrizione finisce
-                })?
+                    // Un dispositivo scollegato a metà meeting chiude la sessione in modo
+                    // pulito: l'audio già catturato viene comunque trascritto.
+                    let fatal = stream_error.lock().take().or_else(|| sys_error.lock().take());
+                    let stop = stop_requested || fatal.is_some();
+                    let mut levels = Vec::new();
+                    for c in chunkers.iter_mut() {
+                        let (level, chunk) = c.poll(stop);
+                        levels.push(level);
+                        if let Some(chunk) = chunk {
+                            pending.fetch_add(1, Ordering::SeqCst);
+                            if chunk_tx.send(chunk).is_err() {
+                                pending.fetch_sub(1, Ordering::SeqCst);
+                            }
+                        }
+                    }
+                    let _ = app
+                        .emit("audio-level", LevelEvent { meeting_id: meeting_id.clone(), mic: levels[0], system: levels.get(1).copied() });
+                    mic_peak = mic_peak.max(levels[0]);
+                    if !warned_dead_mic && mic_peak == 0.0 && started.elapsed().as_secs() >= DEAD_MIC_SECS {
+                        warned_dead_mic = true;
+                        log::warn!("nessun segnale dal microfono dopo {DEAD_MIC_SECS}s");
+                        let _ = app.emit(
+                            "recording-warning",
+                            ErrorEvent {
+                                meeting_id: meeting_id.clone(),
+                                message: tr(
+                                    "Nessun segnale dal microfono. Controlla che Granello abbia il permesso \
+in Impostazioni di Sistema → Privacy e sicurezza → Microfono e che il microfono non sia disattivato.",
+                                    "No signal from the microphone. Check that Granello is allowed in \
+System Settings → Privacy & Security → Microphone and that the microphone is not muted.",
+                                )
+                                .into(),
+                            },
+                        );
+                    }
+                    if let Some(message) = fatal {
+                        let _ = app.emit("recording-error", ErrorEvent { meeting_id: meeting_id.clone(), message });
+                    }
+                    if stop {
+                        break;
+                    }
+                }
+                drop(mic_stream);
+                drop(sys);
+                drop(chunk_tx); // chiude la coda: il thread di trascrizione finisce
+            })?
         };
 
         match ready_rx.recv_timeout(Duration::from_secs(10)) {
@@ -897,13 +874,7 @@ System Settings → Privacy & Security → Microphone and that the microphone is
     /// Trascrive un file audio al posto della cattura live. Il file viene decodificato a
     /// blocchi e tagliato sulle pause come l'audio del microfono; la sessione si chiude da
     /// sola alla fine del file (`recording-finished`) oppure prima, con `stop`.
-    pub fn start_import(
-        app: AppHandle,
-        db: Arc<Mutex<Db>>,
-        cache: Arc<TranscriberCache>,
-        cfg: SessionConfig,
-        path: &Path,
-    ) -> Result<Self> {
+    pub fn start_import(app: AppHandle, db: Arc<Mutex<Db>>, cache: Arc<TranscriberCache>, cfg: SessionConfig, path: &Path) -> Result<Self> {
         cache.get(&cfg.model_path)?;
         let mut file = AudioFile::open(path)?;
 
@@ -911,8 +882,7 @@ System Settings → Privacy & Security → Microphone and that the microphone is
         let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Chunk>(IMPORT_QUEUE);
         let pending = Arc::new(AtomicUsize::new(0));
         let import = ImportInfo { total_ms: file.total_ms };
-        let transcribe_thread =
-            spawn_transcriber(app.clone(), db, cache, &cfg, pending.clone(), chunk_rx, Some(import))?;
+        let transcribe_thread = spawn_transcriber(app.clone(), db, cache, &cfg, pending.clone(), chunk_rx, Some(import))?;
 
         let decode_thread = {
             let pending = pending.clone();
@@ -929,10 +899,7 @@ System Settings → Privacy & Security → Microphone and that the microphone is
                 let stopped = || !matches!(stop_rx.try_recv(), Err(mpsc::TryRecvError::Empty));
                 if let Err(e) = chunk_file(&mut file, base_ms, stopped, send) {
                     log::error!("file audio di {meeting_id}: {e}");
-                    let _ = app.emit(
-                        "transcription-error",
-                        ErrorEvent { meeting_id: meeting_id.clone(), message: e.to_string() },
-                    );
+                    let _ = app.emit("transcription-error", ErrorEvent { meeting_id: meeting_id.clone(), message: e.to_string() });
                 }
                 // chiude la coda: il thread di trascrizione finisce
             })?
@@ -1000,7 +967,9 @@ System Settings → Privacy & Security → Microphone and that the microphone is
     /// Ritorna false se il tempo è scaduto con blocchi ancora da trascrivere.
     pub fn finish(mut self, timeout: Duration) -> bool {
         self.stop_capture();
-        let Some(h) = self.transcribe_thread.take() else { return true };
+        let Some(h) = self.transcribe_thread.take() else {
+            return true;
+        };
         let deadline = Instant::now() + timeout;
         while !h.is_finished() {
             if Instant::now() >= deadline {
@@ -1016,12 +985,7 @@ System Settings → Privacy & Security → Microphone and that the microphone is
 /// Decodifica `file` fino alla fine e consegna a `send` i blocchi tagliati sulle pause, come
 /// per l'audio dal vivo. Se `stopped` diventa vero si interrompe subito, senza l'ultimo blocco.
 /// Un file che da un certo punto in poi è illeggibile consegna comunque la parte già letta.
-fn chunk_file(
-    file: &mut AudioFile,
-    base_ms: i64,
-    stopped: impl Fn() -> bool,
-    mut send: impl FnMut(Chunk),
-) -> Result<()> {
+fn chunk_file(file: &mut AudioFile, base_ms: i64, stopped: impl Fn() -> bool, mut send: impl FnMut(Chunk)) -> Result<()> {
     let shared = Arc::new(Mutex::new(Vec::<f32>::new()));
     let mut chunker: Option<Chunker> = None;
     let mut fresh = Vec::<f32>::new();
@@ -1038,8 +1002,7 @@ fn chunk_file(
                 break;
             }
         };
-        let chunker =
-            chunker.get_or_insert_with(|| Chunker::new("file", block.rate, shared.clone(), base_ms));
+        let chunker = chunker.get_or_insert_with(|| Chunker::new("file", block.rate, shared.clone(), base_ms));
         fresh.extend(block.samples);
         // mezzo secondo alla volta, come farebbe un dispositivo: il Chunker cerca una pausa
         // a ogni passo
@@ -1121,9 +1084,7 @@ mod tests {
     use super::*;
 
     fn tone(secs: f32, rate: u32, amp: f32) -> Vec<f32> {
-        (0..(secs * rate as f32) as usize)
-            .map(|i| amp * (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / rate as f32).sin())
-            .collect()
+        (0..(secs * rate as f32) as usize).map(|i| amp * (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / rate as f32).sin()).collect()
     }
 
     #[test]
@@ -1196,7 +1157,13 @@ mod tests {
             ],
         };
         // a 1 s del blocco (a 61 s del meeting) comincia a parlare Flo
-        let who = |ms: i64| if ms < 61_000 { "Alice".to_string() } else { "Flo".to_string() };
+        let who = |ms: i64| {
+            if ms < 61_000 {
+                "Alice".to_string()
+            } else {
+                "Flo".to_string()
+            }
+        };
         assert_eq!(
             by_speaker(&seg, 60_000, who),
             vec![

@@ -1,5 +1,5 @@
-use crate::models::*;
 use crate::i18n::tr;
+use crate::models::*;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
@@ -15,8 +15,10 @@ fn now_ms() -> i64 {
 
 /// Migrazioni in ordine: l'indice + 1 è la `user_version` del database.
 /// Mai modificare una migrazione già rilasciata: se ne aggiunge una nuova in coda.
-pub(crate) const MIGRATIONS: &[&str] =
-    &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17];
+pub(crate) const MIGRATIONS: &[&str] = &[
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
+    SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
+];
 
 /// Le proposte che l'utente ha scartato («non sono la stessa persona», un gruppo suggerito, «aggiungi
 /// X al team»): stanno nel vault, così valgono solo per lui e arrivano anche sugli altri Mac.
@@ -365,16 +367,10 @@ impl Db {
             ("imports", "people", "TEXT NOT NULL DEFAULT '[]'"),
         ];
         for (table, column, kind) in COLUMNS {
-            let present: bool = self.conn.query_row(
-                "SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2",
-                [table, column],
-                |r| r.get(0),
-            )?;
-            let exists: bool = self.conn.query_row(
-                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1",
-                [table],
-                |r| r.get(0),
-            )?;
+            let present: bool =
+                self.conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2", [table, column], |r| r.get(0))?;
+            let exists: bool =
+                self.conn.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| r.get(0))?;
             if exists && !present {
                 log::warn!("colonna mancante aggiunta: {table}.{column}");
                 self.conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
@@ -387,9 +383,7 @@ impl Db {
     /// e ne reindicizza la trascrizione. Ritorna quanti ne ha sistemati.
     pub fn recover_interrupted(&self) -> Result<usize> {
         let ids: Vec<String> = {
-            let mut stmt = self
-                .conn
-                .prepare("SELECT id FROM meetings WHERE started_at IS NOT NULL AND ended_at IS NULL")?;
+            let mut stmt = self.conn.prepare("SELECT id FROM meetings WHERE started_at IS NOT NULL AND ended_at IS NULL")?;
             let rows = stmt.query_map([], |r| r.get(0))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
@@ -473,16 +467,7 @@ impl Db {
             "INSERT INTO meetings (id, title, created_at, updated_at, calendar_event_id, attendees, template_id, notes_md,
                                    privacy)
              VALUES (?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                id,
-                title,
-                now_ms(),
-                calendar_event_id,
-                serde_json::to_string(attendees)?,
-                template_id,
-                notes,
-                privacy.as_str()
-            ],
+            params![id, title, now_ms(), calendar_event_id, serde_json::to_string(attendees)?, template_id, notes, privacy.as_str()],
         )?;
         self.upsert_people(&attendees.iter().map(|a| (a.clone(), None)).collect::<Vec<_>>())?;
         self.reindex(&id)?;
@@ -490,20 +475,13 @@ impl Db {
     }
 
     pub fn get_meeting(&self, id: &str) -> Result<Option<Meeting>> {
-        Ok(self
-            .conn
-            .query_row("SELECT * FROM meetings WHERE id = ?1", [id], Self::row_to_meeting)
-            .optional()?)
+        Ok(self.conn.query_row("SELECT * FROM meetings WHERE id = ?1", [id], Self::row_to_meeting).optional()?)
     }
 
     pub fn meeting_for_event(&self, event_id: &str) -> Result<Option<String>> {
         Ok(self
             .conn
-            .query_row(
-                "SELECT id FROM meetings WHERE calendar_event_id = ?1 ORDER BY created_at DESC LIMIT 1",
-                [event_id],
-                |r| r.get(0),
-            )
+            .query_row("SELECT id FROM meetings WHERE calendar_event_id = ?1 ORDER BY created_at DESC LIMIT 1", [event_id], |r| r.get(0))
             .optional()?)
     }
 
@@ -520,21 +498,15 @@ impl Db {
         // la nota in cima alla barra laterale
         let now = now_ms();
         if let Some(t) = title {
-            let before: Option<String> =
-                self.conn.query_row("SELECT title FROM meetings WHERE id = ?1", [id], |r| r.get(0)).optional()?;
-            self.conn.execute(
-                "UPDATE meetings SET title = ?1, updated_at = ?3 WHERE id = ?2 AND title IS NOT ?1",
-                params![t, id, now],
-            )?;
+            let before: Option<String> = self.conn.query_row("SELECT title FROM meetings WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+            self.conn.execute("UPDATE meetings SET title = ?1, updated_at = ?3 WHERE id = ?2 AND title IS NOT ?1", params![t, id, now])?;
             if let Some(before) = before.filter(|b| b != t) {
                 self.rename_links(id, &before, t)?;
             }
         }
         if let Some(n) = notes_md {
-            self.conn.execute(
-                "UPDATE meetings SET notes_md = ?1, updated_at = ?3 WHERE id = ?2 AND notes_md IS NOT ?1",
-                params![n, id, now],
-            )?;
+            self.conn
+                .execute("UPDATE meetings SET notes_md = ?1, updated_at = ?3 WHERE id = ?2 AND notes_md IS NOT ?1", params![n, id, now])?;
         }
         if let Some(e) = enhanced_md {
             self.conn.execute(
@@ -611,8 +583,7 @@ impl Db {
     pub fn tag_meetings(&self, ids: &[String], add: &[String], remove: &[String]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         for id in ids {
-            let current: Option<String> =
-                tx.query_row("SELECT tags FROM meetings WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+            let current: Option<String> = tx.query_row("SELECT tags FROM meetings WHERE id = ?1", [id], |r| r.get(0)).optional()?;
             let Some(current) = current else { continue };
             let mut tags: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
             tags.retain(|t| !remove.contains(t));
@@ -721,10 +692,7 @@ impl Db {
         }
         // ruolo e altri nomi solo a chi non li ha già: una persona dell'utente resta com'è
         for p in &data.people {
-            self.conn.execute(
-                "UPDATE people SET role = ?1 WHERE name = ?2 AND role = ''",
-                params![p.role, p.name],
-            )?;
+            self.conn.execute("UPDATE people SET role = ?1 WHERE name = ?2 AND role = ''", params![p.role, p.name])?;
             self.conn.execute(
                 "UPDATE people SET aliases = ?1 WHERE name = ?2 AND aliases = '[]'",
                 params![serde_json::to_string(&p.aliases)?, p.name],
@@ -735,10 +703,7 @@ impl Db {
             for key in &m.groups {
                 ids.extend(self.demo_group_id(key)?);
             }
-            self.conn.execute(
-                "UPDATE meetings SET group_ids = ?1 WHERE id = ?2",
-                params![serde_json::to_string(&ids)?, m.id],
-            )?;
+            self.conn.execute("UPDATE meetings SET group_ids = ?1 WHERE id = ?2", params![serde_json::to_string(&ids)?, m.id])?;
             self.reindex(&m.id)?;
         }
         for m in &data.meetings {
@@ -758,8 +723,7 @@ impl Db {
     /// nome ha impedito di crearlo.
     fn demo_group_id(&self, key: &str) -> Result<Option<String>> {
         let id = crate::demo::DemoGroup::id(key);
-        let exists: bool =
-            self.conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE id = ?1)", [&id], |r| r.get(0))?;
+        let exists: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE id = ?1)", [&id], |r| r.get(0))?;
         Ok(exists.then_some(id))
     }
 
@@ -812,8 +776,7 @@ impl Db {
 
     /// I progetti in ordine alfabetico.
     pub fn list_projects(&self) -> Result<Vec<Project>> {
-        let mut stmt =
-            self.conn.prepare("SELECT id, name, color, description, archived, parent_id FROM projects ORDER BY name")?;
+        let mut stmt = self.conn.prepare("SELECT id, name, color, description, archived, parent_id FROM projects ORDER BY name")?;
         let rows = stmt.query_map([], |r| {
             Ok(Project {
                 id: r.get(0)?,
@@ -861,18 +824,8 @@ impl Db {
 
     /// Crea un progetto (`id` vuoto) o ne cambia nome, colore e descrizione. Due progetti non
     /// possono avere lo stesso nome, senza distinguere le maiuscole.
-    pub fn save_project(
-        &self,
-        id: &str,
-        name: &str,
-        color: &str,
-        description: &str,
-        parent: Option<&str>,
-    ) -> Result<Project> {
-        let taken: Option<String> = self
-            .conn
-            .query_row("SELECT id FROM projects WHERE name = ?1", [name], |r| r.get(0))
-            .optional()?;
+    pub fn save_project(&self, id: &str, name: &str, color: &str, description: &str, parent: Option<&str>) -> Result<Project> {
+        let taken: Option<String> = self.conn.query_row("SELECT id FROM projects WHERE name = ?1", [name], |r| r.get(0)).optional()?;
         if taken.as_deref().is_some_and(|other| other != id) {
             return Err(crate::tra!(
                 "Esiste già un progetto con il nome «{name}». Scegline un altro.",
@@ -880,8 +833,7 @@ impl Db {
             ));
         }
         if let Some(parent) = parent {
-            let exists: bool =
-                self.conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)", [parent], |r| r.get(0))?;
+            let exists: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)", [parent], |r| r.get(0))?;
             if !exists {
                 return Err(crate::tra!(
                     "Il progetto che dovrebbe contenerlo non c'è più. Scegline un altro.",
@@ -909,10 +861,7 @@ impl Db {
             self.reindex_project(&p)?;
         }
         tx.commit()?;
-        self.list_projects()?
-            .into_iter()
-            .find(|p| p.id == id)
-            .ok_or_else(|| anyhow::anyhow!("progetto non trovato dopo il salvataggio"))
+        self.list_projects()?.into_iter().find(|p| p.id == id).ok_or_else(|| anyhow::anyhow!("progetto non trovato dopo il salvataggio"))
     }
 
     pub fn archive_project(&self, id: &str, archived: bool) -> Result<()> {
@@ -925,10 +874,7 @@ impl Db {
     pub fn delete_project(&self, id: &str) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         let branch = self.project_branch(id)?;
-        self.conn.execute(
-            "UPDATE projects SET parent_id = (SELECT parent_id FROM projects WHERE id = ?1) WHERE parent_id = ?1",
-            [id],
-        )?;
+        self.conn.execute("UPDATE projects SET parent_id = (SELECT parent_id FROM projects WHERE id = ?1) WHERE parent_id = ?1", [id])?;
         let ids = self.project_meetings(id)?;
         self.conn.execute("DELETE FROM projects WHERE id = ?1", [id])?;
         for m in ids {
@@ -960,10 +906,7 @@ impl Db {
         for (i, id) in ids.iter().enumerate() {
             if pinned {
                 // a più meeting fissati insieme resta l'ordine in cui sono stati scelti
-                self.conn.execute(
-                    "UPDATE meetings SET pinned_at = ?1 WHERE id = ?2 AND pinned_at IS NULL",
-                    params![now + i as i64, id],
-                )?;
+                self.conn.execute("UPDATE meetings SET pinned_at = ?1 WHERE id = ?2 AND pinned_at IS NULL", params![now + i as i64, id])?;
             } else {
                 self.conn.execute("UPDATE meetings SET pinned_at = NULL WHERE id = ?1", [id])?;
             }
@@ -989,9 +932,8 @@ impl Db {
 
     /// I gruppi in ordine alfabetico, con il numero di note in cui compaiono.
     pub fn list_groups(&self) -> Result<Vec<Group>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, name, color, description, parent_id, kind, members, emails FROM people_groups ORDER BY name",
-        )?;
+        let mut stmt =
+            self.conn.prepare("SELECT id, name, color, description, parent_id, kind, members, emails FROM people_groups ORDER BY name")?;
         let rows = stmt.query_map([], |r| {
             Ok(Group {
                 id: r.get(0)?,
@@ -1011,8 +953,7 @@ impl Db {
         // le note di ogni gruppo, lette una volta sola
         let mut notes: HashMap<String, Vec<(String, i64)>> = HashMap::new();
         {
-            let mut stmt =
-                self.conn.prepare("SELECT id, group_ids, created_at FROM meetings WHERE group_ids NOT IN ('', '[]')")?;
+            let mut stmt = self.conn.prepare("SELECT id, group_ids, created_at FROM meetings WHERE group_ids NOT IN ('', '[]')")?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?;
             for row in rows {
                 let (id, raw, at) = row?;
@@ -1076,9 +1017,8 @@ impl Db {
 
     /// Le note in cui compare il gruppo.
     fn group_meetings(&self, id: &str) -> Result<Vec<String>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT m.id FROM meetings m WHERE EXISTS (SELECT 1 FROM json_each(m.group_ids) j WHERE j.value = ?1)",
-        )?;
+        let mut stmt =
+            self.conn.prepare("SELECT m.id FROM meetings m WHERE EXISTS (SELECT 1 FROM json_each(m.group_ids) j WHERE j.value = ?1)")?;
         let rows = stmt.query_map([id], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -1097,10 +1037,7 @@ impl Db {
         members: &[String],
         emails: &[String],
     ) -> Result<Group> {
-        let taken: Option<String> = self
-            .conn
-            .query_row("SELECT id FROM people_groups WHERE name = ?1", [name], |r| r.get(0))
-            .optional()?;
+        let taken: Option<String> = self.conn.query_row("SELECT id FROM people_groups WHERE name = ?1", [name], |r| r.get(0)).optional()?;
         if taken.as_deref().is_some_and(|other| other != id) {
             return Err(crate::tra!(
                 "Esiste già un gruppo con il nome «{name}». Scegline un altro.",
@@ -1108,9 +1045,7 @@ impl Db {
             ));
         }
         if let Some(parent) = parent {
-            let exists: bool = self
-                .conn
-                .query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE id = ?1)", [parent], |r| r.get(0))?;
+            let exists: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE id = ?1)", [parent], |r| r.get(0))?;
             if !exists {
                 return Err(crate::tra!(
                     "Il gruppo che dovrebbe contenerlo non c'è più. Scegline un altro.",
@@ -1173,9 +1108,8 @@ impl Db {
     fn rename_group_mentions(&self, old: &str, new: &str) -> Result<()> {
         let (from, to) = (format!("@[{old}]"), format!("@[{new}]"));
         let ids: Vec<String> = {
-            let mut stmt = self.conn.prepare(
-                "SELECT id FROM meetings WHERE instr(notes_md, ?1) > 0 OR instr(COALESCE(enhanced_md, ''), ?1) > 0",
-            )?;
+            let mut stmt =
+                self.conn.prepare("SELECT id FROM meetings WHERE instr(notes_md, ?1) > 0 OR instr(COALESCE(enhanced_md, ''), ?1) > 0")?;
             let rows = stmt.query_map([&from], |r| r.get(0))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
@@ -1207,22 +1141,13 @@ impl Db {
         let notes: Vec<Note> = {
             let mut stmt = self.conn.prepare("SELECT title, attendees, tags, group_ids, id FROM meetings")?;
             let rows = stmt.query_map([], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                    r.get::<_, String>(4)?,
-                ))
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?))
             })?;
             let mut out = Vec::new();
             for row in rows {
                 let (title, attendees, tags, groups, id) = row?;
-                let people: Vec<String> = serde_json::from_str::<Vec<String>>(&attendees)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|a| a.to_lowercase())
-                    .collect();
+                let people: Vec<String> =
+                    serde_json::from_str::<Vec<String>>(&attendees).unwrap_or_default().into_iter().map(|a| a.to_lowercase()).collect();
                 let tags: Vec<String> = serde_json::from_str(&tags).unwrap_or_default();
                 let grouped = !serde_json::from_str::<Vec<String>>(&groups).unwrap_or_default().is_empty();
                 out.push(Note { id, title, people, tags, grouped });
@@ -1342,10 +1267,7 @@ impl Db {
                 members.push(name.clone());
             }
         }
-        self.conn.execute(
-            "UPDATE people_groups SET members = ?1 WHERE id = ?2",
-            params![serde_json::to_string(&members)?, id],
-        )?;
+        self.conn.execute("UPDATE people_groups SET members = ?1 WHERE id = ?2", params![serde_json::to_string(&members)?, id])?;
         self.add_known_people(add)?;
         tx.commit()?;
         self.get_group(id)?.ok_or_else(|| anyhow::anyhow!("gruppo non trovato dopo il salvataggio"))
@@ -1356,10 +1278,7 @@ impl Db {
     fn add_known_people(&self, names: &[String]) -> Result<()> {
         let now = now_ms();
         for name in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
-            self.conn.execute(
-                "INSERT OR IGNORE INTO people (name, created_at, last_used_at) VALUES (?1, ?2, ?2)",
-                params![name, now],
-            )?;
+            self.conn.execute("INSERT OR IGNORE INTO people (name, created_at, last_used_at) VALUES (?1, ?2, ?2)", params![name, now])?;
         }
         Ok(())
     }
@@ -1379,10 +1298,7 @@ impl Db {
             let current: String = self.conn.query_row("SELECT group_ids FROM meetings WHERE id = ?1", [&m], |r| r.get(0))?;
             let mut ids: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
             ids.retain(|g| g != id);
-            self.conn.execute(
-                "UPDATE meetings SET group_ids = ?1 WHERE id = ?2",
-                params![serde_json::to_string(&ids)?, m],
-            )?;
+            self.conn.execute("UPDATE meetings SET group_ids = ?1 WHERE id = ?2", params![serde_json::to_string(&ids)?, m])?;
             self.reindex(&m)?;
         }
         self.conn.execute("DELETE FROM people_groups WHERE id = ?1", [id])?;
@@ -1394,8 +1310,7 @@ impl Db {
     pub fn set_meeting_groups(&self, id: &str, groups: &[String]) -> Result<()> {
         let mut ids: Vec<String> = Vec::new();
         for g in groups {
-            let exists: bool =
-                self.conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE id = ?1)", [g], |r| r.get(0))?;
+            let exists: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM people_groups WHERE id = ?1)", [g], |r| r.get(0))?;
             if exists && !ids.contains(g) && ids.len() < MAX_MEETING_GROUPS {
                 ids.push(g.clone());
             }
@@ -1415,10 +1330,8 @@ impl Db {
     pub fn group_names(&self, ids: &[String]) -> Result<Vec<String>> {
         let mut out = Vec::new();
         for id in ids {
-            if let Some(name) = self
-                .conn
-                .query_row("SELECT name FROM people_groups WHERE id = ?1", [id], |r| r.get::<_, String>(0))
-                .optional()?
+            if let Some(name) =
+                self.conn.query_row("SELECT name FROM people_groups WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?
             {
                 out.push(name);
             }
@@ -1453,10 +1366,7 @@ impl Db {
                     renamed.push(m);
                 }
             }
-            self.conn.execute(
-                "UPDATE people_groups SET members = ?1 WHERE id = ?2",
-                params![serde_json::to_string(&renamed)?, id],
-            )?;
+            self.conn.execute("UPDATE people_groups SET members = ?1 WHERE id = ?2", params![serde_json::to_string(&renamed)?, id])?;
         }
         Ok(())
     }
@@ -1549,10 +1459,8 @@ impl Db {
 
     /// Dà l'email a una persona che non ne ha ancora una.
     pub fn fill_person_email(&self, id: i64, email: &str) -> Result<bool> {
-        let n = self.conn.execute(
-            "UPDATE people SET email = ?1 WHERE id = ?2 AND (email IS NULL OR email = '')",
-            params![email.trim(), id],
-        )?;
+        let n =
+            self.conn.execute("UPDATE people SET email = ?1 WHERE id = ?2 AND (email IS NULL OR email = '')", params![email.trim(), id])?;
         Ok(n > 0)
     }
 
@@ -1584,11 +1492,9 @@ impl Db {
         let tx = self.conn.unchecked_transaction()?;
         let (old, created, used, old_role, old_aliases): (String, i64, i64, String, String) = self
             .conn
-            .query_row(
-                "SELECT name, created_at, last_used_at, role, aliases FROM people WHERE id = ?1",
-                [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
+            .query_row("SELECT name, created_at, last_used_at, role, aliases FROM people WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
             .optional()?
             .ok_or_else(|| crate::tra!("Persona non trovata: ricarica l'elenco.", "Person not found: reload the list."))?;
         let role = role.map(|r| r.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or(old_role);
@@ -1635,10 +1541,7 @@ impl Db {
     /// che prende anche l'email di `from` se non ne aveva una.
     pub fn merge_people(&self, from: i64, into: i64) -> Result<()> {
         if from == into {
-            return Err(crate::tra!(
-                "Scegli una persona diversa con cui unire.",
-                "Choose a different person to merge with."
-            ));
+            return Err(crate::tra!("Scegli una persona diversa con cui unire.", "Choose a different person to merge with."));
         }
         let tx = self.conn.unchecked_transaction()?;
         let get = |id: i64| -> Result<(String, Option<String>, i64, i64)> {
@@ -1660,10 +1563,7 @@ impl Db {
         };
         let (from_role, from_aliases) = names(from)?;
         let (_, into_aliases) = names(into)?;
-        let aliases = clean_aliases(
-            into_aliases.into_iter().chain(from_aliases).chain([from_name.clone()]).collect(),
-            &into_name,
-        );
+        let aliases = clean_aliases(into_aliases.into_iter().chain(from_aliases).chain([from_name.clone()]).collect(), &into_name);
         self.conn.execute("DELETE FROM people WHERE id = ?1", [from])?;
         self.conn.execute(
             "UPDATE people SET email = COALESCE(NULLIF(email, ''), ?1), created_at = MIN(created_at, ?2),
@@ -1717,8 +1617,7 @@ impl Db {
     /// cambiano.
     pub fn delete_person(&self, id: i64) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
-        let name: Option<String> =
-            self.conn.query_row("SELECT name FROM people WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        let name: Option<String> = self.conn.query_row("SELECT name FROM people WHERE id = ?1", [id], |r| r.get(0)).optional()?;
         self.conn.execute("DELETE FROM people WHERE id = ?1", [id])?;
         if let Some(name) = name {
             self.rename_in_groups(&name, None)?;
@@ -1790,13 +1689,7 @@ impl Db {
                 .filter(|g| !mine.iter().any(|o| o.id != g.id && path(o).starts_with(&format!("{}/", path(g)))))
                 .map(|g| path(g))
                 .collect();
-            out += &format!(
-                "{};{};{};{}\n",
-                cell(&name),
-                cell(email.as_deref().unwrap_or("")),
-                cell(&role),
-                cell(&inner.join("|"))
-            );
+            out += &format!("{};{};{};{}\n", cell(&name), cell(email.as_deref().unwrap_or("")), cell(&role), cell(&inner.join("|")));
         }
         Ok(out)
     }
@@ -1812,10 +1705,8 @@ impl Db {
     pub fn dismiss(&self, kind: &str, keys: &[String]) -> Result<()> {
         let now = now_ms();
         for key in keys.iter().take(2000) {
-            self.conn.execute(
-                "INSERT OR IGNORE INTO dismissals (id, created_at) VALUES (?1, ?2)",
-                params![format!("{kind}:{key}"), now],
-            )?;
+            self.conn
+                .execute("INSERT OR IGNORE INTO dismissals (id, created_at) VALUES (?1, ?2)", params![format!("{kind}:{key}"), now])?;
         }
         Ok(())
     }
@@ -1823,9 +1714,7 @@ impl Db {
     /// La rubrica in breve: nome, altri nomi, email.
     fn directory(&self) -> Result<Vec<Entry>> {
         let mut stmt = self.conn.prepare("SELECT name, aliases, email FROM people")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))?;
         let mut out = Vec::new();
         for row in rows {
             let (name, aliases, email) = row?;
@@ -1925,18 +1814,14 @@ impl Db {
                 let kind = if size > crate::models::TEAM_SIZE { GroupKind::Audience } else { GroupKind::Team };
                 let id = self.import_group(part, parent.as_deref(), kind, now)?;
                 if last {
-                    let current: String =
-                        self.conn.query_row("SELECT members FROM people_groups WHERE id = ?1", [&id], |r| r.get(0))?;
+                    let current: String = self.conn.query_row("SELECT members FROM people_groups WHERE id = ?1", [&id], |r| r.get(0))?;
                     let mut list: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
                     for n in &names {
                         if !list.iter().any(|m| same_name(m, n)) && list.len() < MAX_GROUP_MEMBERS {
                             list.push(n.clone());
                         }
                     }
-                    self.conn.execute(
-                        "UPDATE people_groups SET members = ?1 WHERE id = ?2",
-                        params![serde_json::to_string(&list)?, id],
-                    )?;
+                    self.conn.execute("UPDATE people_groups SET members = ?1 WHERE id = ?2", params![serde_json::to_string(&list)?, id])?;
                 }
                 parent = Some(id);
             }
@@ -1961,9 +1846,7 @@ impl Db {
         for candidate in candidates {
             let found: Option<(String, Option<String>)> = self
                 .conn
-                .query_row("SELECT id, parent_id FROM people_groups WHERE name = ?1", [&candidate], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })
+                .query_row("SELECT id, parent_id FROM people_groups WHERE name = ?1", [&candidate], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
             match found {
                 Some((id, p)) if p.as_deref() == parent => return Ok(id),
@@ -2011,16 +1894,13 @@ impl Db {
     }
 
     pub fn mark_started(&self, id: &str) -> Result<()> {
-        self.conn.execute(
-            "UPDATE meetings SET started_at = COALESCE(started_at, ?1), ended_at = NULL WHERE id = ?2",
-            params![now_ms(), id],
-        )?;
+        self.conn
+            .execute("UPDATE meetings SET started_at = COALESCE(started_at, ?1), ended_at = NULL WHERE id = ?2", params![now_ms(), id])?;
         Ok(())
     }
 
     pub fn mark_ended(&self, id: &str) -> Result<()> {
-        self.conn
-            .execute("UPDATE meetings SET ended_at = ?1 WHERE id = ?2", params![now_ms(), id])?;
+        self.conn.execute("UPDATE meetings SET ended_at = ?1 WHERE id = ?2", params![now_ms(), id])?;
         self.reindex(id)?;
         Ok(())
     }
@@ -2137,9 +2017,7 @@ impl Db {
                 ids.push(r?);
             }
         }
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id FROM meetings ORDER BY created_at DESC LIMIT ?1")?;
+        let mut stmt = self.conn.prepare("SELECT id FROM meetings ORDER BY created_at DESC LIMIT ?1")?;
         let recent = stmt.query_map([limit as i64], |r| r.get::<_, String>(0))?;
         for r in recent {
             let id = r?;
@@ -2160,13 +2038,10 @@ impl Db {
     }
 
     pub(crate) fn reindex(&self, id: &str) -> Result<()> {
-        let Some(m) = self.get_meeting(id)? else { return Ok(()) };
-        let transcript = self
-            .segments(id)?
-            .into_iter()
-            .map(|s| s.text)
-            .collect::<Vec<_>>()
-            .join(" ");
+        let Some(m) = self.get_meeting(id)? else {
+            return Ok(());
+        };
+        let transcript = self.segments(id)?.into_iter().map(|s| s.text).collect::<Vec<_>>().join(" ");
         // il progetto con quelli sopra: cercando `dambox` si trovano anche le note di `bizcard`
         let project = match &m.project_id {
             Some(p) => self.project_path(p)?.join(" "),
@@ -2179,9 +2054,7 @@ impl Db {
             // progetto, tag, partecipanti e gruppi stanno con il titolo: così si trovano cercandoli
             params![
                 id,
-                [m.title.as_str(), &project, &m.tags.join(" "), &m.attendees.join(" "), &groups]
-                    .join(" · ")
-                    .trim_end_matches([' ', '·']),
+                [m.title.as_str(), &project, &m.tags.join(" "), &m.attendees.join(" "), &groups].join(" · ").trim_end_matches([' ', '·']),
                 m.notes_md,
                 m.enhanced_md.unwrap_or_default(),
                 transcript
@@ -2192,14 +2065,7 @@ impl Db {
 
     // ---------- transcript ----------
 
-    pub fn add_segment(
-        &self,
-        meeting_id: &str,
-        source: &str,
-        start_ms: i64,
-        end_ms: i64,
-        text: &str,
-    ) -> Result<TranscriptSegment> {
+    pub fn add_segment(&self, meeting_id: &str, source: &str, start_ms: i64, end_ms: i64, text: &str) -> Result<TranscriptSegment> {
         self.conn.execute(
             "INSERT INTO transcript_segments (meeting_id, source, start_ms, end_ms, text, uid) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![meeting_id, source, start_ms, end_ms, text, segment_uid()],
@@ -2220,10 +2086,7 @@ impl Db {
     /// Ogni riga: sorgente (o nome del parlante), inizio, fine, testo.
     pub fn replace_segments(&self, meeting_id: &str, from_ms: i64, rows: &[(String, i64, i64, String)]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
-        self.conn.execute(
-            "DELETE FROM transcript_segments WHERE meeting_id = ?1 AND start_ms >= ?2",
-            params![meeting_id, from_ms],
-        )?;
+        self.conn.execute("DELETE FROM transcript_segments WHERE meeting_id = ?1 AND start_ms >= ?2", params![meeting_id, from_ms])?;
         for (source, start_ms, end_ms, text) in rows {
             self.conn.execute(
                 "INSERT INTO transcript_segments (meeting_id, source, start_ms, end_ms, text, uid) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -2239,10 +2102,8 @@ impl Db {
     pub fn set_source(&self, meeting_id: &str, ids: &[i64], source: &str) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         for id in ids {
-            self.conn.execute(
-                "UPDATE transcript_segments SET source = ?1 WHERE id = ?2 AND meeting_id = ?3",
-                params![source, id, meeting_id],
-            )?;
+            self.conn
+                .execute("UPDATE transcript_segments SET source = ?1 WHERE id = ?2 AND meeting_id = ?3", params![source, id, meeting_id])?;
         }
         tx.commit()?;
         Ok(())
@@ -2268,20 +2129,16 @@ impl Db {
 
     /// Dà un nome a un parlante: cambia la sorgente di tutti i suoi segmenti in quel meeting.
     pub fn rename_source(&self, meeting_id: &str, from: &str, to: &str) -> Result<()> {
-        self.conn.execute(
-            "UPDATE transcript_segments SET source = ?1 WHERE meeting_id = ?2 AND source = ?3",
-            params![to, meeting_id, from],
-        )?;
+        self.conn
+            .execute("UPDATE transcript_segments SET source = ?1 WHERE meeting_id = ?2 AND source = ?3", params![to, meeting_id, from])?;
         Ok(())
     }
 
     // ---------- registrazioni ----------
 
     pub fn add_recording(&self, meeting_id: &str, path: &str, started_at: i64) -> Result<i64> {
-        self.conn.execute(
-            "INSERT INTO recordings (meeting_id, path, started_at) VALUES (?1, ?2, ?3)",
-            params![meeting_id, path, started_at],
-        )?;
+        self.conn
+            .execute("INSERT INTO recordings (meeting_id, path, started_at) VALUES (?1, ?2, ?3)", params![meeting_id, path, started_at])?;
         Ok(self.conn.last_insert_rowid())
     }
 
@@ -2336,26 +2193,16 @@ impl Db {
 
     /// I file senza nota, dal più recente.
     pub fn loose_files(&self) -> Result<Vec<LooseFile>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, path, name, bytes, folder, created_at FROM files ORDER BY created_at DESC, name",
-        )?;
+        let mut stmt = self.conn.prepare("SELECT id, path, name, bytes, folder, created_at FROM files ORDER BY created_at DESC, name")?;
         let rows = stmt.query_map([], |r| {
-            Ok(LooseFile {
-                id: r.get(0)?,
-                path: r.get(1)?,
-                name: r.get(2)?,
-                bytes: r.get(3)?,
-                folder: r.get(4)?,
-                created_at: r.get(5)?,
-            })
+            Ok(LooseFile { id: r.get(0)?, path: r.get(1)?, name: r.get(2)?, bytes: r.get(3)?, folder: r.get(4)?, created_at: r.get(5)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Toglie un file senza nota dall'elenco. Ritorna il suo percorso tra gli allegati.
     pub fn delete_file(&self, id: &str) -> Result<Option<String>> {
-        let path: Option<String> =
-            self.conn.query_row("SELECT path FROM files WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        let path: Option<String> = self.conn.query_row("SELECT path FROM files WHERE id = ?1", [id], |r| r.get(0)).optional()?;
         self.conn.execute("DELETE FROM files WHERE id = ?1", [id])?;
         Ok(path)
     }
@@ -2403,10 +2250,8 @@ impl Db {
                 let pid = match project_ids.get(&key) {
                     Some(pid) => pid.clone(),
                     None => {
-                        let existing: Option<String> = self
-                            .conn
-                            .query_row("SELECT id FROM projects WHERE name = ?1", [name], |r| r.get(0))
-                            .optional()?;
+                        let existing: Option<String> =
+                            self.conn.query_row("SELECT id FROM projects WHERE name = ?1", [name], |r| r.get(0)).optional()?;
                         let pid = match existing {
                             Some(pid) => pid,
                             None => {
@@ -2414,10 +2259,7 @@ impl Db {
                                 // archiviato solo se tutte le sue note venivano dall'archivio
                                 let archived = notes
                                     .iter()
-                                    .filter(|n| {
-                                        n.project.len() >= depth
-                                            && n.project[..depth].join("/").to_lowercase() == key
-                                    })
+                                    .filter(|n| n.project.len() >= depth && n.project[..depth].join("/").to_lowercase() == key)
                                     .all(|n| n.archived_project);
                                 self.conn.execute(
                                     "INSERT INTO projects (id, name, archived, created_at, parent_id) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -2434,10 +2276,7 @@ impl Db {
                 parent = Some(pid);
             }
         }
-        self.conn.execute(
-            "UPDATE imports SET projects = ?1 WHERE id = ?2",
-            params![serde_json::to_string(&created)?, id],
-        )?;
+        self.conn.execute("UPDATE imports SET projects = ?1 WHERE id = ?2", params![serde_json::to_string(&created)?, id])?;
         // le persone che la rubrica non aveva: l'annullamento le toglie se non servono ad altri
         let mut new_people: Vec<String> = Vec::new();
         for name in notes.iter().flat_map(|n| &n.attendees) {
@@ -2446,10 +2285,7 @@ impl Db {
                 new_people.push(name.clone());
             }
         }
-        self.conn.execute(
-            "UPDATE imports SET people = ?1 WHERE id = ?2",
-            params![serde_json::to_string(&new_people)?, id],
-        )?;
+        self.conn.execute("UPDATE imports SET people = ?1 WHERE id = ?2", params![serde_json::to_string(&new_people)?, id])?;
         for n in notes {
             let mid = uuid::Uuid::new_v4().to_string();
             let project = project_ids.get(&n.project.join("/").to_lowercase());
@@ -2583,21 +2419,17 @@ impl Db {
 
     /// Quante parti della trascrizione aspettano di essere verificate.
     pub fn pending_reviews(&self, meeting_id: &str) -> Result<usize> {
-        Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM transcript_segments WHERE meeting_id = ?1 AND review = 1",
-            [meeting_id],
-            |r| r.get(0),
-        )?)
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM transcript_segments WHERE meeting_id = ?1 AND review = 1", [meeting_id], |r| r.get(0))?)
     }
 
     /// Segna (o libera) alcuni segmenti come "da verificare".
     pub fn set_review(&self, meeting_id: &str, ids: &[i64], review: bool) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         for id in ids {
-            self.conn.execute(
-                "UPDATE transcript_segments SET review = ?1 WHERE id = ?2 AND meeting_id = ?3",
-                params![review, id, meeting_id],
-            )?;
+            self.conn
+                .execute("UPDATE transcript_segments SET review = ?1 WHERE id = ?2 AND meeting_id = ?3", params![review, id, meeting_id])?;
         }
         tx.commit()?;
         Ok(())
@@ -2611,17 +2443,11 @@ impl Db {
         for (id, range) in parts {
             let text: Option<String> = self
                 .conn
-                .query_row(
-                    "SELECT text FROM transcript_segments WHERE id = ?1 AND meeting_id = ?2",
-                    params![id, meeting_id],
-                    |r| r.get(0),
-                )
+                .query_row("SELECT text FROM transcript_segments WHERE id = ?1 AND meeting_id = ?2", params![id, meeting_id], |r| r.get(0))
                 .optional()?;
             let Some(text) = text else { continue };
-            self.conn.execute(
-                "UPDATE transcript_segments SET text = ?1, review = 0 WHERE id = ?2",
-                params![redact_text(&text, *range), id],
-            )?;
+            self.conn
+                .execute("UPDATE transcript_segments SET text = ?1, review = 0 WHERE id = ?2", params![redact_text(&text, *range), id])?;
         }
         self.reindex(meeting_id)?;
         tx.commit()?;
@@ -2630,11 +2456,9 @@ impl Db {
 
     /// Offset (ms) da cui riprendere se si registra di nuovo sullo stesso meeting.
     pub fn transcript_end_ms(&self, meeting_id: &str) -> Result<i64> {
-        Ok(self.conn.query_row(
-            "SELECT COALESCE(MAX(end_ms), 0) FROM transcript_segments WHERE meeting_id = ?1",
-            [meeting_id],
-            |r| r.get(0),
-        )?)
+        Ok(self
+            .conn
+            .query_row("SELECT COALESCE(MAX(end_ms), 0) FROM transcript_segments WHERE meeting_id = ?1", [meeting_id], |r| r.get(0))?)
     }
 
     pub fn segments(&self, meeting_id: &str) -> Result<Vec<TranscriptSegment>> {
@@ -2659,9 +2483,9 @@ impl Db {
     // ---------- templates ----------
 
     pub fn list_templates(&self) -> Result<Vec<Template>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, name, description, instructions, builtin, notes_md FROM templates ORDER BY builtin DESC, name",
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name, description, instructions, builtin, notes_md FROM templates ORDER BY builtin DESC, name")?;
         let rows = stmt.query_map([], |r| {
             Ok(Template {
                 id: r.get(0)?,
@@ -2678,20 +2502,16 @@ impl Db {
     pub fn get_template(&self, id: &str) -> Result<Option<Template>> {
         Ok(self
             .conn
-            .query_row(
-                "SELECT id, name, description, instructions, builtin, notes_md FROM templates WHERE id = ?1",
-                [id],
-                |r| {
-                    Ok(Template {
-                        id: r.get(0)?,
-                        name: r.get(1)?,
-                        description: r.get(2)?,
-                        instructions: r.get(3)?,
-                        builtin: r.get(4)?,
-                        notes_md: r.get(5)?,
-                    })
-                },
-            )
+            .query_row("SELECT id, name, description, instructions, builtin, notes_md FROM templates WHERE id = ?1", [id], |r| {
+                Ok(Template {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    description: r.get(2)?,
+                    instructions: r.get(3)?,
+                    builtin: r.get(4)?,
+                    notes_md: r.get(5)?,
+                })
+            })
             .optional()?)
     }
 
@@ -2712,21 +2532,15 @@ impl Db {
     }
 
     pub fn delete_template(&self, id: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM templates WHERE id = ?1 AND builtin = 0", [id])?;
+        self.conn.execute("DELETE FROM templates WHERE id = ?1 AND builtin = 0", [id])?;
         Ok(())
     }
 
     // ---------- settings ----------
 
     pub fn get_settings(&self) -> Result<Settings> {
-        let raw: Option<String> = self
-            .conn
-            .query_row("SELECT value FROM settings WHERE key = 'app'", [], |r| r.get(0))
-            .optional()?;
-        let s: Settings = raw
-            .and_then(|r| serde_json::from_str(&r).ok())
-            .unwrap_or_default();
+        let raw: Option<String> = self.conn.query_row("SELECT value FROM settings WHERE key = 'app'", [], |r| r.get(0)).optional()?;
+        let s: Settings = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
         Ok(s.with_defaults())
     }
 
@@ -2761,13 +2575,7 @@ impl Db {
             "SELECT id, scope, role, content, created_at FROM chat_messages WHERE scope = ?1 ORDER BY created_at, id",
         )?;
         let rows = stmt.query_map([scope], |r| {
-            Ok(ChatMessage {
-                id: r.get(0)?,
-                scope: r.get(1)?,
-                role: r.get(2)?,
-                content: r.get(3)?,
-                created_at: r.get(4)?,
-            })
+            Ok(ChatMessage { id: r.get(0)?, scope: r.get(1)?, role: r.get(2)?, content: r.get(3)?, created_at: r.get(4)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
@@ -2781,11 +2589,8 @@ impl Db {
     /// blindate, e il resto di quella conversazione).
     pub fn add_chat_message_as(&self, scope: &str, role: &str, content: &str, private: bool) -> Result<ChatMessage> {
         // sempre dopo il messaggio precedente: l'ordine della chat è lo stesso su ogni Mac
-        let last: i64 = self.conn.query_row(
-            "SELECT COALESCE(MAX(created_at), 0) FROM chat_messages WHERE scope = ?1",
-            [scope],
-            |r| r.get(0),
-        )?;
+        let last: i64 =
+            self.conn.query_row("SELECT COALESCE(MAX(created_at), 0) FROM chat_messages WHERE scope = ?1", [scope], |r| r.get(0))?;
         let ts = now_ms().max(last + 1);
         self.conn.execute(
             "INSERT INTO chat_messages (scope, role, content, created_at, uid, private) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -2802,11 +2607,7 @@ impl Db {
 
     /// La conversazione è già privata: un messaggio di prima ha letto note blindate.
     pub fn chat_is_private(&self, scope: &str) -> Result<bool> {
-        Ok(self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE scope = ?1 AND private = 1)",
-            [scope],
-            |r| r.get(0),
-        )?)
+        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM chat_messages WHERE scope = ?1 AND private = 1)", [scope], |r| r.get(0))?)
     }
 
     pub fn delete_chat_message(&self, id: i64) -> Result<()> {
@@ -2826,20 +2627,13 @@ fn segment_uid() -> String {
 }
 
 fn tokens(q: &str) -> Vec<String> {
-    q.split(|c: char| !c.is_alphanumeric())
-        .filter(|t| t.chars().count() >= 2)
-        .map(|t| format!("\"{}\"", t.replace('"', "")))
-        .collect()
+    q.split(|c: char| !c.is_alphanumeric()).filter(|t| t.chars().count() >= 2).map(|t| format!("\"{}\"", t.replace('"', ""))).collect()
 }
 
 /// Query FTS5 per la ricerca nella sidebar: tutti i termini, ultimo come prefisso.
 fn fts_query(q: &str) -> String {
     let toks = tokens(q);
-    toks.iter()
-        .enumerate()
-        .map(|(i, t)| if i == toks.len() - 1 { format!("{t}*") } else { t.clone() })
-        .collect::<Vec<_>>()
-        .join(" ")
+    toks.iter().enumerate().map(|(i, t)| if i == toks.len() - 1 { format!("{t}*") } else { t.clone() }).collect::<Vec<_>>().join(" ")
 }
 
 /// Il nome nuovo nelle note: nelle menzioni `@[Nome]` e in chi parla nelle citazioni
@@ -2959,10 +2753,8 @@ fn canonical_one(known: &[Entry], name: &str, email: Option<&str>) -> (String, O
         if !other {
             return (p.0.clone(), email.map(String::from).or_else(|| p.2.clone()));
         }
-        let free = (2..)
-            .map(|n| format!("{name} ({n})"))
-            .find(|c| !known.iter().any(|p| same_name(&p.0, c)))
-            .unwrap_or_else(|| name.to_string());
+        let free =
+            (2..).map(|n| format!("{name} ({n})")).find(|c| !known.iter().any(|p| same_name(&p.0, c))).unwrap_or_else(|| name.to_string());
         return (free, email.map(String::from));
     }
     let by_alias: Vec<&Entry> = known.iter().filter(|p| p.1.iter().any(|a| same_name(a, name))).collect();
@@ -3031,10 +2823,9 @@ fn rename_quote(line: &str, old: &str, new: &str) -> Option<String> {
 /// Query FTS5 per la chat: basta un termine significativo (OR).
 fn fts_query_any(q: &str) -> String {
     const STOP: &[&str] = &[
-        "il", "lo", "la", "le", "gli", "un", "una", "di", "da", "in", "con", "su", "per", "tra", "fra",
-        "che", "chi", "cosa", "come", "quando", "dove", "perché", "abbiamo", "ho", "hai", "ha", "è",
-        "the", "and", "what", "who", "when", "did", "we", "of", "to", "del", "della", "dei", "delle",
-        "nel", "nella", "al", "alla", "ai", "e", "o", "ma", "mi", "ti", "ci", "si", "non", "sono",
+        "il", "lo", "la", "le", "gli", "un", "una", "di", "da", "in", "con", "su", "per", "tra", "fra", "che", "chi", "cosa", "come",
+        "quando", "dove", "perché", "abbiamo", "ho", "hai", "ha", "è", "the", "and", "what", "who", "when", "did", "we", "of", "to", "del",
+        "della", "dei", "delle", "nel", "nella", "al", "alla", "ai", "e", "o", "ma", "mi", "ti", "ci", "si", "non", "sono",
     ];
     q.split(|c: char| !c.is_alphanumeric())
         .filter(|t| t.chars().count() >= 3 && !STOP.contains(&t.to_lowercase().as_str()))
@@ -3051,11 +2842,8 @@ mod tests {
     fn crud_and_search() {
         let db = Db::open_in_memory().unwrap();
         assert!(db.list_templates().unwrap().len() >= 5);
-        let m = db
-            .create_meeting("Standup piattaforma", None, &["anna@eoc.ch".into()], Some("standup"))
-            .unwrap();
-        db.add_segment(&m.id, "them", 0, 4000, "Il connettore Debezium si è bloccato stanotte")
-            .unwrap();
+        let m = db.create_meeting("Standup piattaforma", None, &["anna@eoc.ch".into()], Some("standup")).unwrap();
+        db.add_segment(&m.id, "them", 0, 4000, "Il connettore Debezium si è bloccato stanotte").unwrap();
         db.update_meeting(&m.id, None, Some("- rivedere offset kafka"), None, None).unwrap();
         let hits = db.list_meetings(Some("debez")).unwrap();
         assert_eq!(hits.len(), 1);
@@ -3164,8 +2952,7 @@ mod tests {
         let people = db.list_people().unwrap();
         let id = |n: &str| people.iter().find(|p| p.name == n).unwrap().id;
         db.merge_people(id("E. Rossi"), id("Elena Rossi")).unwrap();
-        db.update_person_details(id("Marco"), "Marco Bianchi", Some("marco@example.ch"), Some("  Direttore   acquisti "), None)
-            .unwrap();
+        db.update_person_details(id("Marco"), "Marco Bianchi", Some("marco@example.ch"), Some("  Direttore   acquisti "), None).unwrap();
         let people = db.list_people().unwrap();
         let get = |n: &str| people.iter().find(|p| p.name == n).unwrap().clone();
         assert_eq!(get("Elena Rossi").aliases, vec!["E. Rossi"]);
@@ -3203,12 +2990,8 @@ mod tests {
         .unwrap();
         let people = db.list_people().unwrap();
         let name = |id: i64| people.iter().find(|p| p.id == id).unwrap().name.clone();
-        let mut pairs: Vec<(String, String, String)> = db
-            .possible_duplicates()
-            .unwrap()
-            .into_iter()
-            .map(|d| (name(d.keep), name(d.drop), d.reason))
-            .collect();
+        let mut pairs: Vec<(String, String, String)> =
+            db.possible_duplicates().unwrap().into_iter().map(|d| (name(d.keep), name(d.drop), d.reason)).collect();
         pairs.sort();
         assert_eq!(
             pairs,
@@ -3321,9 +3104,8 @@ mod tests {
     fn groups_nest_hold_members_and_follow_people() {
         let db = Db::open_in_memory().unwrap();
         let company = db.save_group("", "Azienda", "", "", None, GroupKind::Audience, &[], &[]).unwrap();
-        let team = db
-            .save_group("", "Mobile", "teal", "App", Some(&company.id), GroupKind::Team, &["Anna".into(), "Luca".into()], &[])
-            .unwrap();
+        let team =
+            db.save_group("", "Mobile", "teal", "App", Some(&company.id), GroupKind::Team, &["Anna".into(), "Luca".into()], &[]).unwrap();
         assert_eq!(team.members, vec!["Anna", "Luca"]);
         // i membri entrano in rubrica
         assert_eq!(db.list_people().unwrap().len(), 2);
@@ -3336,8 +3118,7 @@ mod tests {
         assert_eq!(db.get_meeting(&m.id).unwrap().unwrap().group_ids, vec![team.id.clone()]);
         assert_eq!(db.list_groups().unwrap().iter().find(|g| g.id == team.id).unwrap().meetings, 1);
         // il nome del gruppo è nell'indice, anche dopo averlo cambiato
-        db.save_group(&team.id, "Squadra app", "teal", "App", Some(&company.id), GroupKind::Team, &team.members, &[])
-            .unwrap();
+        db.save_group(&team.id, "Squadra app", "teal", "App", Some(&company.id), GroupKind::Team, &team.members, &[]).unwrap();
         assert_eq!(db.list_meetings(Some("Squadra")).unwrap().len(), 1);
         assert!(db.list_meetings(Some("Mobile")).unwrap().is_empty());
 
@@ -3359,8 +3140,7 @@ mod tests {
         db.delete_meeting_rows(&note.id).unwrap();
 
         // chi esce da un gruppo esce anche da quelli dentro, a ogni livello
-        let inner =
-            db.save_group("", "Beta", "", "", Some(&team.id), GroupKind::Team, &["Sara".into(), "Marco".into()], &[]).unwrap();
+        let inner = db.save_group("", "Beta", "", "", Some(&team.id), GroupKind::Team, &["Sara".into(), "Marco".into()], &[]).unwrap();
         db.change_group_members(&company.id, &["Sara".into()], &[]).unwrap();
         db.change_group_members(&company.id, &[], &["sara".into()]).unwrap();
         let members_of = |id: &str| db.list_groups().unwrap().into_iter().find(|g| g.id == id).unwrap().members;
@@ -3466,9 +3246,8 @@ mod tests {
     fn two_new_homonyms_in_one_list_stay_two_people() {
         let db = Db::open_in_memory().unwrap();
         db.upsert_people(&[("Marco Rossi".into(), Some("a@x.ch".into())), ("Anna Villa".into(), None)]).unwrap();
-        let got = db
-            .canonical_people(&[("Marco Rossi".into(), Some("b@x.ch".into())), ("Marco Rossi".into(), Some("c@x.ch".into()))])
-            .unwrap();
+        let got =
+            db.canonical_people(&[("Marco Rossi".into(), Some("b@x.ch".into())), ("Marco Rossi".into(), Some("c@x.ch".into()))]).unwrap();
         let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, vec!["Marco Rossi (2)", "Marco Rossi (3)"]);
         // l'import dà lo stesso risultato la prima volta e le successive: Anna senza email riceve
@@ -3834,11 +3613,7 @@ mod tests {
 
         db.set_tags(&m.id, &["cliente".into(), "q4".into()]).unwrap();
         db.set_tags(&other.id, &["cliente".into()]).unwrap();
-        db.set_attendees(
-            &m.id,
-            &[("anna rossi".into(), Some("anna@example.ch".into())), ("Luca Bianchi".into(), None)],
-        )
-        .unwrap();
+        db.set_attendees(&m.id, &[("anna rossi".into(), Some("anna@example.ch".into())), ("Luca Bianchi".into(), None)]).unwrap();
 
         let got = db.get_meeting(&m.id).unwrap().unwrap();
         assert_eq!(got.tags, vec!["cliente", "q4"]);
@@ -4024,9 +3799,8 @@ mod tests {
             }
             conn.execute_batch(&SCHEMA_V12.replace("    people TEXT NOT NULL DEFAULT '[]',\n", "")).unwrap();
             conn.pragma_update(None, "user_version", 12).unwrap();
-            let n: i64 = conn
-                .query_row("SELECT COUNT(*) FROM pragma_table_info('imports') WHERE name = 'people'", [], |r| r.get(0))
-                .unwrap();
+            let n: i64 =
+                conn.query_row("SELECT COUNT(*) FROM pragma_table_info('imports') WHERE name = 'people'", [], |r| r.get(0)).unwrap();
             assert_eq!(n, 0, "la prova parte da una tabella senza la colonna");
         }
         let db = Db::open(&path).unwrap();

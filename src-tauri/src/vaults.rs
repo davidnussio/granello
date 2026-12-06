@@ -313,11 +313,8 @@ fn open_db(dir: &Path) -> CmdResult<Db> {
 /// La cartella in cui questo Mac sincronizza un vault, se il sync è attivo.
 pub fn sync_dir(main: &Db, id: &str) -> Option<PathBuf> {
     let registry = Registry::load(main);
-    let dir = if id == MAIN_ID {
-        registry.main_sync_dir
-    } else {
-        registry.vaults.into_iter().find(|v| v.id == id).and_then(|v| v.sync_dir)
-    };
+    let dir =
+        if id == MAIN_ID { registry.main_sync_dir } else { registry.vaults.into_iter().find(|v| v.id == id).and_then(|v| v.sync_dir) };
     dir.map(PathBuf::from)
 }
 
@@ -415,7 +412,9 @@ pub fn startup(main: &Db, main_dir: &Path) -> anyhow::Result<(Db, Open)> {
                 return Ok(opened);
             }
             // il messaggio dice solo perché: disco, permessi o il nome dell'altro computer
-            Err(e) => log::warn!("il vault aperto l'ultima volta non si apre, si apre il principale: {e}"),
+            Err(e) => {
+                log::warn!("il vault aperto l'ultima volta non si apre, si apre il principale: {e}")
+            }
         }
     }
     open_main(&registry, main, main_dir).map_err(anyhow::Error::msg)
@@ -475,12 +474,7 @@ fn infos(state: &AppState, main: &Db, registry: &Registry) -> Vec<VaultInfo> {
 
 /// Mostra o nasconde un calendario in un vault (`None`: quello aperto).
 #[tauri::command]
-pub fn show_calendar_in_vault(
-    state: State<AppState>,
-    vault: Option<String>,
-    calendar: String,
-    shown: bool,
-) -> CmdResult<Vec<VaultInfo>> {
+pub fn show_calendar_in_vault(state: State<AppState>, vault: Option<String>, calendar: String, shown: bool) -> CmdResult<Vec<VaultInfo>> {
     let vault = vault.unwrap_or_else(|| state.vault.read().id.clone());
     let main = state.main.lock();
     set_calendar_shown(&main, &vault, &calendar, shown)?;
@@ -503,12 +497,7 @@ pub async fn pick_vault_dir(app: AppHandle) -> CmdResult<Option<String>> {
 /// suoi meeting, la sua identità e la sua privacy minima; altrimenti ne crea uno vuoto. Non lo
 /// apre.
 #[tauri::command]
-pub fn create_vault(
-    state: State<AppState>,
-    name: String,
-    path: String,
-    min_privacy: Privacy,
-) -> CmdResult<Vec<VaultInfo>> {
+pub fn create_vault(state: State<AppState>, name: String, path: String, min_privacy: Privacy) -> CmdResult<Vec<VaultInfo>> {
     let main = state.main.lock();
     let mut registry = Registry::load(&main);
     let vault = registry.add(&state.data_dir, &name, &path, min_privacy)?;
@@ -558,8 +547,7 @@ pub fn update_vault(state: State<AppState>, id: String, name: String, min_privac
                 name
             ));
         }
-        let vault =
-            registry.vaults.iter_mut().find(|v| v.id == id).ok_or(tr("Vault non trovato", "Vault not found"))?;
+        let vault = registry.vaults.iter_mut().find(|v| v.id == id).ok_or(tr("Vault non trovato", "Vault not found"))?;
         vault.name = name;
         if vault.min_privacy != min_privacy {
             let dir = PathBuf::from(&vault.path);
@@ -630,8 +618,7 @@ pub fn open_vault(app: AppHandle, state: State<AppState>, id: String, force: boo
     let (db, open) = if id == MAIN_ID {
         open_main(&registry, &main, &state.data_dir)?
     } else {
-        let vault =
-            registry.vaults.iter_mut().find(|v| v.id == id).ok_or(tr("Vault non trovato", "Vault not found"))?;
+        let vault = registry.vaults.iter_mut().find(|v| v.id == id).ok_or(tr("Vault non trovato", "Vault not found"))?;
         open_added(vault, &Device::this(&main), force)?
     };
     registry.active = if id == MAIN_ID { String::new() } else { id };

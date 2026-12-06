@@ -138,11 +138,8 @@ const MOMENT_AFTER_MS: i64 = 20_000;
 
 /// La trascrizione attorno al momento `ms`, vuota se lì non c'è niente.
 pub fn moment_excerpt(segments: &[TranscriptSegment], ms: i64, me: &str) -> String {
-    let near: Vec<TranscriptSegment> = segments
-        .iter()
-        .filter(|s| s.end_ms >= ms - MOMENT_BEFORE_MS && s.start_ms <= ms + MOMENT_AFTER_MS)
-        .cloned()
-        .collect();
+    let near: Vec<TranscriptSegment> =
+        segments.iter().filter(|s| s.end_ms >= ms - MOMENT_BEFORE_MS && s.start_ms <= ms + MOMENT_AFTER_MS).cloned().collect();
     transcript_text(&near, me)
 }
 
@@ -430,13 +427,7 @@ riportala testualmente, come citazione Markdown (\">\") con chi l'ha detta, nel 
     )
 }
 
-pub fn enhance_user(
-    meeting: &Meeting,
-    template: Option<&Template>,
-    segments: &[TranscriptSegment],
-    me: &str,
-    terms: &[String],
-) -> String {
+pub fn enhance_user(meeting: &Meeting, template: Option<&Template>, segments: &[TranscriptSegment], me: &str, terms: &[String]) -> String {
     let date = chrono::DateTime::from_timestamp_millis(meeting.started_at.unwrap_or(meeting.created_at))
         .map(|d| d.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string())
         .unwrap_or_default();
@@ -596,9 +587,8 @@ mod tests {
         let db = crate::db::Db::open_in_memory().unwrap();
         let kind = crate::models::GroupKind::Audience;
         let company = db.save_group("", "Azienda", "", "", None, kind, &["Zoe Segreta".into()], &[]).unwrap();
-        let team = db
-            .save_group("", "Mobile", "", "", Some(&company.id), crate::models::GroupKind::Team, &["Ugo Nascosto".into()], &[])
-            .unwrap();
+        let team =
+            db.save_group("", "Mobile", "", "", Some(&company.id), crate::models::GroupKind::Team, &["Ugo Nascosto".into()], &[]).unwrap();
         let m = db.create_meeting("Riunione", None, &["Anna Villa".into()], None).unwrap();
         db.set_meeting_groups(&m.id, &[company.id.clone(), team.id.clone()]).unwrap();
         let meeting = db.with_groups(db.get_meeting(&m.id).unwrap().unwrap()).unwrap();
@@ -642,10 +632,7 @@ mod tests {
             text: txt.into(),
             review: false,
         };
-        let out = transcript_text(
-            &[seg("me", 0, "Ciao."), seg("me", 1000, "Iniziamo?"), seg("them", 65000, "Sì.")],
-            "David",
-        );
+        let out = transcript_text(&[seg("me", 0, "Ciao."), seg("me", 1000, "Iniziamo?"), seg("them", 65000, "Sì.")], "David");
         assert_eq!(out, "[00:00] David: Ciao. Iniziamo?\n[01:05] Altri: Sì.");
     }
 

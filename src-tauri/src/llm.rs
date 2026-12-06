@@ -38,20 +38,18 @@ impl std::fmt::Display for LlmError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let msg = match self {
             Self::Cancelled => tr("Generazione annullata", "Generation cancelled").to_string(),
-            Self::Auth => tr(
-                "API key non valida o mancante. Controllala nelle Impostazioni.",
-                "Invalid or missing API key. Check it in Settings.",
-            )
-            .to_string(),
+            Self::Auth => {
+                tr("API key non valida o mancante. Controllala nelle Impostazioni.", "Invalid or missing API key. Check it in Settings.")
+                    .to_string()
+            }
             Self::Api { status, message } => {
                 trf!("Errore del modello ({status}): {message}", "Model error ({status}): {message}")
             }
             Self::Refused => tr("Il modello ha rifiutato la richiesta", "The model declined the request").to_string(),
-            Self::Interrupted => tr(
-                "La risposta si è interrotta prima della fine. Riprova.",
-                "The answer was cut off before the end. Try again.",
-            )
-            .to_string(),
+            Self::Interrupted => {
+                tr("La risposta si è interrotta prima della fine. Riprova.", "The answer was cut off before the end. Try again.")
+                    .to_string()
+            }
             Self::Unreachable { name, url } => trf!(
                 "Impossibile raggiungere {name} ({url}). Controlla che il server sia avviato.",
                 "Can't reach {name} ({url}). Check that the server is running."
@@ -162,9 +160,7 @@ fn retryable(status: u16) -> bool {
 }
 
 fn backoff(attempt: u32, retry_after: Option<Duration>) -> Duration {
-    retry_after
-        .unwrap_or_else(|| Duration::from_millis(1000 * 2u64.pow(attempt.saturating_sub(1))))
-        .min(MAX_RETRY_WAIT)
+    retry_after.unwrap_or_else(|| Duration::from_millis(1000 * 2u64.pow(attempt.saturating_sub(1)))).min(MAX_RETRY_WAIT)
 }
 
 async fn sleep_cancellable(d: Duration, cancel: &AtomicBool) -> Result<(), LlmError> {
@@ -203,9 +199,7 @@ async fn send(client: &reqwest::Client, req: &Request<'_>, cancel: &AtomicBool) 
         attempt += 1;
         let mut builder = client.post(&url).json(&body);
         builder = match (req.kind, req.api_key) {
-            (ProviderKind::Anthropic, key) => {
-                builder.header("x-api-key", key.unwrap_or_default()).header("anthropic-version", API_VERSION)
-            }
+            (ProviderKind::Anthropic, key) => builder.header("x-api-key", key.unwrap_or_default()).header("anthropic-version", API_VERSION),
             (ProviderKind::Openai, Some(key)) => builder.bearer_auth(key),
             (ProviderKind::Openai, None) => builder,
         };
@@ -332,16 +326,17 @@ enum Sse {
 
 /// Interpreta una riga SSE `data: {...}`; errore se l'evento è un errore.
 fn parse_sse_line(line: &str) -> Result<Sse, LlmError> {
-    let Some(data) = line.strip_prefix("data:") else { return Ok(Sse::Other) };
-    let Ok(v) = serde_json::from_str::<Value>(data.trim()) else { return Ok(Sse::Other) };
+    let Some(data) = line.strip_prefix("data:") else {
+        return Ok(Sse::Other);
+    };
+    let Ok(v) = serde_json::from_str::<Value>(data.trim()) else {
+        return Ok(Sse::Other);
+    };
     match v["type"].as_str() {
         Some("content_block_delta") if v["delta"]["type"] == "text_delta" => {
             Ok(v["delta"]["text"].as_str().map(|t| Sse::Text(t.into())).unwrap_or(Sse::Other))
         }
-        Some("message_delta") => Ok(v["delta"]["stop_reason"]
-            .as_str()
-            .map(|r| Sse::Stop(r.into()))
-            .unwrap_or(Sse::Other)),
+        Some("message_delta") => Ok(v["delta"]["stop_reason"].as_str().map(|r| Sse::Stop(r.into())).unwrap_or(Sse::Other)),
         Some("error") => Err(LlmError::Api {
             status: match v["error"]["type"].as_str() {
                 Some("overloaded_error") => 529,
@@ -357,12 +352,16 @@ fn parse_sse_line(line: &str) -> Result<Sse, LlmError> {
 /// Interpreta una riga SSE delle Chat Completions. I motivi di arresto sono tradotti
 /// in quelli di Anthropic, così il resto del codice ne gestisce una sola serie.
 fn parse_openai_line(line: &str) -> Result<Sse, LlmError> {
-    let Some(data) = line.strip_prefix("data:") else { return Ok(Sse::Other) };
+    let Some(data) = line.strip_prefix("data:") else {
+        return Ok(Sse::Other);
+    };
     let data = data.trim();
     if data == "[DONE]" {
         return Ok(Sse::Stop("end_turn".into()));
     }
-    let Ok(v) = serde_json::from_str::<Value>(data) else { return Ok(Sse::Other) };
+    let Ok(v) = serde_json::from_str::<Value>(data) else {
+        return Ok(Sse::Other);
+    };
     if !v["error"].is_null() {
         return Err(LlmError::Api { status: 500, message: error_message(data) });
     }
@@ -615,12 +614,9 @@ mod tests {
         .await;
         let msgs = [Msg::user("ciao")];
         let mut deltas = Vec::new();
-        let done = stream_message(
-            &reqwest::Client::new(),
-            &openai_req(&base, &msgs, Some("sk-test")),
-            &AtomicBool::new(false),
-            |d| deltas.push(d.to_string()),
-        )
+        let done = stream_message(&reqwest::Client::new(), &openai_req(&base, &msgs, Some("sk-test")), &AtomicBool::new(false), |d| {
+            deltas.push(d.to_string())
+        })
         .await
         .unwrap();
         assert_eq!(done.text, "### Note è ok");
@@ -650,17 +646,14 @@ mod tests {
 
         // porta chiusa: errore immediato e comprensibile, senza tentativi ripetuti
         let started = std::time::Instant::now();
-        let err = stream_message(&client, &openai_req("http://127.0.0.1:1/v1", &msgs, None), &cancel, |_| {})
-            .await
-            .unwrap_err();
+        let err = stream_message(&client, &openai_req("http://127.0.0.1:1/v1", &msgs, None), &cancel, |_| {}).await.unwrap_err();
         assert!(matches!(err, LlmError::Unreachable { .. }), "{err}");
         // Windows ritenta da sé la connessione rifiutata per circa 2 secondi
         let limit = Duration::from_secs(if cfg!(windows) { 5 } else { 1 });
         assert!(started.elapsed() < limit, "{:?}", started.elapsed());
 
         // stream chiuso senza motivo di arresto né [DONE]
-        let (base, _server) =
-            serve_once(sse(&[r#"{"choices":[{"delta":{"content":"a metà"},"finish_reason":null}]}"#])).await;
+        let (base, _server) = serve_once(sse(&[r#"{"choices":[{"delta":{"content":"a metà"},"finish_reason":null}]}"#])).await;
         let err = stream_message(&client, &openai_req(&base, &msgs, None), &cancel, |_| {}).await.unwrap_err();
         assert!(matches!(err, LlmError::Interrupted), "{err}");
     }

@@ -1,0 +1,3 @@
+# Formato del Rust: `pnpm fmt` lo applica, `pnpm check` lo verifica.
+max_width = 140
+use_small_heuristics = "Max"

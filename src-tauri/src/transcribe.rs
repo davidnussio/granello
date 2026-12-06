@@ -102,11 +102,8 @@ impl Transcriber {
         }
         let mut params = WhisperContextParameters::default();
         params.use_gpu(true);
-        let ctx = WhisperContext::new_with_params(
-            path.to_str().context("percorso modello non valido")?,
-            params,
-        )
-        .map_err(|e| tra!("caricamento modello whisper: {e:?}", "loading the whisper model: {e:?}"))?;
+        let ctx = WhisperContext::new_with_params(path.to_str().context("percorso modello non valido")?, params)
+            .map_err(|e| tra!("caricamento modello whisper: {e:?}", "loading the whisper model: {e:?}"))?;
         Ok(Self { ctx, path: path.to_path_buf() })
     }
 
@@ -121,10 +118,7 @@ impl Transcriber {
     }
 
     fn run(&self, samples: &[f32], language: &str, prompt: &str, timed_words: bool) -> Result<Vec<Segment>> {
-        let mut state = self
-            .ctx
-            .create_state()
-            .map_err(|e| anyhow!("whisper state: {e:?}"))?;
+        let mut state = self.ctx.create_state().map_err(|e| anyhow!("whisper state: {e:?}"))?;
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
         params.set_n_threads(threads as i32);
@@ -151,12 +145,8 @@ impl Transcriber {
             samples
         };
 
-        state
-            .full(params, input)
-            .map_err(|e| anyhow!("whisper full: {e:?}"))?;
-        let n = state
-            .full_n_segments()
-            .map_err(|e| anyhow!("whisper segments: {e:?}"))?;
+        state.full(params, input).map_err(|e| anyhow!("whisper full: {e:?}"))?;
+        let n = state.full_n_segments().map_err(|e| anyhow!("whisper segments: {e:?}"))?;
         let mut out = Vec::new();
         for i in 0..n {
             let text = match state.full_get_segment_text_lossy(i) {
@@ -192,11 +182,15 @@ fn segment_words(state: &whisper_rs::WhisperState, segment: i32) -> Vec<Word> {
     let mut words: Vec<Word> = Vec::new();
     let n = state.full_n_tokens(segment).unwrap_or(0);
     for j in 0..n {
-        let Ok(text) = state.full_get_token_text_lossy(segment, j) else { continue };
+        let Ok(text) = state.full_get_token_text_lossy(segment, j) else {
+            continue;
+        };
         if text.starts_with("[_") || text.starts_with("<|") || text.is_empty() {
             continue;
         }
-        let Ok(data) = state.full_get_token_data(segment, j) else { continue };
+        let Ok(data) = state.full_get_token_data(segment, j) else {
+            continue;
+        };
         let (t0, t1) = (data.t0 * 10, data.t1 * 10);
         match words.last_mut() {
             Some(w) if !text.starts_with(' ') => {

@@ -32,7 +32,11 @@ fn extension(name: &str) -> String {
 fn display_name(name: &str) -> String {
     let base = Path::new(name).file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let clean: String = base.chars().filter(|c| !c.is_control() && !"[]()".contains(*c)).take(80).collect();
-    if clean.trim().is_empty() { "file".into() } else { clean.trim().to_string() }
+    if clean.trim().is_empty() {
+        "file".into()
+    } else {
+        clean.trim().to_string()
+    }
 }
 
 fn too_big() -> anyhow::Error {
@@ -73,9 +77,7 @@ pub fn import(data_dir: &Path, source: &Path) -> Result<Attachment> {
 /// niente sottocartelle, niente `..`, quindi mai un file fuori dalla cartella degli allegati.
 pub fn resolve(data_dir: &Path, rel: &str) -> Result<PathBuf> {
     let name = rel.strip_prefix("attachments/").unwrap_or("");
-    let ok = !name.is_empty()
-        && !name.starts_with('.')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    let ok = !name.is_empty() && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
     if !ok {
         return Err(tra!("Allegato non valido", "Invalid attachment"));
     }
@@ -264,10 +266,7 @@ mod tests {
             page_title(r#"<title>Generico</title><meta property="og:title" content="Titolo vero"/>"#).as_deref(),
             Some("Titolo vero")
         );
-        assert_eq!(
-            page_title(r#"<meta content='L&#39;articolo' property='og:title'>"#).as_deref(),
-            Some("L'articolo")
-        );
+        assert_eq!(page_title(r#"<meta content='L&#39;articolo' property='og:title'>"#).as_deref(), Some("L'articolo"));
         assert_eq!(page_title("<p>niente titolo</p>"), None);
         assert_eq!(page_title("<title>   </title>"), None);
     }

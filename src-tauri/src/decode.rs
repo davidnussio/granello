@@ -13,9 +13,8 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
 /// Estensioni proposte nella finestra di scelta del file.
-pub const EXTENSIONS: &[&str] = &[
-    "mp3", "m4a", "m4b", "mp4", "mov", "aac", "wav", "flac", "ogg", "oga", "mka", "mkv", "aiff", "aif", "caf",
-];
+pub const EXTENSIONS: &[&str] =
+    &["mp3", "m4a", "m4b", "mp4", "mov", "aac", "wav", "flac", "ogg", "oga", "mka", "mkv", "aiff", "aif", "caf"];
 
 pub struct AudioFile {
     format: Box<dyn FormatReader>,
@@ -34,8 +33,7 @@ pub struct Block {
 
 impl AudioFile {
     pub fn open(path: &Path) -> Result<Self> {
-        let file = File::open(path)
-            .map_err(|e| tra!("Impossibile aprire il file: {e}", "Cannot open the file: {e}"))?;
+        let file = File::open(path).map_err(|e| tra!("Impossibile aprire il file: {e}", "Cannot open the file: {e}"))?;
         let stream = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -53,19 +51,15 @@ impl AudioFile {
 
         // la prima traccia che si riesce a decodificare (in un video: quella audio)
         let codecs = symphonia::default::get_codecs();
-        let found = format
-            .tracks()
-            .iter()
-            .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-            .find_map(|t| {
-                let decoder = codecs.make(&t.codec_params, &DecoderOptions::default()).ok()?;
-                let p = &t.codec_params;
-                let total_ms = match (p.n_frames, p.sample_rate) {
-                    (Some(frames), Some(rate)) if rate > 0 => Some((frames * 1000 / rate as u64) as i64),
-                    _ => None,
-                };
-                Some((t.id, decoder, total_ms))
-            });
+        let found = format.tracks().iter().filter(|t| t.codec_params.codec != CODEC_TYPE_NULL).find_map(|t| {
+            let decoder = codecs.make(&t.codec_params, &DecoderOptions::default()).ok()?;
+            let p = &t.codec_params;
+            let total_ms = match (p.n_frames, p.sample_rate) {
+                (Some(frames), Some(rate)) if rate > 0 => Some((frames * 1000 / rate as u64) as i64),
+                _ => None,
+            };
+            Some((t.id, decoder, total_ms))
+        });
         let Some((track_id, decoder, total_ms)) = found else {
             return Err(tra!(
                 "Il file non contiene una traccia audio in un formato supportato (Opus non è supportato). \
@@ -108,11 +102,7 @@ Try converting it to MP3, M4A or WAV."
             }
             let buf = self.buf.as_mut().expect("buffer appena creato");
             buf.copy_interleaved_ref(decoded);
-            let samples = buf
-                .samples()
-                .chunks(channels)
-                .map(|frame| frame.iter().sum::<f32>() / frame.len() as f32)
-                .collect();
+            let samples = buf.samples().chunks(channels).map(|frame| frame.iter().sum::<f32>() / frame.len() as f32).collect();
             return Ok(Some(Block { rate: spec.rate, samples }));
         }
     }
