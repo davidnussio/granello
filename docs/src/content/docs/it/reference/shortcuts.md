@@ -24,7 +24,7 @@ description: Le scorciatoie di Granello, nell'app, in una nota e nella Libreria.
 | `-` + spazio | Elenco puntato |
 | `1.` + spazio | Elenco numerato |
 | ⇧⌘M | Segna questo momento, mentre registri |
-| ⌘J | Dalla nota all'[assistente di scrittura](/it/guides/notes/#assistente-di-scrittura) e ritorno |
+| ⌘J | Apre l'[assistente AI](/it/guides/notes/#assistente-ai), poi passa dalla nota al suo campo e ritorno |
 
 ## In trova e sostituisci
 

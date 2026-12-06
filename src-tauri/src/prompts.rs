@@ -189,9 +189,13 @@ pub fn moments_user(meeting: &Meeting, excerpts: &[(i64, String)], terms: &[Stri
 pub fn parse_moments(answer: &str, n: usize) -> Vec<Option<String>> {
     let mut out = vec![None; n];
     for line in answer.lines() {
-        let Some((head, text)) = line.split_once(':') else { continue };
+        let Some((head, text)) = line.split_once(':') else {
+            continue;
+        };
         let head = head.trim().trim_matches(|c: char| !c.is_ascii_digit());
-        let Ok(i) = head.parse::<usize>() else { continue };
+        let Ok(i) = head.parse::<usize>() else {
+            continue;
+        };
         let text = text.trim().trim_matches('`').trim();
         if i >= 1 && i <= n && text.chars().any(char::is_alphanumeric) {
             out[i - 1] = Some(text.to_string());
@@ -297,12 +301,14 @@ const WRITE_MARKERS: [(&str, WriteAction); 3] =
 
 /// Il sistema dell'assistente che scrive nelle note dell'utente. La trascrizione, se l'utente
 /// l'ha aggiunta, sta qui: resta uguale tra una richiesta e l'altra e la cache la riusa.
+/// `transcript`: la trascrizione, se l'utente la fa leggere; con lei vanno anche le note AI.
 pub fn write_system(meeting: &Meeting, terms: &[String], transcript: Option<&str>) -> String {
     let mut s = String::from(
-        "Sei l'assistente di scrittura di Granello, un'app per le note di riunione. L'utente ti scrive in una \
-chat sotto le sue note e il tuo testo finisce direttamente nelle note: il tuo compito è fargli scrivere \
-appunti chiari e ben formattati nel minor tempo possibile. Spesso incolla testo disordinato (appunti presi \
-di fretta, dettati, copiati da una email o da una chat) e si aspetta di vederlo tornare in ordine.\n\n\
+        "Sei l'assistente AI di Granello, un'app per le note di riunione. L'utente ti scrive in una chat sotto \
+le sue note di UN meeting. Il più delle volte vuole scrivere: il tuo testo finisce direttamente nelle note, \
+e il tuo compito è fargli avere appunti chiari e ben formattati nel minor tempo possibile. Spesso incolla \
+testo disordinato (appunti presi di fretta, dettati, copiati da una email o da una chat) e si aspetta di \
+vederlo tornare in ordine. Altre volte fa una domanda sul meeting, e allora rispondi in chat.\n\n\
 Rispondi sempre così: la prima riga contiene SOLO uno di questi segnaposto, dalla seconda il testo.\n\
 [[INSERT]] il testo si aggiunge alle note dove sta il cursore. Per contenuti nuovi: testo incollato da \
 sistemare, una tabella, una lista, un modello, un riassunto.\n\
@@ -310,9 +316,12 @@ sistemare, una tabella, una lista, un modello, un riassunto.\n\
 richieste che cambiano ciò che è già scritto (sistema, riordina, correggi, traduci, accorcia le note o la \
 selezione). Riscrivendo tutte le note non deve sparire nulla che la richiesta non chieda di togliere. \
 Se la selezione è un pezzo di una riga, il testo resta su una riga: niente titoli né elenchi.\n\
-[[REPLY]] una o due frasi in chat, le note restano com'erano. Solo per una domanda che non chiede di \
-scrivere, o quando ti serve la trascrizione e non ce l'hai: allora di' di premere \"+ Trascrizione della \
-riunione\".\n\n\
+[[REPLY]] una risposta in chat, le note restano com'erano (l'utente può inserirla nelle note con un clic). \
+Per le domande (\"cosa ha detto…\", \"come posso…\", \"quanto…\", \"cosa non è stato deciso?\"), per un \
+calcolo o un ragionamento, e per testi da usare altrove (una email di follow-up, un messaggio). Rispondi \
+in Markdown, conciso, nella lingua della domanda, usando solo le note e la trascrizione fornite; se \
+l'informazione non c'è, dillo. Se ti serve la trascrizione e non ce l'hai, di' di attivare \"Trascrizione \
+della riunione\" accanto al campo.\n\n\
 Come scrivere:\n\
 - Testo incollato senza istruzioni, o con una parola come \"sistema\", sono appunti grezzi: trasformali in \
 appunti puliti. Correggi grammatica, refusi e punteggiatura, ricomponi le frasi spezzate, raggruppa per \
@@ -339,6 +348,11 @@ non una persona precisa. Usala solo quando la richiesta la riguarda.\n\n",
     s.push_str(&format!("# Meeting: {}\nData: {}\n", meeting.title, date));
     s.push_str(&people_lines(meeting, terms));
     if let Some(tr) = transcript {
+        if let Some(ai) = meeting.enhanced_md.as_deref().filter(|e| !e.trim().is_empty()) {
+            s.push_str("\n## Note AI (generate da note e trascrizione)\n");
+            s.push_str(ai.trim());
+            s.push('\n');
+        }
         s.push_str("\n## Trascrizione della riunione\n");
         s.push_str(if tr.trim().is_empty() { "(nessuna trascrizione)" } else { tr });
     }
@@ -368,6 +382,29 @@ pub fn write_history_reply(action: WriteAction, reply: &str) -> String {
         WriteAction::Replace => "[[REPLACE]]\n(applicato alle note)".into(),
         WriteAction::Reply => format!("[[REPLY]]\n{}", reply.trim()),
     }
+}
+
+/// Come si salva nella conversazione una risposta dell'assistente: una risposta in chat così
+/// com'è (come quelle della chat di prima), un testo messo nelle note con il suo segnaposto.
+pub fn write_stored(action: WriteAction, text: &str) -> String {
+    match action {
+        WriteAction::Reply => text.to_string(),
+        WriteAction::Insert => format!("[[INSERT]]\n{text}"),
+        WriteAction::Replace => format!("[[REPLACE]]\n{text}"),
+    }
+}
+
+/// Il contrario di `write_stored`: un messaggio senza segnaposto è una risposta in chat.
+pub fn write_parse_stored(content: &str) -> (WriteAction, &str) {
+    for (marker, action) in WRITE_MARKERS {
+        if action == WriteAction::Reply {
+            continue;
+        }
+        if let Some(rest) = content.strip_prefix(marker).and_then(|r| r.strip_prefix('\n')) {
+            return (action, rest);
+        }
+    }
+    (WriteAction::Reply, content)
 }
 
 /// Legge la risposta: il segnaposto della prima riga e il testo. Senza segnaposto, il testo si
@@ -445,17 +482,6 @@ pub fn enhance_user(meeting: &Meeting, template: Option<&Template>, segments: &[
     s
 }
 
-pub fn chat_system_meeting(meeting: &Meeting, segments: &[TranscriptSegment], me: &str, terms: &[String]) -> String {
-    format!(
-        "Sei l'assistente di Granello e rispondi a domande su UN meeting specifico. Usa solo le informazioni \
-qui sotto; se qualcosa non c'è, dillo. Rispondi in modo conciso, in Markdown, nella lingua della domanda. \
-Non usare il trattino lungo. Puoi anche redigere email di follow-up, liste di azioni, riassunti.\n\n{}\n\n\
-## Note arricchite\n{}",
-        enhance_user(meeting, None, segments, me, terms),
-        meeting.enhanced_md.as_deref().unwrap_or("(non ancora generate)")
-    )
-}
-
 pub fn chat_system_global(meetings: &[(Meeting, String)]) -> String {
     let mut s = String::from(
         "Sei l'assistente di Granello e rispondi a domande sull'insieme dei meeting dell'utente. \
@@ -520,7 +546,13 @@ senza nient'altro:\n{}\n(nome)\n{}\n(descrizione)\n{}\n(istruzioni)\n{}\n(note d
 }
 
 pub fn template_draft_user(request: &str, current: &Template) -> String {
-    let field = |s: &str| if s.trim().is_empty() { "(vuoto)".to_string() } else { s.trim().to_string() };
+    let field = |s: &str| {
+        if s.trim().is_empty() {
+            "(vuoto)".to_string()
+        } else {
+            s.trim().to_string()
+        }
+    };
     format!(
         "## Template attuale\nNome: {}\nDescrizione: {}\n\n### Istruzioni per l'AI\n{}\n\n### Note di partenza\n{}\n\n\
 ## Richiesta\n{}",
@@ -610,13 +642,27 @@ mod tests {
     }
 
     #[test]
+    fn write_turns_are_stored_and_read_back() {
+        for action in [WriteAction::Insert, WriteAction::Replace, WriteAction::Reply] {
+            let stored = write_stored(action, "| a | b |\n| --- | --- |");
+            assert_eq!(write_parse_stored(&stored), (action, "| a | b |\n| --- | --- |"));
+        }
+        // le risposte della chat di prima restano risposte
+        assert_eq!(write_parse_stored("Costa circa CHF 780."), (WriteAction::Reply, "Costa circa CHF 780."));
+    }
+
+    #[test]
     fn write_sends_transcript_only_when_added() {
         let db = crate::db::Db::open_in_memory().unwrap();
         let m = db.create_meeting("Stime", None, &["Anna Villa".into()], None).unwrap();
+        db.update_meeting(&m.id, None, None, Some("## Decisioni\n- prezzo 40"), None).unwrap();
+        let m = db.get_meeting(&m.id).unwrap().unwrap();
         let without = write_system(&m, &[], None);
         assert!(without.contains("Anna Villa") && !without.contains("## Trascrizione"));
+        assert!(!without.contains("prezzo 40"), "senza trascrizione niente note AI");
         let with = write_system(&m, &[], Some("[00:00] Altri: il prezzo è 40."));
         assert!(with.contains("## Trascrizione della riunione\n[00:00] Altri: il prezzo è 40."));
+        assert!(with.contains("prezzo 40"));
         let user = write_user("", Some("testo"), " sistemalo ");
         assert_eq!(user, "## Note attuali\n(vuote)\n\n## Selezione (il bersaglio)\ntesto\n\n## Richiesta\nsistemalo");
     }

@@ -441,7 +441,22 @@ async function fakeEnhance(meetingId: string, streamId: string) {
 
 // L'assistente di scrittura per finta: una tabella se la si chiede, altrimenti il testo
 // incollato torna come elenco ordinato. Basta per provare il registro, l'inserimento e «Annulla».
-async function fakeWrite(request: { instruction: string; selection: string | null }, streamId: string) {
+// le conversazioni dell'assistente, in memoria come nell'app (scope = id della nota)
+const chats = new Map<
+  string,
+  { id: number; scope: string; role: string; content: string; createdAt: number }[]
+>();
+let chatId = 1;
+function addChat(scope: string, role: string, content: string) {
+  const list = chats.get(scope) ?? [];
+  list.push({ id: chatId++, scope, role, content, createdAt: Date.now() });
+  chats.set(scope, list);
+}
+
+async function fakeWrite(
+  request: { meetingId: string; instruction: string; selection: string | null },
+  streamId: string,
+) {
   const ask = request.instruction;
   let text: string;
   let action = request.selection ? "replace" : "insert";
@@ -456,10 +471,14 @@ async function fakeWrite(request: { instruction: string; selection: string | nul
       `| ${head.map(() => "---").join(" | ")} |`,
       ...Array.from({ length: rows }, () => `| ${head.map(() => " ").join(" | ")} |`),
     ].join("\n");
-  } else if (/^(come|perché|how|why)\b/i.test(ask)) {
+  } else if (
+    /\?\s*$|^(come|perché|quanto|cosa|chi|scrivi una email|how|why|what|who|write a follow)/i.test(ask)
+  ) {
     action = "reply";
     text =
-      lang === "it" ? "Nell'anteprima rispondo sempre così." : "In the preview I always answer like this.";
+      lang === "it"
+        ? "**8 persone × 1,5 h × CHF 65 ≈ CHF 780.** Nell'anteprima rispondo sempre così."
+        : "**8 people × 1.5 h × CHF 65 ≈ CHF 780.** In the preview I always answer like this.";
   } else {
     const lines = (request.selection ?? ask)
       .split(/[\n.;]+/)
@@ -475,13 +494,22 @@ async function fakeWrite(request: { instruction: string; selection: string | nul
     if (cancelled.delete(streamId)) throw lang === "it" ? "Generazione annullata" : "Generation cancelled";
     await emit("llm-delta", { streamId, delta: chunk });
   }
+  addChat(request.meetingId, "user", ask);
+  addChat(request.meetingId, "assistant", action === "reply" ? text : `[[${action.toUpperCase()}]]\n${text}`);
   return { action, text };
 }
 
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
   write_notes: (a) =>
-    fakeWrite(a.request as { instruction: string; selection: string | null }, a.streamId as string),
+    fakeWrite(
+      a.request as { meetingId: string; instruction: string; selection: string | null },
+      a.streamId as string,
+    ),
+  clear_chat: (a) => {
+    chats.delete(a.scope as string);
+    return null;
+  },
   cancel_stream: (a) => {
     cancelled.add(a.streamId as string);
     return null;
@@ -1011,7 +1039,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     return null;
   },
   list_audio_devices: () => ["MacBook Pro Microphone"],
-  get_chat: () => [],
+  get_chat: (a) => chats.get(a.scope as string) ?? [],
   kept_audio: () => false,
   // due eventi inventati per provare le proposte dei gruppi: un invito alla mailing list
   // dell'azienda e uno con tanti invitati

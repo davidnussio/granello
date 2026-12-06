@@ -240,23 +240,14 @@ export interface ChatMessage {
 /** Cosa fare con il testo dell'assistente di scrittura delle note. */
 export type WriteAction = "insert" | "replace" | "reply";
 
-/** Una richiesta già fatta all'assistente di scrittura, in questa sessione. */
-export interface WriteTurn {
-  ask: string;
-  action: WriteAction;
-  /** Il testo, solo per una risposta in chat. */
-  reply?: string;
-}
-
 export interface WriteRequest {
   meetingId: string;
   instruction: string;
   /** Le note come sono ora nell'editor. */
   notes: string;
   selection: string | null;
-  /** La trascrizione va al modello solo se l'utente l'ha aggiunta. */
+  /** La trascrizione (e con lei le note AI) va al modello solo se è attiva. */
   transcript: boolean;
-  history: WriteTurn[];
 }
 
 export interface Provider {

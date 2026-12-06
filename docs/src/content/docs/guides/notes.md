@@ -55,16 +55,20 @@ Select a sentence in the Transcript panel and press **❝ Quote**. The note gets
 
 The three icons at the top right of a note copy it as Markdown, print it (or save it as PDF) and delete it.
 
-## Writing assistant
+## AI assistant
 
-Under **My notes** there is a field for asking the AI to write with you. Whatever it writes goes straight into the note, after the line with the cursor (at the end, if you have not clicked in the note yet), and lights up for a moment.
+Under **My notes** there is one AI field for the note: it writes with you, and it answers questions about the meeting. **✦** in the bottom right corner opens and closes it (⌘J too); Granello remembers your choice for every note. It uses the model you chose for the chat in **Settings → AI models**.
 
 - **Paste messy text**, such as notes taken in a hurry or a piece of an email, and press Enter: it comes back tidy, with grammar fixed, headings, bullet lists, bold for decisions and dates, and a checklist for action items. Nothing in it is dropped.
 - **Ask for a structure**: "a table with 6 rows and 4 columns titled Who, What, When, Notes", "a checklist for the launch".
 - **Select text in the note** first, and the request works on the selection: "tidy this", "make it a table", "translate it into English". Without a selection, "tidy up my notes" rewrites the whole note.
-- **+ Meeting transcript** lets the AI read the transcript too, for requests like "summarize what Marco said about the budget". It is off by default: without it only the notes are sent, which is quicker and costs less.
+- **Ask a question**, such as "what was left undecided?" or "write a follow-up email": the answer stays in the conversation, and **↓ Add to the note** or **Copy** takes it where you need it.
 
-**↶ Undo** under a result takes it back (⌘Z in the note does the same). ⌘J moves between the note and the field. The conversation is not saved: it ends when you close the note.
+Text written for the note goes straight in, after the line with the cursor (at the end, if you have not clicked in the note yet), and lights up for a moment. **↶ Undo** under a result takes it back (⌘Z in the note does the same).
+
+**Meeting transcript ✓** next to the field means the AI also reads the transcript and the AI notes. It is on when the note has a transcript; turn it off when you are only tidying text, so less is sent and it costs less.
+
+Once the text is in the note, the conversation shrinks to a single line with the result, and the field shrinks to one line while you are not using it. **Conversation ▴** opens it again, **Collapse ▾** closes it, Esc closes the field. The arrows next to them take the conversation to the full page, over the note, for longer answers; Esc or the arrows bring the note back. The conversation is saved with the note and syncs like the rest; **Clear** empties it.
 
 ## AI inside the editor
 
@@ -73,4 +77,4 @@ Under **My notes** there is a field for asking the AI to write with you. Whateve
 - **✦** on selected text rewrites it: shorten, translate, expand.
 - **✦** next to the title proposes a title from notes and transcript.
 
-Each of these sends the notes and the transcript to the AI provider you configured (the writing assistant sends the transcript only when you add it). See [privacy levels](/privacy/levels/) for notes where that must not happen.
+Each of these sends the notes and the transcript to the AI provider you configured (the AI assistant sends the transcript only while **Meeting transcript** is on). See [privacy levels](/privacy/levels/) for notes where that must not happen.

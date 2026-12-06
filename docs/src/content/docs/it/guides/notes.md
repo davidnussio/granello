@@ -55,16 +55,20 @@ Seleziona una frase nel pannello Trascrizione e premi **❝ Cita**. Nella nota c
 
 Le tre icone in alto a destra di una nota la copiano come Markdown, la stampano (o la salvano in PDF) e la eliminano.
 
-## Assistente di scrittura
+## Assistente AI
 
-Sotto **Le mie note** c'è un campo per chiedere all'AI di scrivere con te. Quello che scrive entra direttamente nella nota, dopo la riga con il cursore (in fondo, se non hai ancora cliccato nella nota), e si illumina per un attimo.
+Sotto **Le mie note** c'è un solo campo AI per la nota: scrive con te e risponde alle domande sul meeting. **✦** nell'angolo in basso a destra lo apre e lo chiude (anche ⌘J); Granello ricorda la scelta per tutte le note. Usa il modello che hai scelto per la chat in **Impostazioni → Modelli AI**.
 
 - **Incolla testo disordinato**, per esempio appunti presi di fretta o un pezzo di email, e premi Invio: torna in ordine, con la grammatica corretta, titoli, elenchi puntati, grassetto per decisioni e date e una checklist per le azioni. Non si perde niente.
 - **Chiedi una struttura**: "una tabella di 6 righe e 4 colonne con i titoli Chi, Cosa, Quando, Note", "una checklist per il lancio".
 - **Seleziona del testo nella nota** prima di chiedere, e la richiesta lavora sulla selezione: "sistemalo", "fanne una tabella", "traducilo in inglese". Senza selezione, "sistema le mie note" riscrive tutta la nota.
-- **+ Trascrizione della riunione** fa leggere all'AI anche la trascrizione, per richieste come "riassumi cosa ha detto Marco sul budget". È spenta di default: senza, parte solo la nota, che è più veloce e costa meno.
+- **Fai una domanda**, per esempio "cosa non è stato deciso?" o "scrivi una email di follow-up": la risposta resta nella conversazione, e **↓ Inserisci nella nota** o **Copia** la portano dove ti serve.
 
-**↶ Annulla** sotto un risultato lo toglie (anche ⌘Z nella nota). ⌘J passa dalla nota al campo e ritorno. La conversazione non si salva: finisce quando chiudi la nota.
+Il testo scritto per la nota entra direttamente, dopo la riga con il cursore (in fondo, se non hai ancora cliccato nella nota), e si illumina per un attimo. **↶ Annulla** sotto un risultato lo toglie (anche ⌘Z nella nota).
+
+**Trascrizione della riunione ✓** accanto al campo vuol dire che l'AI legge anche la trascrizione e le note AI. È attiva quando la nota ha una trascrizione; spegnila quando sistemi solo del testo, così parte meno e costa meno.
+
+Quando il testo è nella nota, la conversazione si riduce a una riga con il risultato, e il campo resta di una riga finché non lo usi. **Conversazione ▴** la riapre, **Riduci ▾** la chiude, Esc chiude il campo. Le frecce accanto portano la conversazione a tutta pagina, sopra la nota, per le risposte lunghe; Esc o le frecce riportano la nota. La conversazione si salva con la nota e si sincronizza come il resto; **Pulisci** la svuota.
 
 ## L'AI nell'editor
 
@@ -73,4 +77,4 @@ Sotto **Le mie note** c'è un campo per chiedere all'AI di scrivere con te. Quel
 - **✦** sul testo selezionato lo riscrive: accorcia, traduci, espandi.
 - **✦** accanto al titolo propone un titolo da note e trascrizione.
 
-Ognuna di queste funzioni invia le note e la trascrizione al provider AI che hai configurato (l'assistente di scrittura invia la trascrizione solo se la aggiungi). Vedi [livelli di privacy](/it/privacy/levels/) per le note in cui questo non deve succedere.
+Ognuna di queste funzioni invia le note e la trascrizione al provider AI che hai configurato (l'assistente AI invia la trascrizione solo con **Trascrizione della riunione** attiva). Vedi [livelli di privacy](/it/privacy/levels/) per le note in cui questo non deve succedere.

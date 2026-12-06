@@ -637,7 +637,9 @@ pub async fn export_people(app: AppHandle, state: State<'_, AppState>) -> CmdRes
     dialog.save_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     let path = picked.into_path().map_err(err)?;
     // con il BOM Excel riconosce gli accenti
     std::fs::write(&path, format!("\u{feff}{csv}")).map_err(err)?;
@@ -662,7 +664,9 @@ pub async fn pick_vcard(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     dialog.pick_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     let path = picked.into_path().map_err(err)?;
     let size = std::fs::metadata(&path).map_err(err)?.len();
     if size > MAX_BYTES {
@@ -817,7 +821,9 @@ pub async fn calendar_match(state: State<'_, AppState>, meeting_id: String) -> C
                 .filter(|e| !e.attendees.is_empty() && e.start - SLACK_MS <= when && when < e.end)
                 .min_by_key(|e| (e.start - when).abs())
         });
-    let Some(mut event) = pick.cloned() else { return Ok(None) };
+    let Some(mut event) = pick.cloned() else {
+        return Ok(None);
+    };
     // gli invitati come sono in rubrica: «E. Rossi» (o la sua email) è Elena Rossi
     let known = state.db.lock().canonical_people(&event.people).map_err(err)?;
     event.attendees = known.into_iter().map(|(name, _)| name).collect();
@@ -1101,7 +1107,9 @@ pub(crate) async fn pick_folder(app: &AppHandle, title: &str) -> CmdResult<Optio
     dialog.pick_folder(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     Ok(Some(picked.into_path().map_err(err)?.to_string_lossy().into()))
 }
 
@@ -1340,7 +1348,9 @@ pub async fn pick_attachment(app: AppHandle, state: State<'_, AppState>, images_
     dialog.pick_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(None) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(None);
+    };
     let source = picked.into_path().map_err(err)?;
     let data_dir = state.vault_dir();
     tokio::task::spawn_blocking(move || attachments::import(&data_dir, &source)).await.map_err(err)?.map(Some).map_err(err)
@@ -1375,7 +1385,9 @@ pub async fn link_title(state: State<'_, AppState>, url: String) -> CmdResult<Op
         .header("accept", "text/html")
         .header("user-agent", "Mozilla/5.0 (Macintosh) Granello")
         .timeout(Duration::from_secs(8));
-    let Ok(resp) = request.send().await else { return Ok(None) };
+    let Ok(resp) = request.send().await else {
+        return Ok(None);
+    };
     if !resp.status().is_success() {
         return Ok(None);
     }
@@ -1498,7 +1510,9 @@ pub async fn import_audio(app: AppHandle, state: State<'_, AppState>, meeting_id
     dialog.pick_file(move |picked| {
         let _ = tx.send(picked);
     });
-    let Some(picked) = rx.await.map_err(err)? else { return Ok(false) };
+    let Some(picked) = rx.await.map_err(err)? else {
+        return Ok(false);
+    };
     let path = picked.into_path().map_err(err)?;
     log::info!("trascrizione da file per {meeting_id}");
     // caricare il modello e aprire il file può richiedere qualche secondo
@@ -1581,7 +1595,9 @@ pub fn dictation_start(state: State<AppState>) -> CmdResult<()> {
 /// viene buttato e torna una stringa vuota.
 #[tauri::command]
 pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -> CmdResult<String> {
-    let Some(dictation) = state.dictation.lock().take() else { return Ok(String::new()) };
+    let Some(dictation) = state.dictation.lock().take() else {
+        return Ok(String::new());
+    };
     let (settings, cache) = (state.main.lock().get_settings().map_err(err)?, state.transcribers.clone());
     let model = transcribe::model_path(&state.models_dir, &settings.whisper_model);
     let discard = discard.unwrap_or(false);
@@ -1614,8 +1630,12 @@ fn provider_is_local(provider: &Provider) -> bool {
     if provider.kind != ProviderKind::Openai {
         return false;
     }
-    let Ok(url) = reqwest::Url::parse(provider.base_url.trim()) else { return false };
-    let Some(host) = url.host_str() else { return false };
+    let Ok(url) = reqwest::Url::parse(provider.base_url.trim()) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
     let host = host.trim_start_matches('[').trim_end_matches(']');
     host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
@@ -1641,7 +1661,9 @@ pub(crate) fn resolve_model_for(
     which: &ModelRef,
     reason: Option<String>,
 ) -> CmdResult<ResolvedModel> {
-    let Some(reason) = reason else { return resolve_model(state, settings, which) };
+    let Some(reason) = reason else {
+        return resolve_model(state, settings, which);
+    };
     let local = [which, &settings.notes_model, &settings.chat_model]
         .into_iter()
         .find(|m| settings.providers.iter().any(|p| p.id == m.provider_id && provider_is_local(p)));
@@ -1684,7 +1706,9 @@ impl ResolvedModel {
     /// I server locali troncano in silenzio i prompt più lunghi del contesto: se l'utente
     /// ha indicato la finestra del modello, meglio un errore chiaro di note inventate a metà.
     fn check_context(&self, system: &str, messages: &[llm::Msg]) -> CmdResult<()> {
-        let Some(limit) = self.provider.context_tokens else { return Ok(()) };
+        let Some(limit) = self.provider.context_tokens else {
+            return Ok(());
+        };
         let chars: usize = system.chars().count() + messages.iter().map(|m| m.content.chars().count()).sum::<usize>();
         let estimated = estimate_tokens(chars);
         if estimated > limit as usize {
@@ -1898,17 +1922,6 @@ pub async fn ai_assist(state: State<'_, AppState>, request: AssistRequest) -> Cm
     Ok(text)
 }
 
-/// Una richiesta già fatta all'assistente di scrittura, in questa sessione.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WriteTurn {
-    ask: String,
-    action: prompts::WriteAction,
-    /// Il testo della risposta, se era una risposta in chat.
-    #[serde(default)]
-    reply: String,
-}
-
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteRequest {
@@ -1918,10 +1931,8 @@ pub struct WriteRequest {
     notes: String,
     /// Il testo selezionato nelle note, se la richiesta è su quello.
     selection: Option<String>,
-    /// La trascrizione va al modello solo se l'utente l'ha aggiunta.
+    /// La trascrizione (e con lei le note AI) va al modello solo se l'utente la lascia attiva.
     transcript: bool,
-    #[serde(default)]
-    history: Vec<WriteTurn>,
 }
 
 #[derive(serde::Serialize)]
@@ -1930,42 +1941,69 @@ pub struct WriteResult {
     text: String,
 }
 
-/// Le richieste precedenti che il modello rivede: bastano le ultime, il resto è già nelle note.
-const WRITE_HISTORY: usize = 6;
+/// I messaggi precedenti che il modello rivede: bastano gli ultimi, il resto è già nelle note.
+const WRITE_HISTORY: usize = 12;
 /// Una richiesta vecchia lunga (di solito testo incollato) si rivede solo in parte.
 const WRITE_HISTORY_CHARS: usize = 600;
+/// Una risposta vecchia in chat si rivede quasi tutta: le domande dopo spesso la riprendono.
+const WRITE_REPLY_CHARS: usize = 4000;
 
-/// L'assistente di scrittura: trasforma testo incollato in appunti ordinati, crea tabelle e
-/// liste, sistema le note o la selezione. Non salva nulla: il testo lo mette nelle note
-/// l'interfaccia, dove si annulla con ⌘Z come ogni altra modifica.
+/// L'assistente AI di una nota: trasforma testo incollato in appunti ordinati, crea tabelle e
+/// liste, sistema le note o la selezione, risponde alle domande sul meeting. La conversazione si
+/// salva come la chat della nota (scope = id del meeting); il testo per le note lo mette nelle
+/// note l'interfaccia, dove si annulla con ⌘Z come ogni altra modifica.
 #[tauri::command]
 pub async fn write_notes(app: AppHandle, state: State<'_, AppState>, request: WriteRequest, stream_id: String) -> CmdResult<WriteResult> {
     let guard = StreamGuard::new(&state, &stream_id);
-    let WriteRequest { meeting_id, instruction, notes, selection, transcript, history } = request;
-    if instruction.trim().is_empty() {
+    let WriteRequest { meeting_id, instruction, notes, selection, transcript } = request;
+    let instruction = instruction.trim().to_string();
+    if instruction.is_empty() {
         return Err(tr("Scrivi cosa ti serve, o incolla il testo da sistemare", "Write what you need, or paste the text to tidy up").into());
     }
     let work = state.work();
-    let (model, system) = {
+    let (model, system, history, user_msg_id, private) = {
         let db = work.db()?;
         let settings = state.main.lock().get_settings().map_err(err)?;
         let meeting = db.get_meeting(&meeting_id).map_err(err)?.ok_or(tr("Nota non trovata", "Note not found"))?;
         // i gruppi per nome e dimensione, mai i loro membri
         let meeting = db.with_groups(meeting).map_err(err)?;
         // anche senza trascrizione le note sono contenuto del meeting: vale il vincolo del modello locale
-        let model = resolve_model_for(&state, &settings, &settings.notes_model, local_only(&db, &meeting)?)?;
+        let model = resolve_model_for(&state, &settings, &settings.chat_model, local_only(&db, &meeting)?)?;
         let transcript =
             if transcript { Some(prompts::transcript_text(&db.segments(&meeting_id).map_err(err)?, &settings.user_name)) } else { None };
-        (model, prompts::write_system(&meeting, &settings.vocabulary, transcript.as_deref()))
+        let system = prompts::write_system(&meeting, &settings.vocabulary, transcript.as_deref());
+        let history = db.chat_history(&meeting_id).map_err(err)?;
+        // la conversazione resta sul Mac se ha letto (ora o prima) una nota blindata
+        let private = db.chat_is_private(&meeting_id).map_err(err)?;
+        let user_msg = db.add_chat_message_as(&meeting_id, "user", &instruction, private).map_err(err)?;
+        (model, system, history, user_msg.id, private)
     };
     let skip = history.len().saturating_sub(WRITE_HISTORY);
-    let mut messages: Vec<llm::Msg> = Vec::new();
-    for turn in history.into_iter().skip(skip) {
-        messages.push(llm::Msg::user(truncate_chars(turn.ask.trim(), WRITE_HISTORY_CHARS)));
-        messages.push(llm::Msg::assistant(prompts::write_history_reply(turn.action, &turn.reply)));
+    let mut messages: Vec<llm::Msg> = history
+        .into_iter()
+        .skip(skip)
+        .map(|m| {
+            if m.role == "user" {
+                llm::Msg::user(truncate_chars(m.content.trim(), WRITE_HISTORY_CHARS))
+            } else {
+                let (action, text) = prompts::write_parse_stored(&m.content);
+                llm::Msg::assistant(prompts::write_history_reply(action, &truncate_chars(text, WRITE_REPLY_CHARS)))
+            }
+        })
+        .collect();
+    // la conversazione deve iniziare con un messaggio "user"
+    while messages.first().is_some_and(|m| m.role != "user") {
+        messages.remove(0);
     }
     messages.push(llm::Msg::user(prompts::write_user(&notes, selection.as_deref(), &instruction)));
-    model.check_context(&system, &messages)?;
+    let forget = |e: String| -> String {
+        // la richiesta senza risposta non resta nella conversazione: l'interfaccia la rimette nel campo
+        if let Ok(db) = work.db() {
+            let _ = db.delete_chat_message(user_msg_id);
+        }
+        e
+    };
+    model.check_context(&system, &messages).map_err(forget)?;
     let done = llm::stream_message(
         &state.llm_http,
         // il sistema (con la trascrizione, se c'è) resta uguale tra una richiesta e l'altra
@@ -1976,21 +2014,24 @@ pub async fn write_notes(app: AppHandle, state: State<'_, AppState>, request: Wr
         },
     )
     .await
-    .map_err(err)?;
+    .map_err(|e| forget(err(e)))?;
     drop(guard);
-    // il testo va nelle note di un meeting del vault in cui è partita la richiesta
-    work.check()?;
     if done.truncated {
-        return Err(tr(
-            "La risposta dell'AI si è interrotta prima della fine e non è stata messa nelle note. Chiedi un pezzo alla volta.",
-            "The AI's answer was cut off and was not added to the notes. Ask for one part at a time.",
-        )
-        .into());
+        return Err(forget(
+            tr(
+                "La risposta dell'AI si è interrotta prima della fine e non è stata messa nelle note. Chiedi un pezzo alla volta.",
+                "The AI's answer was cut off and was not added to the notes. Ask for one part at a time.",
+            )
+            .into(),
+        ));
     }
     let (action, text) = prompts::parse_write(&done.text);
     if text.is_empty() {
-        return Err(tr("L'AI non ha risposto. Riprova.", "The AI gave no answer. Try again.").into());
+        return Err(forget(tr("L'AI non ha risposto. Riprova.", "The AI gave no answer. Try again.").into()));
     }
+    // il testo va nelle note (e nella conversazione) di un meeting del vault in cui è partita la richiesta
+    work.check()?;
+    work.db()?.add_chat_message_as(&meeting_id, "assistant", &prompts::write_stored(action, &text), private).map_err(err)?;
     Ok(WriteResult { action, text })
 }
 
@@ -2070,7 +2111,8 @@ fn truncate_chars(s: &str, max: usize) -> String {
     out
 }
 
-/// `scope`: "global" per tutti i meeting, altrimenti l'id del meeting.
+/// La chat su tutte le note (`scope` "global"). Sulla singola nota risponde l'assistente
+/// (`write_notes`), che salva la conversazione con lo scope = id del meeting.
 #[tauri::command]
 pub async fn chat(
     app: AppHandle,
@@ -2091,7 +2133,14 @@ pub async fn chat(
         let settings = state.main.lock().get_settings().map_err(err)?;
         // la conversazione resta sul Mac se ha letto (ora o prima) una nota blindata
         let mut private = db.chat_is_private(&scope).map_err(err)?;
-        let (model, system) = if scope == "global" {
+        if scope != "global" {
+            return Err(tr(
+                "Le domande su una nota si fanno all'assistente sotto le note",
+                "Ask about a note with the assistant under its notes",
+            )
+            .into());
+        }
+        let (model, system) = {
             let model = resolve_model(&state, &settings, &settings.chat_model)?;
             let online = !provider_is_local(&model.provider);
             let meetings = db.relevant_meetings(&question, 8).map_err(err)?;
@@ -2112,13 +2161,6 @@ pub async fn chat(
                 return Err(tr("Non ci sono ancora note su cui fare domande", "There are no notes to ask about yet").into());
             }
             (model, prompts::chat_system_global(&with_tr))
-        } else {
-            let m = db.get_meeting(&scope).map_err(err)?.ok_or(tr("Nota non trovata", "Note not found"))?;
-            // i gruppi per nome e dimensione, mai i loro membri
-            let m = db.with_groups(m).map_err(err)?;
-            let model = resolve_model_for(&state, &settings, &settings.chat_model, local_only(&db, &m)?)?;
-            let segs = db.segments(&scope).map_err(err)?;
-            (model, prompts::chat_system_meeting(&m, &segs, &settings.user_name, &settings.vocabulary))
         };
         let history = db.chat_history(&scope).map_err(err)?;
         let user_msg = db.add_chat_message_as(&scope, "user", &question, private).map_err(err)?;
@@ -2140,9 +2182,8 @@ pub async fn chat(
     }
     let answer = llm::stream_message(
         &state.llm_http,
-        // sul singolo meeting il contesto resta identico tra una domanda e l'altra:
-        // con la cache le domande successive costano e aspettano molto meno
-        &model.request(&system, &msgs, CHAT_MAX_TOKENS, scope != "global"),
+        // i meeting pertinenti cambiano a ogni domanda: la cache non servirebbe
+        &model.request(&system, &msgs, CHAT_MAX_TOKENS, false),
         &guard.cancel,
         |d| {
             let _ = app.emit("llm-delta", DeltaEvent { stream_id: &stream_id, delta: d });
@@ -2281,7 +2322,9 @@ pub fn system_time_format() -> SystemTime {
 /// Le note AI sono utilizzabili? (provider esistente e, se serve, chiave presente)
 #[tauri::command]
 pub fn ai_ready(state: State<AppState>) -> bool {
-    let Ok(settings) = state.main.lock().get_settings() else { return false };
+    let Ok(settings) = state.main.lock().get_settings() else {
+        return false;
+    };
     resolve_model(&state, &settings, &settings.notes_model).is_ok()
 }
 

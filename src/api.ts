@@ -244,8 +244,9 @@ export const api = {
     image?: string;
   }) => invoke<string>("ai_assist", { request }),
   /**
-   * L'assistente di scrittura delle note: torna il testo da mettere nelle note e cosa farne.
-   * Mentre scrive manda il testo a pezzi con l'evento `llm-delta`. Non salva nulla.
+   * L'assistente AI di una nota: torna il testo da mettere nelle note, o una risposta, e cosa
+   * farne. Mentre scrive manda il testo a pezzi con l'evento `llm-delta`. La conversazione si
+   * salva come la chat della nota (`getChat(meetingId)`).
    */
   writeNotes: (request: WriteRequest, streamId: string) =>
     invoke<{ action: WriteAction; text: string }>("write_notes", { request, streamId }),

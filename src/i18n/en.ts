@@ -161,16 +161,13 @@ const en: Record<string, string> = {
   "Attendi la fine della trascrizione per generare le note":
     "Wait for the transcription to finish to generate the notes",
   Trascrizione: "Transcript",
-  "✦ Chiedi": "✦ Ask",
   "Confermi?": "Confirm?",
   Elimina: "Delete",
   "Ferma la registrazione prima di eliminare la nota": "Stop the recording before deleting the note",
-  "Chiedi su questa nota": "Ask about this note",
   "Chiudi pannello": "Close panel",
   "Mostra la trascrizione": "Show the transcript",
   "Trascrizione ({n})": "Transcript ({n})",
   "Scrivi una email di follow-up": "Write a follow-up email",
-  "Quali sono le azioni e chi le fa?": "What are the action items and who owns them?",
   "Cosa non è stato deciso?": "What was left undecided?",
 
   // tags and people
@@ -373,8 +370,6 @@ const en: Record<string, string> = {
   "Tabella…": "Table…",
   "Crea una tabella con le colonne: ": "Create a table with the columns: ",
   "Estrai le azioni": "Pull out action items",
-  "Aggiungi una checklist con le azioni che emergono dalle note: chi, cosa, entro quando":
-    "Add a checklist of the action items in the notes: who, what, by when",
   "Riassumi la riunione": "Summarize the meeting",
   "Scrivi un riassunto della riunione in punti, con decisioni e azioni":
     "Write a bullet-point summary of the meeting, with decisions and action items",
@@ -384,20 +379,38 @@ const en: Record<string, string> = {
   "Testo incollato · {n} caratteri": "Pasted text · {n} characters",
   "Cosa faccio con la selezione? Sistemala, accorciala, fanne una tabella…":
     "What should I do with the selection? Tidy it, shorten it, make it a table…",
-  "Incolla appunti da sistemare, o chiedi una tabella, una lista…":
-    "Paste messy notes to tidy up, or ask for a table, a list…",
-  "Richiesta all'assistente di scrittura": "Request to the writing assistant",
   "La richiesta lavora sul testo selezionato. Clic per lavorare su tutta la nota.":
     "The request works on the selected text. Click to work on the whole note instead.",
   "Selezione: {n} parole": "Selection: {n} words",
   "Selezione: 1 parola": "Selection: 1 word",
-  "L'AI legge anche la trascrizione. Clic per toglierla.":
-    "The AI also reads the transcript. Click to remove it.",
-  "Fa leggere all'AI anche la trascrizione ({n} frasi). Aggiungila solo quando serve: costa di più.":
-    "Lets the AI read the transcript too ({n} lines). Add it only when needed: it costs more.",
-  "Trascrizione della riunione": "Meeting transcript",
   "+ Trascrizione della riunione": "+ Meeting transcript",
   "↵ invia · ⌘J": "↵ send · ⌘J",
+  "Chiudi l'assistente AI": "Close the AI assistant",
+  "Apri l'assistente AI": "Open the AI assistant",
+  "Chiudi l'assistente AI (⌘J per tornare al campo)": "Close the AI assistant (⌘J to get back to the field)",
+  "Assistente AI: scrive nelle note e risponde sulla nota (⌘J)":
+    "AI assistant: writes in your notes and answers about the note (⌘J)",
+  "Aggiungi una checklist con le azioni: chi, cosa, entro quando":
+    "Add a checklist of the action items: who, what, by when",
+  "Note aggiornate": "Notes updated",
+  "Assistente AI": "AI assistant",
+  "Torna alla nota (Esc)": "Back to the note (Esc)",
+  "Conversazione a tutta pagina": "Full-page conversation",
+  "Inserita nella nota": "Added to the note",
+  "Aggiunge la risposta alle note, dopo la riga con il cursore":
+    "Adds the answer to your notes, after the line with the cursor",
+  "↓ Inserisci nella nota": "↓ Add to the note",
+  "Scrivi, incolla o chiedi qualcosa sulla nota…": "Write, paste, or ask something about the note…",
+  "Richiesta all'assistente AI": "Request to the AI assistant",
+  "L'AI legge anche la trascrizione e le note AI. Clic per toglierle quando sistemi solo del testo: costa meno.":
+    "The AI also reads the transcript and the AI notes. Click to leave them out when you are only tidying text: it costs less.",
+  "Fa leggere all'AI anche la trascrizione ({n} frasi) e le note AI.":
+    "Lets the AI read the transcript ({n} lines) and the AI notes too.",
+  "Trascrizione della riunione ✓": "Meeting transcript ✓",
+  "Riduci la conversazione a una riga": "Shrink the conversation to one line",
+  "Mostra la conversazione": "Show the conversation",
+  "Riduci ▾": "Collapse ▾",
+  "Conversazione ({n}) ▴": "Conversation ({n}) ▴",
 
   // editor
   Comandi: "Commands",
