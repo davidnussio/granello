@@ -62,6 +62,7 @@ Under **My notes** there is one AI field for the note: it writes with you, and i
 - **Paste messy text**, such as notes taken in a hurry or a piece of an email, and press Enter: it comes back tidy, with grammar fixed, headings, bullet lists, bold for decisions and dates, and a checklist for action items. Nothing in it is dropped.
 - **Ask for a structure**: "a table with 6 rows and 4 columns titled Who, What, When, Notes", "a checklist for the launch".
 - **Select text in the note** first, and the request works on the selection: "tidy this", "make it a table", "translate it into English". Without a selection, "tidy up my notes" rewrites the whole note.
+- **Speak instead of typing**: the microphone next to the send button listens until you press it again, then puts what you said in the field, ready to send or correct. To dictate straight into the note, use [Dictate into the note](/reference/slash-commands/#dictate-into-the-note) (⇧⌘D).
 - **Ask a question**, such as "what was left undecided?" or "write a follow-up email": the answer stays in the conversation, and **↓ Add to the note** or **Copy** takes it where you need it.
 
 Text written for the note goes straight in, after the line with the cursor (at the end, if you have not clicked in the note yet), and lights up for a moment. **↶ Undo** under a result takes it back (⌘Z in the note does the same).

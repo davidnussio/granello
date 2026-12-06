@@ -1571,10 +1571,10 @@ pub fn recording_position(state: State<AppState>, meeting_id: String) -> Option<
     s.as_ref().filter(|s| s.meeting_id == meeting_id).and_then(|s| s.position_ms())
 }
 
-/// Comincia ad ascoltare il microfono per dettare una richiesta. Una dettatura già in corso
-/// viene scartata.
+/// Comincia ad ascoltare il microfono per dettare una richiesta o, con `long`, nella nota. Una
+/// dettatura già in corso viene scartata.
 #[tauri::command]
-pub fn dictation_start(state: State<AppState>) -> CmdResult<()> {
+pub fn dictation_start(state: State<AppState>, long: Option<bool>) -> CmdResult<()> {
     let settings = state.main.lock().get_settings().map_err(err)?;
     if !transcribe::model_path(&state.models_dir, &settings.whisper_model).exists() {
         return Err(tr(
@@ -1587,24 +1587,17 @@ pub fn dictation_start(state: State<AppState>) -> CmdResult<()> {
     if let Some(old) = slot.take() {
         std::thread::spawn(move || drop(old.stop()));
     }
-    *slot = Some(audio::Dictation::start(settings.mic_device).map_err(err)?);
+    *slot = Some(audio::Dictation::start(settings.mic_device, long.unwrap_or(false)).map_err(err)?);
     Ok(())
 }
 
-/// Ferma la dettatura e ritorna il testo detto, trascritto in locale. Con `discard` l'audio
-/// viene buttato e torna una stringa vuota.
-#[tauri::command]
-pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -> CmdResult<String> {
-    let Some(dictation) = state.dictation.lock().take() else {
-        return Ok(String::new());
-    };
+/// Trascrive in locale l'audio di una dettatura, con il vocabolario.
+fn dictation_text(state: &AppState, samples: Vec<f32>) -> CmdResult<impl FnOnce() -> CmdResult<String> + Send + 'static> {
     let (settings, cache) = (state.main.lock().get_settings().map_err(err)?, state.transcribers.clone());
     let model = transcribe::model_path(&state.models_dir, &settings.whisper_model);
-    let discard = discard.unwrap_or(false);
-    tokio::task::spawn_blocking(move || -> CmdResult<String> {
-        let samples = dictation.stop();
+    Ok(move || {
         // meno di tre decimi di secondo: un clic per sbaglio
-        if discard || samples.len() < transcribe::SAMPLE_RATE as usize * 3 / 10 {
+        if samples.len() < transcribe::SAMPLE_RATE as usize * 3 / 10 {
             return Ok(String::new());
         }
         let prompt = vocabulary::whisper_prompt(&[], &settings.vocabulary, "");
@@ -1612,8 +1605,38 @@ pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -
         let text = segments.iter().map(|s| s.text.trim()).filter(|t| !transcribe::is_hallucination(t)).collect::<Vec<_>>().join(" ");
         Ok(vocabulary::fix(&text, &settings.vocabulary))
     })
-    .await
-    .map_err(err)?
+}
+
+/// Mentre si detta: il testo delle frasi finite da quando lo si è chiesto l'ultima volta (vuoto
+/// se non ce ne sono). La registrazione continua.
+#[tauri::command]
+pub async fn dictation_take(state: State<'_, AppState>) -> CmdResult<String> {
+    // il lucchetto si lascia subito: togliere l'audio è un attimo, trascriverlo no
+    let samples = match state.dictation.lock().as_ref() {
+        Some(d) => d.take_phrase(),
+        None => return Ok(String::new()),
+    };
+    if samples.is_empty() {
+        return Ok(String::new());
+    }
+    let job = dictation_text(&state, samples)?;
+    tokio::task::spawn_blocking(job).await.map_err(err)?
+}
+
+/// Ferma la dettatura e ritorna il testo detto (quello non ancora preso con `dictation_take`),
+/// trascritto in locale. Con `discard` l'audio viene buttato e torna una stringa vuota.
+#[tauri::command]
+pub async fn dictation_stop(state: State<'_, AppState>, discard: Option<bool>) -> CmdResult<String> {
+    let Some(dictation) = state.dictation.lock().take() else {
+        return Ok(String::new());
+    };
+    if discard.unwrap_or(false) {
+        tokio::task::spawn_blocking(move || drop(dictation.stop())).await.map_err(err)?;
+        return Ok(String::new());
+    }
+    let samples = tokio::task::spawn_blocking(move || dictation.stop()).await.map_err(err)?;
+    let job = dictation_text(&state, samples)?;
+    tokio::task::spawn_blocking(job).await.map_err(err)?
 }
 
 // ---------------- AI ----------------

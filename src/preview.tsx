@@ -499,8 +499,28 @@ async function fakeWrite(
   return { action, text };
 }
 
+// la dettatura per finta: a ogni richiesta una frase in più, come se si parlasse
+const spoken =
+  lang === "it"
+    ? [
+        "Il cliente conferma il rinnovo per due anni.",
+        "Serve il contratto entro venerdì.",
+        "Marco prepara la bozza.",
+      ]
+    : ["The client confirms the two-year renewal.", "We need the contract by Friday.", "Marco drafts it."];
+let spokenAt = 0;
+let takes = 0;
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
+  dictation_start: () => {
+    spokenAt = 0;
+    takes = 0;
+    return null;
+  },
+  // una frase ogni due richieste: tra una e l'altra si sta ancora parlando
+  dictation_take: () => (++takes % 2 === 0 && spokenAt < spoken.length - 1 ? spoken[spokenAt++] : ""),
+  dictation_stop: (a) => (a.discard ? "" : (spoken[spokenAt++] ?? "")),
   write_notes: (a) =>
     fakeWrite(
       a.request as { meetingId: string; instruction: string; selection: string | null },

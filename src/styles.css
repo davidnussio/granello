@@ -2464,6 +2464,69 @@ span.speaker-channel {
   max-height: none;
   mask-image: none;
 }
+/* il microfono accanto all'invio: grande quanto lui */
+.scribe-mic {
+  width: 30px;
+  height: 30px;
+}
+.scribe-mic svg {
+  width: 16px;
+  height: 16px;
+}
+.scribe.compact .scribe-mic {
+  width: 26px;
+  height: 26px;
+}
+/* dettatura nella nota: nella barra in basso, finché ascolta */
+.dictating {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px 0 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rec) 14%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+.dictating-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: dictating-blink 1.1s ease-in-out infinite;
+}
+.dictating.finishing .dictating-dot {
+  animation: none;
+  opacity: 0.5;
+}
+.dictating.finishing {
+  padding-right: 12px;
+}
+@keyframes dictating-blink {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--rec) 55%, transparent);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+.dictating-stop {
+  border: none;
+  border-radius: 999px;
+  background: var(--rec);
+  color: #fff;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.dictating-stop:hover {
+  filter: brightness(1.08);
+}
 /* il bottone dell'assistente AI, nell'angolo in basso a destra della nota */
 .ai-toggle {
   flex: none;

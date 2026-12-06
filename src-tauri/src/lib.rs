@@ -179,6 +179,7 @@ pub fn run() {
             commands::write_notes,
             commands::draft_template,
             commands::dictation_start,
+            commands::dictation_take,
             commands::dictation_stop,
             commands::cancel_stream,
             commands::get_chat,

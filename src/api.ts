@@ -251,7 +251,9 @@ export const api = {
   writeNotes: (request: WriteRequest, streamId: string) =>
     invoke<{ action: WriteAction; text: string }>("write_notes", { request, streamId }),
   /** Comincia ad ascoltare il microfono per dettare una richiesta. */
-  dictationStart: () => invoke<void>("dictation_start"),
+  dictationStart: (long = false) => invoke<void>("dictation_start", { long }),
+  /** Mentre si detta: il testo delle frasi finite dall'ultima volta (vuoto se non ce ne sono). */
+  dictationTake: () => invoke<string>("dictation_take"),
   /** Ferma la dettatura e ritorna il testo, trascritto in locale. `discard`: butta via l'audio. */
   dictationStop: (discard: boolean) => invoke<string>("dictation_stop", { discard }),
   getChat: (scope: string) => invoke<ChatMessage[]>("get_chat", { scope }),

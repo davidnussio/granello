@@ -24,6 +24,7 @@ import Recordings from "./Recordings";
 import PrivacyIcon, { privacyHint, privacyLabel } from "./PrivacyIcon";
 import PinIcon from "./PinIcon";
 import NotesAssistant from "./NotesAssistant";
+import NoteDictation from "./NoteDictation";
 import ProjectDialog, { ProjectDot, projectColor } from "./ProjectDialog";
 import { projectOptions } from "../tree";
 import { dayLabel, longWhen, mmss, sameDay, shortWhen, time } from "../format";
@@ -1512,6 +1513,9 @@ export default function MeetingView({
               {quoteButton}
             </>
           )}
+          <NoteDictation
+            fallback={() => (tabRef.current === "enhanced" ? enhancedEditor.current : notesEditor.current)}
+          />
           {assistantButton}
         </footer>
         {side === "none" && sidebarToggle}

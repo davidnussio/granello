@@ -1031,57 +1031,145 @@ fn chunk_file(file: &mut AudioFile, base_ms: i64, stopped: impl Fn() -> bool, mu
 
 /// Oltre questa durata una dettatura si ferma da sola: è una richiesta, non una riunione.
 const DICTATION_MAX: Duration = Duration::from_secs(90);
+/// Una dettatura nella nota dura quanto serve, ma non resta accesa per sempre se la si dimentica.
+const NOTE_DICTATION_MAX: Duration = Duration::from_secs(30 * 60);
 
-/// Una breve registrazione dal microfono per dettare una richiesta, indipendente dalla
-/// registrazione del meeting (che può essere in corso sullo stesso microfono).
+/// Una registrazione dal microfono per dettare, indipendente dalla registrazione del meeting
+/// (che può essere in corso sullo stesso microfono). Si può trascrivere tutta alla fine
+/// (`stop`) o un pezzo alla volta mentre si parla (`take_phrase`).
 pub struct Dictation {
     stop_tx: mpsc::Sender<()>,
-    thread: JoinHandle<(u32, Vec<f32>)>,
+    thread: JoinHandle<()>,
+    buf: Arc<Mutex<Vec<f32>>>,
+    rate: u32,
 }
 
 impl Dictation {
-    pub fn start(mic: Option<String>) -> Result<Self> {
+    /// `long`: dettatura nella nota, che dura più di una richiesta.
+    pub fn start(mic: Option<String>, long: bool) -> Result<Self> {
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<()>>();
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<u32>>();
+        let buf = Arc::new(Mutex::new(Vec::new()));
+        let shared = buf.clone();
         // gli stream cpal non sono Send: lo stream vive nel suo thread
         let thread = std::thread::Builder::new().name("granello-dictation".into()).spawn(move || {
-            let buf = Arc::new(Mutex::new(Vec::new()));
-            let opened = open_input(mic.as_deref(), buf.clone(), Default::default());
-            let (stream, rate) = match opened {
+            let (stream, rate) = match open_input(mic.as_deref(), shared, Default::default()) {
                 Ok(ok) => ok,
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
-                    return (0, Vec::new());
+                    return;
                 }
             };
-            let _ = ready_tx.send(Ok(()));
+            let _ = ready_tx.send(Ok(rate));
             // finisce con lo stop, se chi ascoltava se ne va, o allo scadere del tempo
-            let _ = stop_rx.recv_timeout(DICTATION_MAX);
+            let _ = stop_rx.recv_timeout(if long { NOTE_DICTATION_MAX } else { DICTATION_MAX });
             drop(stream);
-            let samples = std::mem::take(&mut *buf.lock());
-            (rate, samples)
         })?;
         match ready_rx.recv_timeout(Duration::from_secs(10)) {
-            Ok(Ok(())) => Ok(Self { stop_tx, thread }),
+            Ok(Ok(rate)) => Ok(Self { stop_tx, thread, buf, rate }),
             Ok(Err(e)) => Err(e),
             Err(_) => Err(tra!("timeout nell'apertura dei dispositivi audio", "timed out opening the audio devices")),
         }
     }
 
-    /// Ferma la registrazione e ritorna l'audio a 16 kHz, pronto per whisper.
+    /// L'audio detto fin qui, fino all'ultima pausa, a 16 kHz: si toglie dalla registrazione,
+    /// che continua. Vuoto se non c'è ancora una frase finita, o se c'era solo silenzio.
+    pub fn take_phrase(&self) -> Vec<f32> {
+        let head: Vec<f32> = {
+            let mut buf = self.buf.lock();
+            match phrase_end(&buf, self.rate) {
+                Some(end) => buf.drain(..end).collect(),
+                None => return Vec::new(),
+            }
+        };
+        if has_speech(&head, self.rate) {
+            transcribe::resample_to_16k(&head, self.rate)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Ferma la registrazione e ritorna l'audio che resta, a 16 kHz, pronto per whisper.
     pub fn stop(self) -> Vec<f32> {
         let _ = self.stop_tx.send(());
-        let (rate, samples) = self.thread.join().unwrap_or_default();
-        if rate == 0 {
-            return Vec::new();
-        }
-        transcribe::resample_to_16k(&samples, rate)
+        let _ = self.thread.join();
+        let samples = std::mem::take(&mut *self.buf.lock());
+        transcribe::resample_to_16k(&samples, self.rate)
     }
+}
+
+/// Le finestre in cui si misura il volume, per trovare le pause.
+const FRAME_MS: usize = 30;
+/// Una pausa tra due frasi: abbastanza lunga da non cadere dentro una parola.
+const PAUSE_MS: usize = 360;
+/// Una frase più corta di così aspetta la prossima pausa: whisper sbaglia sui pezzi troppo brevi.
+const MIN_PHRASE_MS: usize = 1500;
+/// Chi parla senza fermarsi viene trascritto lo stesso, a pezzi di questa lunghezza.
+const MAX_PHRASE_MS: usize = 20_000;
+
+/// Il volume di ogni finestra e la soglia sotto cui è silenzio, misurata sul rumore di fondo.
+fn loudness(samples: &[f32], rate: u32) -> (Vec<f32>, f32) {
+    let frame = (rate as usize * FRAME_MS / 1000).max(1);
+    let rms: Vec<f32> = samples.chunks(frame).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).collect();
+    let mut sorted = rms.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let noise = sorted.get(sorted.len() / 10).copied().unwrap_or(0.0);
+    // con poco silenzio il decimo più basso è già voce: la soglia non sale oltre un parlato sommesso
+    (rms, (noise * 2.5).clamp(0.004, 0.03))
+}
+
+/// Dove finisce l'ultima frase completa: a metà dell'ultima pausa che arriva dopo almeno
+/// `MIN_PHRASE_MS` di audio. `None` se non c'è ancora.
+fn phrase_end(samples: &[f32], rate: u32) -> Option<usize> {
+    let frame = (rate as usize * FRAME_MS / 1000).max(1);
+    if samples.len() < rate as usize * MIN_PHRASE_MS / 1000 {
+        return None;
+    }
+    let (rms, threshold) = loudness(samples, rate);
+    let (pause, min) = (PAUSE_MS / FRAME_MS, MIN_PHRASE_MS / FRAME_MS);
+    let mut run = 0;
+    let mut end = None;
+    for (i, r) in rms.iter().enumerate() {
+        if *r < threshold {
+            run += 1;
+            let middle = i + 1 - run / 2;
+            if run >= pause && middle >= min {
+                end = Some(middle * frame);
+            }
+        } else {
+            run = 0;
+        }
+    }
+    end.or((samples.len() >= rate as usize * MAX_PHRASE_MS / 1000).then_some(samples.len()))
+}
+
+/// C'è qualcuno che parla, non solo silenzio o rumore di fondo.
+fn has_speech(samples: &[f32], rate: u32) -> bool {
+    let (rms, threshold) = loudness(samples, rate);
+    rms.iter().filter(|r| **r > threshold * 2.0).count() * FRAME_MS >= 200
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dictation_cuts_phrases_in_the_pauses() {
+        let rate = 16_000;
+        let speech = |secs: f32| tone(secs, rate, 0.3);
+        let silence = |secs: f32| vec![0.0; (secs * rate as f32) as usize];
+        // una frase di 2 s, mezzo secondo di pausa, e una frase ancora a metà
+        let samples = [speech(2.0), silence(0.5), speech(1.0)].concat();
+        let end = phrase_end(&samples, rate).expect("una frase finita");
+        assert!((2.0..2.5).contains(&(end as f32 / rate as f32)), "taglio a {end}");
+        // troppo presto: niente da trascrivere
+        assert_eq!(phrase_end(&speech(1.0), rate), None);
+        // una pausa troppo breve non taglia una parola
+        assert_eq!(phrase_end(&[speech(2.0), silence(0.1), speech(1.0)].concat(), rate), None);
+        // chi parla senza fermarsi viene trascritto a pezzi
+        assert_eq!(phrase_end(&speech(21.0), rate), Some(21 * rate as usize));
+        assert!(has_speech(&samples, rate) && !has_speech(&silence(3.0), rate));
+    }
 
     fn tone(secs: f32, rate: u32, amp: f32) -> Vec<f32> {
         (0..(secs * rate as f32) as usize).map(|i| amp * (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / rate as f32).sin()).collect()

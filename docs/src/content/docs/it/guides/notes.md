@@ -62,6 +62,7 @@ Sotto **Le mie note** c'è un solo campo AI per la nota: scrive con te e rispond
 - **Incolla testo disordinato**, per esempio appunti presi di fretta o un pezzo di email, e premi Invio: torna in ordine, con la grammatica corretta, titoli, elenchi puntati, grassetto per decisioni e date e una checklist per le azioni. Non si perde niente.
 - **Chiedi una struttura**: "una tabella di 6 righe e 4 colonne con i titoli Chi, Cosa, Quando, Note", "una checklist per il lancio".
 - **Seleziona del testo nella nota** prima di chiedere, e la richiesta lavora sulla selezione: "sistemalo", "fanne una tabella", "traducilo in inglese". Senza selezione, "sistema le mie note" riscrive tutta la nota.
+- **Parla invece di scrivere**: il microfono accanto all'invio ascolta finché non lo premi di nuovo, poi mette nel campo quello che hai detto, pronto da inviare o correggere. Per dettare direttamente nella nota c'è [Detta nella nota](/it/reference/slash-commands/#detta-nella-nota) (⇧⌘D).
 - **Fai una domanda**, per esempio "cosa non è stato deciso?" o "scrivi una email di follow-up": la risposta resta nella conversazione, e **↓ Inserisci nella nota** o **Copia** la portano dove ti serve.
 
 Il testo scritto per la nota entra direttamente, dopo la riga con il cursore (in fondo, se non hai ancora cliccato nella nota), e si illumina per un attimo. **↶ Annulla** sotto un risultato lo toglie (anche ⌘Z nella nota).

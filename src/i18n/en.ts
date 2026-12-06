@@ -395,6 +395,13 @@ const en: Record<string, string> = {
   "Note aggiornate": "Notes updated",
   "Assistente AI": "AI assistant",
   "Torna alla nota (Esc)": "Back to the note (Esc)",
+  "Scrivo l'ultima frase…": "Writing the last sentence…",
+  "Ti ascolto": "Listening",
+  "Ferma la dettatura (Esc o ⇧⌘D)": "Stop dictating (Esc or ⇧⌘D)",
+  Ferma: "Stop",
+  "Detta nella nota": "Dictate into the note",
+  "Scrivi parlando: il testo entra mentre parli (⇧⌘D)":
+    "Write by speaking: the text comes in as you talk (⇧⌘D)",
   "Conversazione a tutta pagina": "Full-page conversation",
   "Inserita nella nota": "Added to the note",
   "Aggiunge la risposta alle note, dopo la riga con il cursore":

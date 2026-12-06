@@ -7,6 +7,7 @@ import type { ChatMessage, WriteAction } from "../types";
 import { Sparkles } from "../sparkles";
 import Markdown from "./Markdown";
 import { t } from "../i18n";
+import { createDictation, micContent, micTitle, type DictationPhase } from "../editor/dictation";
 
 /**
  * L'assistente AI sotto «Le mie note», l'unico di una nota: si incolla testo disordinato o si
@@ -178,6 +179,14 @@ export default function NotesAssistant({
   const [full, setFull] = useState(false);
   // ogni cambio del documento ridisegna: «Annulla» sparisce quando la nota cambia ancora
   const [, setDocTick] = useState(0);
+  const [micPhase, setMicPhase] = useState<DictationPhase>("idle");
+  const dictation = useRef<ReturnType<typeof createDictation>>();
+  // quello che si detta si aggiunge al campo, che resta pronto da inviare o correggere
+  dictation.current ??= createDictation(setMicPhase, (text) => {
+    setInput((old) => (old.trim() ? `${old.trim()} ${text}` : text));
+    field.current?.focus();
+  });
+  useEffect(() => () => dictation.current?.cancel(), []);
   const streamRef = useRef<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const logEnd = useRef<HTMLDivElement>(null);
@@ -495,7 +504,7 @@ export default function NotesAssistant({
   // a riposo il campo è una riga sola; si allarga quando ci si scrive. Con la conversazione aperta
   // resta com'è: un clic su un suo bottone toglie il fuoco al campo, e un campo che si stringe
   // sposterebbe il bottone sotto il puntatore
-  const compact = !focused && !input && !busy && !chatting;
+  const compact = !focused && !input && !busy && !chatting && micPhase === "idle";
   const last = turns.at(-1);
 
   const doneLabel = (turn: Turn) =>
@@ -785,6 +794,21 @@ export default function NotesAssistant({
               )}
               <div className="spacer" />
               {!busy && !compact && <span className="composer-hint">{t("↵ invia · ⌘J")}</span>}
+              {!busy && (
+                <button
+                  type="button"
+                  className={"mic-btn scribe-mic" + (micPhase === "listening" ? " on" : "")}
+                  title={micTitle(micPhase)}
+                  aria-label={micTitle(micPhase)}
+                  disabled={micPhase === "transcribing"}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dictation.current?.toggle();
+                  }}
+                  dangerouslySetInnerHTML={{ __html: micContent(micPhase) }}
+                />
+              )}
               {busy ? (
                 <button
                   type="button"
