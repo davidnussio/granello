@@ -53,6 +53,7 @@ with its check, in the same change.
 | C-PRIV-08 | Audio reaches Gladia only when the user presses *Refine online*: never automatically when a meeting ends. | `certify.mjs` |
 | C-PRIV-10 | A model gets a note's groups as name, kind and size (counting the groups inside), never their members. | `prompts::prompts_carry_groups_but_never_their_members` |
 | C-PRIV-11 | A note hardened on this Mac does not change through sync (not even its privacy), and a vault whose minimum privacy becomes hardened stops syncing. | `sync::a_note_hardened_here_does_not_change_from_outside_and_leaves_whole_when_opened` |
+| C-PRIV-12 | The writing assistant sends a note's transcript to the model only when the user adds it with **+ Meeting transcript**; without it the model gets only the notes and the meeting's title, date, participants, groups (by name) and vocabulary. | `prompts::write_sends_transcript_only_when_added` |
 
 ## Data
 

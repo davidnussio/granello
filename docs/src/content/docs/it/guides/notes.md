@@ -55,6 +55,17 @@ Seleziona una frase nel pannello Trascrizione e premi **❝ Cita**. Nella nota c
 
 Le tre icone in alto a destra di una nota la copiano come Markdown, la stampano (o la salvano in PDF) e la eliminano.
 
+## Assistente di scrittura
+
+Sotto **Le mie note** c'è un campo per chiedere all'AI di scrivere con te. Quello che scrive entra direttamente nella nota, dopo la riga con il cursore (in fondo, se non hai ancora cliccato nella nota), e si illumina per un attimo.
+
+- **Incolla testo disordinato**, per esempio appunti presi di fretta o un pezzo di email, e premi Invio: torna in ordine, con la grammatica corretta, titoli, elenchi puntati, grassetto per decisioni e date e una checklist per le azioni. Non si perde niente.
+- **Chiedi una struttura**: "una tabella di 6 righe e 4 colonne con i titoli Chi, Cosa, Quando, Note", "una checklist per il lancio".
+- **Seleziona del testo nella nota** prima di chiedere, e la richiesta lavora sulla selezione: "sistemalo", "fanne una tabella", "traducilo in inglese". Senza selezione, "sistema le mie note" riscrive tutta la nota.
+- **+ Trascrizione della riunione** fa leggere all'AI anche la trascrizione, per richieste come "riassumi cosa ha detto Marco sul budget". È spenta di default: senza, parte solo la nota, che è più veloce e costa meno.
+
+**↶ Annulla** sotto un risultato lo toglie (anche ⌘Z nella nota). ⌘J passa dalla nota al campo e ritorno. La conversazione non si salva: finisce quando chiudi la nota.
+
 ## L'AI nell'editor
 
 - Un **blocco AI dal vivo** contiene una richiesta, per esempio "riassumi le obiezioni del cliente", e la sua risposta. La risposta viene ricalcolata mentre registri e un'ultima volta a fine trascrizione.
@@ -62,4 +73,4 @@ Le tre icone in alto a destra di una nota la copiano come Markdown, la stampano 
 - **✦** sul testo selezionato lo riscrive: accorcia, traduci, espandi.
 - **✦** accanto al titolo propone un titolo da note e trascrizione.
 
-Ognuna di queste funzioni invia le note e la trascrizione al provider AI che hai configurato. Vedi [livelli di privacy](/it/privacy/levels/) per le note in cui questo non deve succedere.
+Ognuna di queste funzioni invia le note e la trascrizione al provider AI che hai configurato (l'assistente di scrittura invia la trascrizione solo se la aggiungi). Vedi [livelli di privacy](/it/privacy/levels/) per le note in cui questo non deve succedere.

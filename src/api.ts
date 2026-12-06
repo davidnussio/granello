@@ -28,6 +28,8 @@ import type {
   RecordingsInfo,
   Settings,
   Template,
+  WriteAction,
+  WriteRequest,
   TemplateDraft,
   TranscriptPart,
   TranscriptSegment,
@@ -241,6 +243,12 @@ export const api = {
     format?: string;
     image?: string;
   }) => invoke<string>("ai_assist", { request }),
+  /**
+   * L'assistente di scrittura delle note: torna il testo da mettere nelle note e cosa farne.
+   * Mentre scrive manda il testo a pezzi con l'evento `llm-delta`. Non salva nulla.
+   */
+  writeNotes: (request: WriteRequest, streamId: string) =>
+    invoke<{ action: WriteAction; text: string }>("write_notes", { request, streamId }),
   /** Comincia ad ascoltare il microfono per dettare una richiesta. */
   dictationStart: () => invoke<void>("dictation_start"),
   /** Ferma la dettatura e ritorna il testo, trascritto in locale. `discard`: butta via l'audio. */

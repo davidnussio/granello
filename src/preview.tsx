@@ -439,8 +439,49 @@ async function fakeEnhance(meetingId: string, streamId: string) {
   return text;
 }
 
+// L'assistente di scrittura per finta: una tabella se la si chiede, altrimenti il testo
+// incollato torna come elenco ordinato. Basta per provare il registro, l'inserimento e «Annulla».
+async function fakeWrite(request: { instruction: string; selection: string | null }, streamId: string) {
+  const ask = request.instruction;
+  let text: string;
+  let action = request.selection ? "replace" : "insert";
+  const table = ask.match(/(\d+)\s*(?:righe|rows).*?(\d+)\s*(?:colonne|columns)(?:.*?:\s*(.+))?/i);
+  if (table) {
+    const rows = Number(table[1]);
+    const cols = Number(table[2]);
+    const titles = (table[3] ?? "").split(/,\s*/).filter(Boolean);
+    const head = Array.from({ length: cols }, (_, i) => titles[i]?.trim() || `${i + 1}`);
+    text = [
+      `| ${head.join(" | ")} |`,
+      `| ${head.map(() => "---").join(" | ")} |`,
+      ...Array.from({ length: rows }, () => `| ${head.map(() => " ").join(" | ")} |`),
+    ].join("\n");
+  } else if (/^(come|perché|how|why)\b/i.test(ask)) {
+    action = "reply";
+    text =
+      lang === "it" ? "Nell'anteprima rispondo sempre così." : "In the preview I always answer like this.";
+  } else {
+    const lines = (request.selection ?? ask)
+      .split(/[\n.;]+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    text = `### ${lang === "it" ? "Appunti" : "Notes"}\n\n${lines
+      .map((l) => `- ${l[0].toUpperCase()}${l.slice(1)}`)
+      .join("\n")}`;
+  }
+  const chunks = `[[${action.toUpperCase()}]]\n${text}`.split(/(?<=[ \n])/);
+  for (const chunk of chunks) {
+    await new Promise((resolve) => setTimeout(resolve, 2500 / chunks.length));
+    if (cancelled.delete(streamId)) throw lang === "it" ? "Generazione annullata" : "Generation cancelled";
+    await emit("llm-delta", { streamId, delta: chunk });
+  }
+  return { action, text };
+}
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
+  write_notes: (a) =>
+    fakeWrite(a.request as { instruction: string; selection: string | null }, a.streamId as string),
   cancel_stream: (a) => {
     cancelled.add(a.streamId as string);
     return null;

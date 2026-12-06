@@ -24,6 +24,7 @@ description: The shortcuts of Granello, in the app, in a note and in the Library
 | `-` + space | Bullet list |
 | `1.` + space | Numbered list |
 | ⇧⌘M | Mark this moment, while recording |
+| ⌘J | From the note to the [writing assistant](/guides/notes/#writing-assistant) and back |
 
 ## In find and replace
 

@@ -24,6 +24,7 @@ import Recordings from "./Recordings";
 import PrivacyIcon, { privacyHint, privacyLabel } from "./PrivacyIcon";
 import PinIcon from "./PinIcon";
 import ChatPanel from "./ChatPanel";
+import NotesAssistant from "./NotesAssistant";
 import ProjectDialog, { ProjectDot, projectColor } from "./ProjectDialog";
 import { projectOptions } from "../tree";
 import { dayLabel, longWhen, mmss, sameDay, shortWhen, time } from "../format";
@@ -236,6 +237,8 @@ export default function MeetingView({
   const [transcriptFocus, setTranscriptFocus] = useState<{ ms: number } | null>(null);
   // l'editor delle note, quando è a schermo: i momenti segnati vanno lì
   const notesEditor = useRef<Editor | null>(null);
+  // anche come stato: l'assistente di scrittura deve sapere quando l'editor c'è
+  const [notesEd, setNotesEd] = useState<Editor | null>(null);
   const notesRef = useRef("");
   const enhancedEditor = useRef<Editor | null>(null);
   const [userName, setUserName] = useState("");
@@ -1347,7 +1350,10 @@ export default function MeetingView({
               placeholder={t(
                 "Scrivi i punti importanti, al resto pensa la trascrizione. Digita / per i comandi.",
               )}
-              onEditor={(editor) => (notesEditor.current = editor)}
+              onEditor={(editor) => {
+                notesEditor.current = editor;
+                setNotesEd(editor);
+              }}
               onChange={setNotes}
             />
           )}
@@ -1366,6 +1372,15 @@ export default function MeetingView({
               />
             ))}
         </div>
+
+        <NotesAssistant
+          key={id}
+          meetingId={id}
+          editor={notesEd}
+          notes={meeting.notesMd}
+          transcriptCount={segments.length}
+          hidden={tab !== "notes"}
+        />
 
         {isRecording && (meeting.attendees.length > 0 || floor.length > 0) && (
           <SpeakerStrip

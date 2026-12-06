@@ -55,6 +55,17 @@ Select a sentence in the Transcript panel and press **❝ Quote**. The note gets
 
 The three icons at the top right of a note copy it as Markdown, print it (or save it as PDF) and delete it.
 
+## Writing assistant
+
+Under **My notes** there is a field for asking the AI to write with you. Whatever it writes goes straight into the note, after the line with the cursor (at the end, if you have not clicked in the note yet), and lights up for a moment.
+
+- **Paste messy text**, such as notes taken in a hurry or a piece of an email, and press Enter: it comes back tidy, with grammar fixed, headings, bullet lists, bold for decisions and dates, and a checklist for action items. Nothing in it is dropped.
+- **Ask for a structure**: "a table with 6 rows and 4 columns titled Who, What, When, Notes", "a checklist for the launch".
+- **Select text in the note** first, and the request works on the selection: "tidy this", "make it a table", "translate it into English". Without a selection, "tidy up my notes" rewrites the whole note.
+- **+ Meeting transcript** lets the AI read the transcript too, for requests like "summarize what Marco said about the budget". It is off by default: without it only the notes are sent, which is quicker and costs less.
+
+**↶ Undo** under a result takes it back (⌘Z in the note does the same). ⌘J moves between the note and the field. The conversation is not saved: it ends when you close the note.
+
 ## AI inside the editor
 
 - A **live AI block** holds a request, such as "summarize the client's objections", and its answer. The answer is recomputed while you record and once more when the transcription ends.
@@ -62,4 +73,4 @@ The three icons at the top right of a note copy it as Markdown, print it (or sav
 - **✦** on selected text rewrites it: shorten, translate, expand.
 - **✦** next to the title proposes a title from notes and transcript.
 
-Each of these sends the notes and the transcript to the AI provider you configured. See [privacy levels](/privacy/levels/) for notes where that must not happen.
+Each of these sends the notes and the transcript to the AI provider you configured (the writing assistant sends the transcript only when you add it). See [privacy levels](/privacy/levels/) for notes where that must not happen.

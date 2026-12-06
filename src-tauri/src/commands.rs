@@ -1929,6 +1929,109 @@ pub async fn ai_assist(state: State<'_, AppState>, request: AssistRequest) -> Cm
     Ok(text)
 }
 
+/// Una richiesta già fatta all'assistente di scrittura, in questa sessione.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteTurn {
+    ask: String,
+    action: prompts::WriteAction,
+    /// Il testo della risposta, se era una risposta in chat.
+    #[serde(default)]
+    reply: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteRequest {
+    meeting_id: String,
+    instruction: String,
+    /// Le note come sono ora nell'editor: quelle salvate possono essere indietro di un istante.
+    notes: String,
+    /// Il testo selezionato nelle note, se la richiesta è su quello.
+    selection: Option<String>,
+    /// La trascrizione va al modello solo se l'utente l'ha aggiunta.
+    transcript: bool,
+    #[serde(default)]
+    history: Vec<WriteTurn>,
+}
+
+#[derive(serde::Serialize)]
+pub struct WriteResult {
+    action: prompts::WriteAction,
+    text: String,
+}
+
+/// Le richieste precedenti che il modello rivede: bastano le ultime, il resto è già nelle note.
+const WRITE_HISTORY: usize = 6;
+/// Una richiesta vecchia lunga (di solito testo incollato) si rivede solo in parte.
+const WRITE_HISTORY_CHARS: usize = 600;
+
+/// L'assistente di scrittura: trasforma testo incollato in appunti ordinati, crea tabelle e
+/// liste, sistema le note o la selezione. Non salva nulla: il testo lo mette nelle note
+/// l'interfaccia, dove si annulla con ⌘Z come ogni altra modifica.
+#[tauri::command]
+pub async fn write_notes(app: AppHandle, state: State<'_, AppState>, request: WriteRequest, stream_id: String) -> CmdResult<WriteResult> {
+    let guard = StreamGuard::new(&state, &stream_id);
+    let WriteRequest { meeting_id, instruction, notes, selection, transcript, history } = request;
+    if instruction.trim().is_empty() {
+        return Err(tr(
+            "Scrivi cosa ti serve, o incolla il testo da sistemare",
+            "Write what you need, or paste the text to tidy up",
+        )
+        .into());
+    }
+    let work = state.work();
+    let (model, system) = {
+        let db = work.db()?;
+        let settings = state.main.lock().get_settings().map_err(err)?;
+        let meeting = db.get_meeting(&meeting_id).map_err(err)?.ok_or(tr("Nota non trovata", "Note not found"))?;
+        // i gruppi per nome e dimensione, mai i loro membri
+        let meeting = db.with_groups(meeting).map_err(err)?;
+        // anche senza trascrizione le note sono contenuto del meeting: vale il vincolo del modello locale
+        let model = resolve_model_for(&state, &settings, &settings.notes_model, local_only(&db, &meeting)?)?;
+        let transcript = if transcript {
+            Some(prompts::transcript_text(&db.segments(&meeting_id).map_err(err)?, &settings.user_name))
+        } else {
+            None
+        };
+        (model, prompts::write_system(&meeting, &settings.vocabulary, transcript.as_deref()))
+    };
+    let skip = history.len().saturating_sub(WRITE_HISTORY);
+    let mut messages: Vec<llm::Msg> = Vec::new();
+    for turn in history.into_iter().skip(skip) {
+        messages.push(llm::Msg::user(truncate_chars(turn.ask.trim(), WRITE_HISTORY_CHARS)));
+        messages.push(llm::Msg::assistant(prompts::write_history_reply(turn.action, &turn.reply)));
+    }
+    messages.push(llm::Msg::user(prompts::write_user(&notes, selection.as_deref(), &instruction)));
+    model.check_context(&system, &messages)?;
+    let done = llm::stream_message(
+        &state.llm_http,
+        // il sistema (con la trascrizione, se c'è) resta uguale tra una richiesta e l'altra
+        &model.request(&system, &messages, ENHANCE_MAX_TOKENS, true),
+        &guard.cancel,
+        |d| {
+            let _ = app.emit("llm-delta", DeltaEvent { stream_id: &stream_id, delta: d });
+        },
+    )
+    .await
+    .map_err(err)?;
+    drop(guard);
+    // il testo va nelle note di un meeting del vault in cui è partita la richiesta
+    work.check()?;
+    if done.truncated {
+        return Err(tr(
+            "La risposta dell'AI si è interrotta prima della fine e non è stata messa nelle note. Chiedi un pezzo alla volta.",
+            "The AI's answer was cut off and was not added to the notes. Ask for one part at a time.",
+        )
+        .into());
+    }
+    let (action, text) = prompts::parse_write(&done.text);
+    if text.is_empty() {
+        return Err(tr("L'AI non ha risposto. Riprova.", "The AI gave no answer. Try again.").into());
+    }
+    Ok(WriteResult { action, text })
+}
+
 /// Fa proporre all'AI un template descritto a parole, partendo da quello che l'utente sta
 /// scrivendo. Non salva nulla: i campi li riempie l'interfaccia e l'utente decide se salvare.
 /// La richiesta non contiene meeting, quindi va al modello delle note anche se è online.

@@ -362,6 +362,43 @@ const en: Record<string, string> = {
   "Trascrivo il file… il testo compare man mano.": "Transcribing the file… the text appears as it goes.",
   "● in ascolto": "● listening",
 
+  // writing assistant (under "My notes")
+  "Il testo dell'AI non è entrato nelle note. Riprova.":
+    "The AI's text did not make it into the notes. Try again.",
+  Annullato: "Undone",
+  "↶ Annulla": "↶ Undo",
+  "Sistema le mie note": "Tidy up my notes",
+  "Sistema le mie note: grammatica, chiarezza e formato (titoli, elenchi, grassetto), senza togliere nulla":
+    "Tidy up my notes: grammar, clarity and formatting (headings, lists, bold), without removing anything",
+  "Tabella…": "Table…",
+  "Crea una tabella con le colonne: ": "Create a table with the columns: ",
+  "Estrai le azioni": "Pull out action items",
+  "Aggiungi una checklist con le azioni che emergono dalle note: chi, cosa, entro quando":
+    "Add a checklist of the action items in the notes: who, what, by when",
+  "Riassumi la riunione": "Summarize the meeting",
+  "Scrivi un riassunto della riunione in punti, con decisioni e azioni":
+    "Write a bullet-point summary of the meeting, with decisions and action items",
+  "Selezione sostituita": "Selection replaced",
+  "Note riscritte": "Notes rewritten",
+  "Aggiunto alle note": "Added to the notes",
+  "Testo incollato · {n} caratteri": "Pasted text · {n} characters",
+  "Cosa faccio con la selezione? Sistemala, accorciala, fanne una tabella…":
+    "What should I do with the selection? Tidy it, shorten it, make it a table…",
+  "Incolla appunti da sistemare, o chiedi una tabella, una lista…":
+    "Paste messy notes to tidy up, or ask for a table, a list…",
+  "Richiesta all'assistente di scrittura": "Request to the writing assistant",
+  "La richiesta lavora sul testo selezionato. Clic per lavorare su tutta la nota.":
+    "The request works on the selected text. Click to work on the whole note instead.",
+  "Selezione: {n} parole": "Selection: {n} words",
+  "Selezione: 1 parola": "Selection: 1 word",
+  "L'AI legge anche la trascrizione. Clic per toglierla.":
+    "The AI also reads the transcript. Click to remove it.",
+  "Fa leggere all'AI anche la trascrizione ({n} frasi). Aggiungila solo quando serve: costa di più.":
+    "Lets the AI read the transcript too ({n} lines). Add it only when needed: it costs more.",
+  "Trascrizione della riunione": "Meeting transcript",
+  "+ Trascrizione della riunione": "+ Meeting transcript",
+  "↵ invia · ⌘J": "↵ send · ⌘J",
+
   // editor
   Comandi: "Commands",
   'Nessun comando per "{query}"': 'No command matches "{query}"',

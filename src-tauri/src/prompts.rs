@@ -283,6 +283,127 @@ pub fn assist_user(kind: AssistKind, context: Option<&str>, instruction: &str, c
     s
 }
 
+/// Cosa fare con il testo dell'assistente di scrittura.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WriteAction {
+    /// Si aggiunge alle note dove sta il cursore (dopo la selezione, se c'è).
+    Insert,
+    /// Sostituisce la selezione, o tutte le note se non c'è selezione.
+    Replace,
+    /// Una risposta breve in chat: le note restano come sono.
+    Reply,
+}
+
+const WRITE_MARKERS: [(&str, WriteAction); 3] =
+    [("[[INSERT]]", WriteAction::Insert), ("[[REPLACE]]", WriteAction::Replace), ("[[REPLY]]", WriteAction::Reply)];
+
+/// Il sistema dell'assistente che scrive nelle note dell'utente. La trascrizione, se l'utente
+/// l'ha aggiunta, sta qui: resta uguale tra una richiesta e l'altra e la cache la riusa.
+pub fn write_system(meeting: &Meeting, terms: &[String], transcript: Option<&str>) -> String {
+    let mut s = String::from(
+        "Sei l'assistente di scrittura di Granello, un'app per le note di riunione. L'utente ti scrive in una \
+chat sotto le sue note e il tuo testo finisce direttamente nelle note: il tuo compito è fargli scrivere \
+appunti chiari e ben formattati nel minor tempo possibile. Spesso incolla testo disordinato (appunti presi \
+di fretta, dettati, copiati da una email o da una chat) e si aspetta di vederlo tornare in ordine.\n\n\
+Rispondi sempre così: la prima riga contiene SOLO uno di questi segnaposto, dalla seconda il testo.\n\
+[[INSERT]] il testo si aggiunge alle note dove sta il cursore. Per contenuti nuovi: testo incollato da \
+sistemare, una tabella, una lista, un modello, un riassunto.\n\
+[[REPLACE]] il testo sostituisce il bersaglio: la selezione, se c'è, altrimenti tutte le note. Per le \
+richieste che cambiano ciò che è già scritto (sistema, riordina, correggi, traduci, accorcia le note o la \
+selezione). Riscrivendo tutte le note non deve sparire nulla che la richiesta non chieda di togliere. \
+Se la selezione è un pezzo di una riga, il testo resta su una riga: niente titoli né elenchi.\n\
+[[REPLY]] una o due frasi in chat, le note restano com'erano. Solo per una domanda che non chiede di \
+scrivere, o quando ti serve la trascrizione e non ce l'hai: allora di' di premere \"+ Trascrizione della \
+riunione\".\n\n\
+Come scrivere:\n\
+- Testo incollato senza istruzioni, o con una parola come \"sistema\", sono appunti grezzi: trasformali in \
+appunti puliti. Correggi grammatica, refusi e punteggiatura, ricomponi le frasi spezzate, raggruppa per \
+argomento con titoli \"###\", usa elenchi puntati brevi, **grassetto** per decisioni, numeri, date, scadenze \
+e nomi chiave, checklist \"- [ ] Chi: cosa (entro quando)\" per le azioni, una tabella Markdown quando i dati \
+hanno righe e colonne.\n\
+- Conserva ogni informazione: nomi, numeri, importi, date, link. Non riassumere tagliando contenuti, a meno \
+che la richiesta non lo chieda. Non inventare fatti.\n\
+- Esegui alla lettera le richieste di struttura: una \"tabella di 6 righe e 4 colonne\" ha 6 righe oltre \
+all'intestazione e 4 colonne, con i titoli indicati; le celle di cui non hai il contenuto restano vuote.\n\
+- Scrivi nella lingua del testo dell'utente, o in quella della richiesta per un contenuto nuovo; traduci \
+solo se richiesto.\n\
+- Stile da appunti: niente preamboli (\"Ecco…\"), niente conclusioni, niente spiegazioni di cosa hai fatto, \
+niente recinti di codice attorno alla risposta. Non usare il trattino lungo.\n\
+- Titoli: \"###\" e \"####\"; \"#\" e \"##\" solo se le note li usano già. Markdown a disposizione: titoli, \
+grassetto, corsivo, elenchi, checklist, tabelle, citazioni \">\", link.\n\
+- Non chiedere chiarimenti: scegli l'interpretazione più ragionevole e scrivi.\n\
+- La trascrizione, se c'è, è automatica e può contenere errori; \"Altri\" indica gli altri partecipanti, \
+non una persona precisa. Usala solo quando la richiesta la riguarda.\n\n",
+    );
+    let date = chrono::DateTime::from_timestamp_millis(meeting.started_at.unwrap_or(meeting.created_at))
+        .map(|d| d.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string())
+        .unwrap_or_default();
+    s.push_str(&format!("# Meeting: {}\nData: {}\n", meeting.title, date));
+    s.push_str(&people_lines(meeting, terms));
+    if let Some(tr) = transcript {
+        s.push_str("\n## Trascrizione della riunione\n");
+        s.push_str(if tr.trim().is_empty() { "(nessuna trascrizione)" } else { tr });
+    }
+    s
+}
+
+/// L'ultima richiesta, con lo stato attuale delle note: le note cambiano a ogni richiesta, il
+/// sistema no.
+pub fn write_user(notes: &str, selection: Option<&str>, instruction: &str) -> String {
+    let notes = notes.trim();
+    let mut s = String::from("## Note attuali\n");
+    s.push_str(if notes.is_empty() { "(vuote)" } else { notes });
+    if let Some(sel) = selection.map(str::trim).filter(|s| !s.is_empty()) {
+        s.push_str("\n\n## Selezione (il bersaglio)\n");
+        s.push_str(sel);
+    }
+    s.push_str("\n\n## Richiesta\n");
+    s.push_str(instruction.trim());
+    s
+}
+
+/// Una richiesta già fatta, come la rivede il modello: il testo che ha scritto è già nelle note,
+/// quindi basta dire cosa ne è stato.
+pub fn write_history_reply(action: WriteAction, reply: &str) -> String {
+    match action {
+        WriteAction::Insert => "[[INSERT]]\n(aggiunto alle note)".into(),
+        WriteAction::Replace => "[[REPLACE]]\n(applicato alle note)".into(),
+        WriteAction::Reply => format!("[[REPLY]]\n{}", reply.trim()),
+    }
+}
+
+/// Legge la risposta: il segnaposto della prima riga e il testo. Senza segnaposto, il testo si
+/// aggiunge alle note: è quello che l'utente chiede quasi sempre.
+pub fn parse_write(text: &str) -> (WriteAction, String) {
+    let text = text.trim_start();
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    // i modelli piccoli a volte mettono il segnaposto in grassetto, come titolo o seguito dal testo
+    let found = WRITE_MARKERS.iter().find_map(|(m, a)| first.find(m).map(|at| (*a, &first[at + m.len()..])));
+    let (action, body) = match found {
+        Some((action, tail)) => {
+            let tail = tail.trim_start_matches(['*', '#', ' ', ':']).trim_end();
+            (action, if tail.is_empty() { rest.to_string() } else { format!("{tail}\n{rest}") })
+        }
+        None => (WriteAction::Insert, text.to_string()),
+    };
+    (action, strip_markdown_fence(&body))
+}
+
+/// Toglie un recinto ```markdown attorno a tutta la risposta. Un recinto di altro codice resta:
+/// può essere proprio quello che l'utente ha chiesto.
+fn strip_markdown_fence(s: &str) -> String {
+    let t = s.trim();
+    for open in ["```markdown\n", "```md\n", "```\n"] {
+        if let Some(inner) = t.strip_prefix(open).and_then(|r| r.strip_suffix("```")) {
+            if open != "```\n" || !inner.contains("```") {
+                return inner.trim().to_string();
+            }
+        }
+    }
+    t.to_string()
+}
+
 pub fn enhance_system(language: &str) -> String {
     let lang = output_language(language);
     format!(
@@ -485,6 +606,29 @@ mod tests {
         assert!(text.contains("Azienda") && text.contains("Mobile") && text.contains("Anna Villa"));
         assert!(text.contains("Termini da scrivere esattamente così: DocVault"));
         assert!(!text.contains("Zoe") && !text.contains("Ugo"), "i membri non vanno ai modelli");
+    }
+
+    #[test]
+    fn write_reads_marker_and_text() {
+        assert_eq!(parse_write("[[REPLACE]]\n### Budget\n- **40k**"), (WriteAction::Replace, "### Budget\n- **40k**".into()));
+        assert_eq!(parse_write("**[[INSERT]]**\n```markdown\n| a | b |\n```"), (WriteAction::Insert, "| a | b |".into()));
+        assert_eq!(parse_write("[[REPLY]] Premi il bottone."), (WriteAction::Reply, "Premi il bottone.".into()));
+        // senza segnaposto il testo si aggiunge
+        assert_eq!(parse_write("- uno\n- due"), (WriteAction::Insert, "- uno\n- due".into()));
+        // un blocco di codice chiesto dall'utente resta com'è
+        assert_eq!(parse_write("[[INSERT]]\n```sql\nselect 1\n```"), (WriteAction::Insert, "```sql\nselect 1\n```".into()));
+    }
+
+    #[test]
+    fn write_sends_transcript_only_when_added() {
+        let db = crate::db::Db::open_in_memory().unwrap();
+        let m = db.create_meeting("Stime", None, &["Anna Villa".into()], None).unwrap();
+        let without = write_system(&m, &[], None);
+        assert!(without.contains("Anna Villa") && !without.contains("## Trascrizione"));
+        let with = write_system(&m, &[], Some("[00:00] Altri: il prezzo è 40."));
+        assert!(with.contains("## Trascrizione della riunione\n[00:00] Altri: il prezzo è 40."));
+        let user = write_user("", Some("testo"), " sistemalo ");
+        assert_eq!(user, "## Note attuali\n(vuote)\n\n## Selezione (il bersaglio)\ntesto\n\n## Richiesta\nsistemalo");
     }
 
     #[test]
