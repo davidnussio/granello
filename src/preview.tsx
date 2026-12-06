@@ -959,6 +959,27 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     data.templates = [...(data.templates as { id: string }[]).filter((x) => x.id !== saved.id), saved];
     return saved;
   },
+  // proposta finta dell'AI per «Genera palette» in Aspetto
+  draft_theme: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    return {
+      name: lang === "it" ? "Bosco" : "Forest",
+      colors: {
+        bg: "#17221c",
+        panel: "#1c2b22",
+        card: "#24332b",
+        line: "#44564b",
+        text: "#edf3ec",
+        muted: "#afbdaf",
+        accent: "#49805d",
+        "on-accent": "#ffffff",
+        "on-rec": "#000000",
+        "accent-soft": "#314839",
+        ai: "#c3b5db",
+        rec: "#ef807b",
+      },
+    };
+  },
   // proposta finta dell'AI per il campo "Configura con l'AI" dei template
   draft_template: async () => {
     await new Promise((resolve) => setTimeout(resolve, 900));

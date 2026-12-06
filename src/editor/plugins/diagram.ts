@@ -13,12 +13,16 @@ const sample = () =>
 
 /** Mermaid è grande: si carica solo quando una nota contiene davvero un diagramma. */
 let library: Promise<typeof import("mermaid").default> | null = null;
+let lastScheme: string | undefined;
 function mermaid() {
-  library ??= import("mermaid").then((m) => {
+  const scheme = document.documentElement.dataset.scheme;
+  if (scheme === lastScheme && library) return library;
+  lastScheme = scheme;
+  library = import("mermaid").then((m) => {
     m.default.initialize({
       startOnLoad: false,
       securityLevel: "strict",
-      theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "neutral",
+      theme: scheme === "dark" ? "dark" : "neutral",
       fontFamily: "inherit",
     });
     return m.default;

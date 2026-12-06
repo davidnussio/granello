@@ -83,3 +83,7 @@ with its check, in the same change.
 | --- | --- | --- |
 | C-UI-01 | Every interface text has its English translation, and the dictionary has no unused entries. | `scripts/check-i18n.mjs` |
 | C-DOC-01 | Every documentation page exists in English and in Italian. | `certify.mjs` |
+| C-UI-02 | Appearance follows the system by default. A named palette can be created, edited and selected again after reopening Granello. | Preview check: create a theme from Ink, enter a hex color, save, reload and edit it. Switch back to Same as system and verify both system appearances. |
+| C-UI-03 | AI theme generation sends the description and current colors to the notes model. A proposal fills the editor only after all twelve colors validate and takes effect when saved. | `prompts::tests::theme_proposal_requires_a_complete_hex_palette`; preview check: generate, edit, cancel or save the palette. |
+| C-UI-04 | Accent and recording controls use their palette label colors. Older palettes gain contrasting labels. | Preview check: open a ten-color theme with yellow accent, verify dark button text, change its label color and reload. |
+| C-UI-05 | Appearance lists the bundled terminal and editor palettes alphabetically in a searchable gallery with individual palette previews. They can be selected offline and copied into a custom theme. | Preview check: filter by name, compare previews, select a preset, reload, then create a theme and compare its starting colors. |

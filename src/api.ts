@@ -1,3 +1,4 @@
+import type { Colors } from "./theme";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
@@ -265,6 +266,9 @@ export const api = {
   listTemplates: () => invoke<Template[]>("list_templates"),
   saveTemplate: (template: Template) => invoke<Template>("save_template", { template }),
   deleteTemplate: (id: string) => invoke<void>("delete_template", { id }),
+  /** L'AI propone nome e colori di un tema descritto a parole, partendo dai colori attuali. Non salva. */
+  draftTheme: (request: string, colors: Colors) =>
+    invoke<{ name: string; colors: Colors }>("draft_theme", { request, colors }),
   /** L'AI propone i campi di un template descritto a parole, partendo da quello in modifica. Non salva. */
   draftTemplate: (request: string, template: Template) =>
     invoke<TemplateDraft>("draft_template", { request, template }),

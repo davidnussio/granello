@@ -177,6 +177,7 @@ pub fn run() {
             commands::fill_moments,
             commands::ai_assist,
             commands::write_notes,
+            commands::draft_theme,
             commands::draft_template,
             commands::dictation_start,
             commands::dictation_take,

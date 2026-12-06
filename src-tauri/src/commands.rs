@@ -2058,6 +2058,40 @@ pub async fn write_notes(app: AppHandle, state: State<'_, AppState>, request: Wr
     Ok(WriteResult { action, text })
 }
 
+/// Il modello riceve solo la descrizione del tema e i colori di partenza.
+#[tauri::command]
+pub async fn draft_theme(state: State<'_, AppState>, request: String, colors: prompts::ThemeColors) -> CmdResult<prompts::ThemeDraft> {
+    let request = request.trim();
+    if request.is_empty() || request.chars().count() > 2000 || !prompts::valid_theme_colors(&colors) {
+        return Err(tr(
+            "Descrivi il tema in massimo 2000 caratteri e controlla i codici colore.",
+            "Describe the theme in up to 2000 characters and check the color codes.",
+        )
+        .into());
+    }
+    let model = {
+        let settings = state.main.lock().get_settings().map_err(err)?;
+        resolve_model(&state, &settings, &settings.notes_model)?
+    };
+    let system = "Design a desktop UI theme from the supplied palette and request. Keep colors the user does not ask to change. Return only JSON with a short name in the user's language and a colors object containing all twelve original keys with six-digit #RRGGBB values. Make text and muted text legible on bg, card and panel. Use on-accent for labels on accent and on-rec for labels on rec. Aim for at least 4.5:1 contrast for both pairs. Use accent-soft for selected backgrounds, line for borders, ai for AI elements and rec for recording.";
+    let messages = [llm::Msg::user(serde_json::json!({ "request": request, "colors": colors }).to_string())];
+    model.check_context(system, &messages)?;
+    let cancel = AtomicBool::new(false);
+    let done = llm::stream_message(&state.llm_http, &model.request(system, &messages, ASSIST_MAX_TOKENS, false), &cancel, |_| {})
+        .await
+        .map_err(err)?;
+    if !done.truncated {
+        if let Some(draft) = prompts::parse_theme_draft(&done.text) {
+            return Ok(draft);
+        }
+    }
+    Err(tr(
+        "L’AI ha restituito un tema incompleto o non valido. Riprova o modifica i colori a mano.",
+        "The AI returned an incomplete or invalid theme. Try again or edit the colors manually.",
+    )
+    .into())
+}
+
 /// Fa proporre all'AI un template descritto a parole, partendo da quello che l'utente sta
 /// scrivendo. Non salva nulla: i campi li riempie l'interfaccia e l'utente decide se salvare.
 /// La richiesta non contiene meeting, quindi va al modello delle note anche se è online.

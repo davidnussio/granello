@@ -508,6 +508,30 @@ della domanda. Non usare il trattino lungo.\n",
     s
 }
 
+pub type ThemeColors = std::collections::BTreeMap<String, String>;
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct ThemeDraft {
+    pub name: String,
+    pub colors: ThemeColors,
+}
+
+pub fn valid_theme_colors(colors: &ThemeColors) -> bool {
+    const KEYS: [&str; 12] = ["bg", "panel", "card", "line", "text", "muted", "accent", "accent-soft", "ai", "rec", "on-accent", "on-rec"];
+    colors.len() == KEYS.len()
+        && KEYS.iter().all(|key| {
+            colors.get(*key).is_some_and(|c| c.len() == 7 && c.starts_with('#') && c.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
+        })
+}
+
+pub fn parse_theme_draft(text: &str) -> Option<ThemeDraft> {
+    let text = text.trim();
+    let json = text.strip_prefix("```json").or_else(|| text.strip_prefix("```")).and_then(|s| s.strip_suffix("```")).unwrap_or(text);
+    let mut draft: ThemeDraft = serde_json::from_str(json.trim()).ok()?;
+    draft.name = draft.name.trim().chars().take(80).collect();
+    (!draft.name.is_empty() && valid_theme_colors(&draft.colors)).then_some(draft)
+}
+
 /// Ciò che l'AI propone per un template descritto a parole. L'interfaccia decide quali campi
 /// usare: nome e descrizione solo se l'utente non li ha ancora scritti.
 #[derive(Debug, Default, PartialEq, serde::Serialize)]
@@ -703,6 +727,21 @@ mod tests {
     fn parses_one_line_per_moment() {
         let out = parse_moments("1: Il prezzo sale a 40: da gennaio.\n**2**: -\n[3] : Rilascio giovedì.\n9: fuori\nchiacchiere", 3);
         assert_eq!(out, vec![Some("Il prezzo sale a 40: da gennaio.".to_string()), None, Some("Rilascio giovedì.".to_string())]);
+    }
+
+    #[test]
+    fn theme_proposal_requires_a_complete_hex_palette() {
+        let colors: ThemeColors =
+            ["bg", "panel", "card", "line", "text", "muted", "accent", "accent-soft", "ai", "rec", "on-accent", "on-rec"]
+                .into_iter()
+                .map(|key| (key.into(), "#19AEc1".into()))
+                .collect();
+        let mut proposal = serde_json::json!({"name": " Mare ", "colors": colors});
+        assert_eq!(parse_theme_draft(&format!("```json\n{proposal}\n```")).unwrap().name, "Mare");
+        proposal["colors"]["bg"] = "red".into();
+        assert!(parse_theme_draft(&proposal.to_string()).is_none());
+        proposal["colors"].as_object_mut().unwrap().remove("bg");
+        assert!(parse_theme_draft(&proposal.to_string()).is_none());
     }
 
     #[test]

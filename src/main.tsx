@@ -6,6 +6,10 @@ import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./styles.css";
 
+import { initTheme } from "./theme";
+
+initTheme();
+
 // I link nelle note AI e nella chat si aprono nel browser: seguirli nella webview
 // sostituirebbe l'app con la pagina, senza modo di tornare indietro.
 document.addEventListener("click", (e) => {

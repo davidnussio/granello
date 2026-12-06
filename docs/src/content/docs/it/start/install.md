@@ -52,6 +52,12 @@ L'interfaccia gira anche nel browser con dati di esempio, senza registrazione e 
 pnpm preview        # http://localhost:1430/preview.html?lang=it
 ```
 
+## Aspetto
+
+![Impostazioni → Aspetto: la galleria dei temi con Ayu Mirage attivo](../../../../assets/shots/it/appearance.webp)
+
+In **Impostazioni → Aspetto** puoi scegliere **Come il sistema**, **Chiaro**, **Scuro** o **Inchiostro**. Cerca per nome o confronta le miniature, poi selezionane una per applicare il tema. Nella galleria trovi le palette integrate in ordine alfabetico, tra cui Ayu, Catppuccin, Everforest, GitHub, Kanagawa, Rosé Pine e Tokyo Night. Per creare un tema, scegli quello da cui partire e premi **Crea tema**. Dagli un nome, poi scegli i colori con il selettore o scrivi un codice esadecimale a sei cifre come `#305d94`. Con **Salva e applica** passi al nuovo tema. Puoi selezionarlo di nuovo e premere **Modifica tema** per cambiarlo. Con **Testo su accento** e **Testo su registrazione** scegli il colore delle scritte e delle icone sui due sfondi. Quando cambi uno di questi sfondi, Granello regola il testo se il contrasto è basso. Per generare i colori con il modello configurato per le note, descrivi l’aspetto che vuoi e premi **Genera palette**. Il modello riceve la descrizione e i colori attuali. Puoi controllare e modificare la proposta prima di salvarla. I temi restano sul dispositivo e valgono per tutti i vault.
+
 ## Aggiornamenti
 
 L'app controlla all'avvio se c'è una versione nuova e chiede prima di installarla. Si riavvia solo se non sta registrando.

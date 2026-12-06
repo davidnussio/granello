@@ -52,6 +52,12 @@ The interface also runs in a browser on sample data, with no recording and no AI
 pnpm preview        # http://localhost:1430/preview.html?lang=en
 ```
 
+## Appearance
+
+![Settings → Appearance: the theme gallery with Ayu Mirage active](../../../assets/shots/en/appearance.webp)
+
+In **Settings → Appearance**, choose **Same as system**, **Light**, **Dark** or **Ink**. Search by name or compare the miniatures, then select one to apply it. The gallery lists built-in palettes alphabetically, including Ayu, Catppuccin, Everforest, GitHub, Kanagawa, Rosé Pine and Tokyo Night. To make your own, select a starting theme and click **Create theme**. Give it a name, then pick colors or type six-digit hex codes such as `#305d94`. **Save and apply** switches to your theme. Select it again and choose **Edit theme** to change it. Use **Text on accent** and **Text on recording** to choose label and icon colors on those backgrounds. When you change either background, Granello adjusts the label if its contrast is low. To generate colors with the configured notes model, describe the look you want and click **Generate palette**. The model receives your description and the current colors. Review or edit its proposal before saving. Themes stay on this device and apply across vaults.
+
 ## Updates
 
 The app checks for a new version when it starts and asks before installing it. It restarts only when it is not recording.

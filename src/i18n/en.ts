@@ -1,5 +1,38 @@
 /** English translations. Keys are the Italian source strings used in the code. */
 const en: Record<string, string> = {
+  Aspetto: "Appearance",
+  Sfondo: "Background",
+  "Barra laterale": "Sidebar",
+  Schede: "Cards",
+  Bordi: "Borders",
+  "Testo secondario": "Secondary text",
+  Accento: "Accent",
+  "Sfondo accentato": "Accent background",
+  "Elementi AI": "AI elements",
+  Registrazione: "Recording",
+  "Salvataggio del tema non riuscito. Libera spazio e riprova.":
+    "Could not save the theme. Free up some space and try again.",
+  "Tema attivo": "Active theme",
+  Chiaro: "Light",
+  Scuro: "Dark",
+  Inchiostro: "Ink",
+  "Crea tema": "Create theme",
+  "Modifica tema": "Edit theme",
+  "Nome del tema": "Theme name",
+  "Scegli colore per {elemento}": "Choose a color for {elemento}",
+  "Salva e applica": "Save and apply",
+
+  "Descrivi il tema all’AI": "Describe your theme to AI",
+  "Es. Un tema scuro con sfondo blu notte e accenti rame":
+    "E.g. a dark theme with a midnight blue background and copper accents",
+  "Il modello delle note riceve la descrizione e i colori attuali.":
+    "The notes model receives the description and the current colors.",
+  "Generazione in corso…": "Generating…",
+  "Genera palette": "Generate palette",
+  "Testo su accento": "Text on accent",
+  "Testo su registrazione": "Text on recording",
+  "Cerca un tema": "Search themes",
+  "Nessun tema trovato": "No themes found",
   // app
   "Calendario: {error}": "Calendar: {error}",
   "Trascrizione: {error}": "Transcription: {error}",

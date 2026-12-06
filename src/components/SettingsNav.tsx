@@ -3,6 +3,7 @@ import { t } from "../i18n";
 /** Le sezioni delle impostazioni, nell'ordine in cui compaiono nella barra laterale. */
 const SECTIONS = [
   { id: "profile", icon: "☺", label: () => t("Profilo"), group: "app" },
+  { id: "appearance", icon: "◐", label: () => t("Aspetto"), group: "app" },
   { id: "ai", icon: "✦", label: () => t("Modelli AI"), group: "app" },
   { id: "transcription", icon: "❝", label: () => t("Trascrizione"), group: "app" },
   { id: "audio", icon: "◉", label: () => t("Audio e registrazioni"), group: "app" },

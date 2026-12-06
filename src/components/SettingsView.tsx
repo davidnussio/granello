@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ThemeSettings from "./ThemeSettings";
 import RecordingsSettings from "./RecordingsSettings";
 import OnlineTranscription from "./OnlineTranscription";
 import DemoButton, { type Demo } from "./DemoData";
@@ -151,6 +152,8 @@ export default function SettingsView({
           {savedAt ? t("✓ Salvato") : ""}
         </span>
       </h1>
+
+      {section === "appearance" && <ThemeSettings toast={toast} />}
 
       {section === "profile" && (
         <>
