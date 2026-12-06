@@ -15,6 +15,7 @@ import type {
 } from "../types";
 import ChipInput, { type ChipSuggestion } from "./ChipInput";
 import MeetingGroups from "./MeetingGroups";
+import AssistantButton from "./AssistantButton";
 import GroupDialog from "./GroupDialog";
 import SinceLast from "./SinceLast";
 import NoteEditor from "../editor/NoteEditor";
@@ -945,29 +946,16 @@ export default function MeetingView({
 
   // l'assistente AI si apre e si chiude dall'angolo in basso a destra; dalle note AI riporta alle tue note
   const assistantButton = (
-    <button
-      type="button"
-      className={
-        "ai-toggle" + (assistantOpen && tab === "notes" ? " on" : "") + (assistantBusy ? " busy" : "")
-      }
-      onClick={() => {
+    <AssistantButton
+      open={assistantOpen && tab === "notes"}
+      busy={assistantBusy}
+      onToggle={() => {
         if (tab !== "notes") {
           setTab("notes");
           setAssistantOpen(true);
         } else setAssistantOpen(!assistantOpen);
       }}
-      aria-pressed={assistantOpen && tab === "notes"}
-      aria-label={assistantOpen && tab === "notes" ? t("Chiudi l'assistente AI") : t("Apri l'assistente AI")}
-      title={
-        assistantBusy
-          ? t("L'AI sta scrivendo…")
-          : assistantOpen && tab === "notes"
-            ? t("Chiudi l'assistente AI (⌘J per tornare al campo)")
-            : t("Assistente AI: scrive nelle note e risponde sulla nota (⌘J)")
-      }
-    >
-      <Sparkles />
-    </button>
+    />
   );
 
   // apre e chiude il pannello di destra: sta sempre nell'angolo in alto a destra

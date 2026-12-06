@@ -59,6 +59,8 @@ The three icons at the top right of a note copy it as Markdown, print it (or sav
 
 Under **My notes** there is one AI field for the note: it writes with you, and it answers questions about the meeting. **✦** in the bottom right corner opens and closes it (⌘J too); Granello remembers your choice for every note. It uses the model you chose for the chat in **Settings → AI models**.
 
+The ✦ button glows softly as the pointer approaches. A few specks briefly spread outward when you click. Turn on Reduce Motion to skip the particles.
+
 - **Paste messy text**, such as notes taken in a hurry or a piece of an email, and press Enter: it comes back tidy, with grammar fixed, headings, bullet lists, bold for decisions and dates, and a checklist for action items. Nothing in it is dropped.
 - **Ask for a structure**: "a table with 6 rows and 4 columns titled Who, What, When, Notes", "a checklist for the launch".
 - **Select text in the note** first, and the request works on the selection: "tidy this", "make it a table", "translate it into English". Without a selection, "tidy up my notes" rewrites the whole note.

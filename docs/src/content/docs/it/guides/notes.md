@@ -59,6 +59,8 @@ Le tre icone in alto a destra di una nota la copiano come Markdown, la stampano 
 
 Sotto **Le mie note** c'è un solo campo AI per la nota: scrive con te e risponde alle domande sul meeting. **✦** nell'angolo in basso a destra lo apre e lo chiude (anche ⌘J); Granello ricorda la scelta per tutte le note. Usa il modello che hai scelto per la chat in **Impostazioni → Modelli AI**.
 
+Il pulsante ✦ si illumina leggermente quando avvicini il puntatore. Al clic, una breve scia di puntini accompagna l’apertura o la chiusura. Con «Riduci movimento» attivo, i puntini restano disattivati.
+
 - **Incolla testo disordinato**, per esempio appunti presi di fretta o un pezzo di email, e premi Invio: torna in ordine, con la grammatica corretta, titoli, elenchi puntati, grassetto per decisioni e date e una checklist per le azioni. Non si perde niente.
 - **Chiedi una struttura**: "una tabella di 6 righe e 4 colonne con i titoli Chi, Cosa, Quando, Note", "una checklist per il lancio".
 - **Seleziona del testo nella nota** prima di chiedere, e la richiesta lavora sulla selezione: "sistemalo", "fanne una tabella", "traducilo in inglese". Senza selezione, "sistema le mie note" riscrive tutta la nota.
