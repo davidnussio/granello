@@ -47,6 +47,7 @@ export default defineConfig({
             { slug: "guides/library" },
             { slug: "guides/people" },
             { slug: "guides/import" },
+            { slug: "guides/assistants" },
           ],
         },
         {

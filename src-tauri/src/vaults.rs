@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State};
 
 pub const MAIN_ID: &str = "main";
-const DB_FILE: &str = "granello.sqlite";
+pub(crate) const DB_FILE: &str = "granello.sqlite";
 /// Chiave dell'elenco nella tabella delle impostazioni del database principale.
 const KEY: &str = "vaults";
 /// Chiave, nel database di ogni vault, della sua identità e della sua privacy minima.
@@ -418,6 +418,64 @@ pub fn startup(main: &Db, main_dir: &Path) -> anyhow::Result<(Db, Open)> {
         }
     }
     open_main(&registry, main, main_dir).map_err(anyhow::Error::msg)
+}
+
+/// Un vault come lo vede chi legge soltanto (il server MCP): non lo apre per questo computer,
+/// non scrive il file di blocco e non tocca il suo database.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Listed {
+    pub id: String,
+    pub name: String,
+    pub dir: PathBuf,
+    /// La copia nell'elenco: quella scritta nel vault si legge con `written_min_privacy`.
+    pub min_privacy: Privacy,
+    /// Il nome del computer che lo ha aperto, se è un altro.
+    pub held_by: Option<String>,
+}
+
+impl Listed {
+    /// Il file del database del vault.
+    pub fn db_file(&self) -> PathBuf {
+        self.dir.join(DB_FILE)
+    }
+}
+
+/// Tutti i vault di questo computer, il principale per primo, senza aprirne nessuno.
+pub(crate) fn listed(main: &Db, main_dir: &Path) -> Vec<Listed> {
+    let registry = Registry::load(main);
+    // letto e basta: `Device::this` lo creerebbe, e qui non si scrive
+    let me = main.setting("device_id").ok().flatten();
+    let first = Listed {
+        id: MAIN_ID.into(),
+        name: tr("Principale", "Main").into(),
+        dir: main_dir.to_path_buf(),
+        min_privacy: registry.main_min_privacy,
+        held_by: None,
+    };
+    let others = registry.vaults.iter().map(|v| {
+        let dir = PathBuf::from(&v.path);
+        let held_by = Lock::holder(&dir).filter(|holder| me.as_deref() != Some(holder.id.as_str())).map(|holder| holder.name);
+        Listed { id: v.id.clone(), name: v.name.clone(), dir, min_privacy: v.min_privacy, held_by }
+    });
+    std::iter::once(first).chain(others).collect()
+}
+
+/// La privacy minima di un vault per chi legge soltanto: la più alta tra quella scritta nel
+/// vault e la copia nell'elenco (`listed`), senza scrivere quella che manca.
+pub(crate) fn written_min_privacy(db: &Db, listed: Privacy) -> Privacy {
+    Meta::read(db).map_or(listed, |meta| meta.min_privacy.max(listed))
+}
+
+/// Aggiunge un vault all'elenco e crea il suo database, come fa `create_vault` senza lo stato
+/// dell'app.
+#[cfg(test)]
+pub(crate) fn add_for_test(main: &Db, main_dir: &Path, name: &str, dir: &Path, min_privacy: Privacy) -> Listed {
+    let mut registry = Registry::load(main);
+    registry.add(main_dir, name, &dir.display().to_string(), min_privacy).unwrap();
+    let db = open_db(dir).unwrap();
+    registry.adopt(&db).unwrap();
+    registry.save(main).unwrap();
+    listed(main, main_dir).pop().unwrap()
 }
 
 /// Un vault come lo vede l'interfaccia.

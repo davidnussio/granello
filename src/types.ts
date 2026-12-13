@@ -292,6 +292,8 @@ export interface Settings {
   contactsSuggestions: boolean;
   /** Mostra anche nelle build pubblicate le funzioni in anteprima (per ora il sync). */
   developerPreviews: boolean;
+  /** Lascia leggere le note agli assistenti AI collegati con `granello mcp`. Spento di default. */
+  mcpEnabled: boolean;
   /** Parole che la trascrizione deve scrivere così: nomi di prodotti, sigle. */
   vocabulary: string[];
 }

@@ -77,6 +77,15 @@ with its check, in the same change.
 | C-VAULT-04 | A vault is open on one computer at a time: another computer sees who has it and opens it only with "Open anyway", and closing the vault frees it. | `vaults::a_vault_is_open_on_one_computer_at_a_time`, `vaults::a_vault_keeps_its_own_meetings_and_minimum_privacy` |
 | C-VAULT-05 | A vault's identity and minimum privacy are written in the vault: adding it again, on this or another computer, can raise its minimum but never lower it. | `vaults::identity_and_minimum_privacy_travel_with_the_vault` |
 
+## AI assistants (MCP)
+
+| Id | Requirement | Checked by |
+| --- | --- | --- |
+| C-MCP-01 | `granello mcp` returns nothing until the user turns it on in Settings → Data and privacy (off by default), and stops answering as soon as it is turned off. | `mcp::stays_off_until_the_user_turns_it_on` |
+| C-MCP-02 | The MCP server only reads: it opens databases read-only, takes no vault for this computer, does not migrate an older database, starts without the app, and offers no tool that writes. | `mcp::only_reads`, `mcp::speaks_the_protocol`, `certify.mjs` |
+| C-MCP-03 | Hardened notes, notes with parts still to review and the notes of a hardened vault never appear in an MCP answer: not their text, their title or their id, and a search does not tell what they contain. | `mcp::protected_notes_never_leave` |
+| C-MCP-04 | With no instruction the MCP server reads every vault; a request can name one, and `--vault` limits a connection to one whatever the assistant asks. A vault that cannot be read is named, with the reason. | `mcp::reads_every_vault_or_the_one_asked_for` |
+
 ## Interface
 
 | Id | Requirement | Checked by |

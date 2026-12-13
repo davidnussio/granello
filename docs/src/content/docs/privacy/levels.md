@@ -13,7 +13,7 @@ Each note has a **Privacy** level, chosen in the note's header. It overrides the
 
 ## Hardened
 
-With **hardened**, nothing of the note leaves the Mac. AI notes, the chat, the AI features of the editor and the title generation use only a provider on `localhost`. If no local model is configured, those features are not available for that note, and Granello says so instead of falling back to an online model.
+With **hardened**, nothing of the note leaves the Mac. AI notes, the chat, the AI features of the editor and the title generation use only a provider on `localhost`. If no local model is configured, those features are not available for that note, and Granello says so instead of falling back to an online model. A connected [AI assistant](/guides/assistants/) never gets a hardened note.
 
 ## The eye
 

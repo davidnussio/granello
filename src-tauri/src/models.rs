@@ -464,6 +464,9 @@ pub struct Settings {
     /// Mostra anche nelle build pubblicate le funzioni ancora in anteprima (per ora il sync).
     /// Spento di default; nelle build di sviluppo le anteprime ci sono comunque.
     pub developer_previews: bool,
+    /// Lascia leggere le note agli assistenti AI che l'utente collega con `granello mcp`
+    /// (vedi `mcp`). Spento di default: finché lo è, il server non restituisce niente.
+    pub mcp_enabled: bool,
     /// Parole che la trascrizione deve scrivere così: nomi di prodotti, sigle (vedi `vocabulary`).
     pub vocabulary: Vec<String>,
 }

@@ -12,6 +12,7 @@ import SyncSettings from "./SyncSettings";
 import ImportSettings from "./ImportSettings";
 import AiSettings from "./AiSettings";
 import CalendarSettings from "./CalendarSettings";
+import McpSettings from "./McpSettings";
 import { t } from "../i18n";
 import TemplatesView from "./TemplatesView";
 import VocabularySettings from "./VocabularySettings";
@@ -388,6 +389,14 @@ export default function SettingsView({
                 <span className="muted small">Granello {info.version}</span>
               </div>
             </section>
+          )}
+          {info && (
+            <McpSettings
+              enabled={s.mcpEnabled}
+              onChange={(enabled) => save({ mcpEnabled: enabled })}
+              exe={info.exe}
+              toast={toast}
+            />
           )}
           <section className="card">
             <h3>{t("Anteprime per sviluppatori")}</h3>

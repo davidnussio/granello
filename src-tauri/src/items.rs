@@ -85,7 +85,7 @@ fn task(line: &str) -> Option<(bool, &str)> {
 }
 
 /// "12:34" oppure "1:02:03" in millisecondi.
-fn parse_time(text: &str) -> Option<i64> {
+pub(crate) fn parse_time(text: &str) -> Option<i64> {
     let parts: Vec<i64> = text.split(':').map(|p| p.parse().ok()).collect::<Option<_>>()?;
     match parts[..] {
         [m, s] => Some((m * 60 + s) * 1000),

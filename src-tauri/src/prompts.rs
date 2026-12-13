@@ -91,7 +91,7 @@ Riporta fatti e citazioni, non giudizi non supportati dalla trascrizione.",
     ]
 }
 
-fn fmt_ts(ms: i64) -> String {
+pub(crate) fn fmt_ts(ms: i64) -> String {
     let s = ms / 1000;
     format!("{:02}:{:02}", s / 60, s % 60)
 }

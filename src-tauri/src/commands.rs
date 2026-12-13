@@ -2447,6 +2447,8 @@ pub struct AppInfo {
     version: &'static str,
     data_dir: String,
     log_dir: String,
+    /// Il programma di Granello: con `mcp` è il server che un assistente AI avvia (vedi `mcp`).
+    exe: String,
 }
 
 #[tauri::command]
@@ -2456,6 +2458,7 @@ pub fn app_info(app: AppHandle, state: State<AppState>) -> AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         data_dir: state.data_dir.display().to_string(),
         log_dir: app.path().app_log_dir().map(|p| p.display().to_string()).unwrap_or_default(),
+        exe: std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default(),
     }
 }
 

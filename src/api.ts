@@ -325,6 +325,8 @@ export interface AppInfo {
   version: string;
   dataDir: string;
   logDir: string;
+  /** Il programma di Granello: con `mcp` è il server che un assistente AI avvia. */
+  exe: string;
 }
 export interface AudioLevel {
   meetingId: string;

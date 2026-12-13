@@ -1,7 +1,7 @@
 use crate::i18n::tr;
 use crate::models::*;
 use anyhow::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -301,6 +301,28 @@ CREATE VIRTUAL TABLE IF NOT EXISTS meetings_fts USING fts5(
 impl Db {
     pub fn open(path: &Path) -> Result<Self> {
         Self::init(Connection::open(path)?)
+    }
+
+    /// Apre un database senza poterci scrivere: niente migrazioni, riparazioni, trigger o
+    /// template. Serve a chi legge accanto all'app (il server MCP). Un database con uno schema
+    /// diverso da quello di questa versione non si legge: l'errore dice cosa fare.
+    pub fn open_read_only(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        // anche se il file fosse scrivibile, da questa connessione non si scrive
+        conn.execute_batch("PRAGMA query_only = ON;")?;
+        let current: usize = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        match current.cmp(&MIGRATIONS.len()) {
+            std::cmp::Ordering::Equal => Ok(Db { conn }),
+            std::cmp::Ordering::Less => Err(crate::tra!(
+                "I dati sono di una versione precedente di Granello (schema {current}). Apri Granello una volta per aggiornarli, poi riprova.",
+                "The data comes from an earlier version of Granello (schema {current}). Open Granello once to update it, then try again."
+            )),
+            std::cmp::Ordering::Greater => Err(crate::tra!(
+                "Il database è stato creato da una versione più recente di Granello (schema {current}). Installa l'ultima versione: i dati restano come sono.",
+                "This database was created by a newer version of Granello (schema {current}). Install the latest version: your data stays as it is."
+            )),
+        }
     }
 
     #[cfg(test)]
@@ -2422,6 +2444,17 @@ impl Db {
         Ok(self
             .conn
             .query_row("SELECT COUNT(*) FROM transcript_segments WHERE meeting_id = ?1 AND review = 1", [meeting_id], |r| r.get(0))?)
+    }
+
+    /// I meeting che non escono da questo computer: blindati, o con parti della trascrizione
+    /// ancora da verificare. Gli stessi che `commands::local_only` tiene lontani dai modelli online.
+    pub fn protected_ids(&self) -> Result<HashSet<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id FROM meetings WHERE privacy = 'hardened'
+             UNION SELECT meeting_id FROM transcript_segments WHERE review = 1",
+        )?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Segna (o libera) alcuni segmenti come "da verificare".

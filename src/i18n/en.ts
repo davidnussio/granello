@@ -330,6 +330,16 @@ const en: Record<string, string> = {
   "Ultimo sync: {when}": "Last sync: {when}",
   "Anteprime per sviluppatori": "Developer previews",
   "Mostra le funzioni ancora in anteprima": "Show features still in preview",
+  "Assistenti AI (MCP)": "AI assistants (MCP)",
+  "Collega Claude, Cursor o un altro assistente che parla MCP: può leggere le tue note, le note AI e le trascrizioni, ma non modificarle. Le note blindate e quelle con parti da verificare restano su {device} e non gli arrivano mai. Quello che l'assistente legge va al modello che usa lui, non a quello che hai scelto in Granello.":
+    "Connect Claude, Cursor or another assistant that speaks MCP: it can read your notes, AI notes and transcripts, but not change them. Hardened notes and notes with parts to review stay on {device} and never reach it. What the assistant reads goes to the model it uses, not the one you chose in Granello.",
+  "Lascia leggere le note agli assistenti AI": "Let AI assistants read your notes",
+  "Claude Code: esegui questo comando nel terminale.": "Claude Code: run this command in the terminal.",
+  "Claude Desktop, Cursor e altri: aggiungi questo al loro file di configurazione MCP.":
+    "Claude Desktop, Cursor and others: add this to their MCP configuration file.",
+  "Senza altre indicazioni l'assistente legge tutti i vault. Per uno solo, chiediglielo nella domanda, oppure aggiungi --vault e il nome del vault dopo mcp: quel collegamento leggerà solo quello. Funziona anche con Granello chiuso.":
+    "With no other instruction the assistant reads every vault. For just one, ask for it in your question, or add --vault and the vault's name after mcp: that connection will read only that one. It works with Granello closed too.",
+  "Copiato negli appunti": "Copied to the clipboard",
   "Per ora c'è il sync tra i tuoi Mac, in Impostazioni → Vault. Le anteprime possono cambiare o sparire da una versione all'altra: provale solo con i dati di esempio.":
     "For now there is sync between your Macs, in Settings → Vault. Previews may change or disappear from one version to the next: try them only with the sample data.",
   "Non ancora sincronizzato": "Not synced yet",

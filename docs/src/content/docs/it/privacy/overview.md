@@ -18,6 +18,7 @@ Granello è fatto perché quello che si dice in una conversazione resti tuo. Que
 | --- | --- | --- |
 | Note e trascrizione, come testo | Generi le note AI, fai una domanda in chat, usi ✦ nell'editor o l'assistente AI, con un provider AI online | Usa un [provider locale](/it/privacy/local-models/), oppure metti la nota su [blindata](/it/privacy/levels/) |
 | Un template che descrivi all'AI, con i suoi campi attuali | Usi **Configura con l'AI** in un template, con un provider AI online | Usa un [provider locale](/it/privacy/local-models/) per le note AI |
+| Note e trascrizioni, come testo | Attivi **Lascia leggere le note agli assistenti AI** e colleghi un [assistente AI](/it/guides/assistants/): quello che legge va al modello che usa lui | Lascia l'opzione spenta (è così di default), oppure metti la nota su [blindata](/it/privacy/levels/) |
 | L'audio registrato | Solo con la **trascrizione online** attiva, e solo quando premi *Affina online* su quella nota | Lascia l'opzione spenta (è così di default), oppure metti la nota su audio locale o blindata |
 | L'indirizzo di un link | Crei l'anteprima di un link: alla pagina viene chiesto il titolo, una volta | Non creare anteprime dei link |
 | Una richiesta di contenuto incorporato | Premi **Carica** su un contenuto incorporato (video, progetto grafico, mappa) | Non premere Carica |

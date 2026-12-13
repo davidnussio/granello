@@ -17,6 +17,7 @@ mod demo;
 mod gladia;
 mod keep;
 mod llm;
+mod mcp;
 mod models;
 mod obsidian;
 mod preview;
@@ -40,6 +41,12 @@ use tauri_plugin_notification::NotificationExt;
 
 /// Tempo massimo concesso alla chiusura per finire di trascrivere l'audio in coda.
 const QUIT_DRAIN_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// `granello mcp`: il server MCP in sola lettura (vedi `mcp`). Non passa da Tauri: niente
+/// finestra, istanza singola, log o microfono, e gira anche accanto all'app aperta.
+pub fn run_mcp(args: &[String]) -> i32 {
+    mcp::run(args)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

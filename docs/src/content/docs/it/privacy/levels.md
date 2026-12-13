@@ -13,7 +13,7 @@ Ogni nota ha un livello di **Privacy**, scelto nell'intestazione della nota. Val
 
 ## Blindata
 
-Con **blindata** non esce niente della nota dal Mac. Note AI, chat, funzioni AI dell'editor e generazione del titolo usano solo un provider su `localhost`. Se non c'è un modello locale configurato, quelle funzioni non sono disponibili per quella nota, e Granello lo dice invece di ripiegare su un modello online.
+Con **blindata** non esce niente della nota dal Mac. Note AI, chat, funzioni AI dell'editor e generazione del titolo usano solo un provider su `localhost`. Se non c'è un modello locale configurato, quelle funzioni non sono disponibili per quella nota, e Granello lo dice invece di ripiegare su un modello online. Un [assistente AI](/it/guides/assistants/) collegato non riceve mai una nota blindata.
 
 ## L'occhio
 

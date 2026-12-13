@@ -1013,6 +1013,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     version: "preview",
     dataDir: "~/Library/Application Support/ch.dambox.granello",
     logDir: "",
+    exe: "/Applications/Granello.app/Contents/MacOS/granello",
   }),
   system_time_format: () => ({ hour12: false, locale: lang === "it" ? "it-CH" : "en-GB" }),
   // ?rec: il primo meeting risulta in registrazione, per vedere la barra con i suoi comandi
