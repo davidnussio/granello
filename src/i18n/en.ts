@@ -331,9 +331,12 @@ const en: Record<string, string> = {
   "Anteprime per sviluppatori": "Developer previews",
   "Mostra le funzioni ancora in anteprima": "Show features still in preview",
   "Assistenti AI (MCP)": "AI assistants (MCP)",
-  "Collega Claude, Cursor o un altro assistente che parla MCP: può leggere le tue note, le note AI e le trascrizioni, ma non modificarle. Le note blindate e quelle con parti da verificare restano su {device} e non gli arrivano mai. Quello che l'assistente legge va al modello che usa lui, non a quello che hai scelto in Granello.":
-    "Connect Claude, Cursor or another assistant that speaks MCP: it can read your notes, AI notes and transcripts, but not change them. Hardened notes and notes with parts to review stay on {device} and never reach it. What the assistant reads goes to the model it uses, not the one you chose in Granello.",
+  "Collega Claude, Cursor o un altro assistente che parla MCP: può leggere le tue note, le note AI e le trascrizioni. Le note blindate e quelle con parti da verificare restano su {device} e non gli arrivano mai. Quello che l'assistente legge va al modello che usa lui, non a quello che hai scelto in Granello.":
+    "Connect Claude, Cursor or another assistant that speaks MCP: it can read your notes, AI notes and transcripts. Hardened notes and notes with parts to review stay on {device} and never reach it. What the assistant reads goes to the model it uses, not the one you chose in Granello.",
   "Lascia leggere le note agli assistenti AI": "Let AI assistants read your notes",
+  "Lascia anche creare note e aggiornare le azioni": "Also let them create notes and update actions",
+  "L'assistente può creare note (con il tag ai/ e il nome dell'assistente), aggiungere testo a una nota senza riscriverla e spuntare o riassegnare le azioni. Non cancella niente e non tocca trascrizioni, privacy e note protette. Se la nota è aperta in Granello, si aggiorna da sola.":
+    "The assistant can create notes (tagged ai/ and the assistant's name), add text to a note without rewriting it and tick or reassign actions. It deletes nothing and does not touch transcripts, privacy or protected notes. If the note is open in Granello, it updates by itself.",
   "Claude Code: esegui questo comando nel terminale.": "Claude Code: run this command in the terminal.",
   "Claude Desktop, Cursor e altri: aggiungi questo al loro file di configurazione MCP.":
     "Claude Desktop, Cursor and others: add this to their MCP configuration file.",

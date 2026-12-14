@@ -19,6 +19,7 @@ mod keep;
 mod llm;
 mod mcp;
 mod models;
+mod note_syntax;
 mod obsidian;
 mod preview;
 mod prompts;
@@ -42,7 +43,7 @@ use tauri_plugin_notification::NotificationExt;
 /// Tempo massimo concesso alla chiusura per finire di trascrivere l'audio in coda.
 const QUIT_DRAIN_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// `granello mcp`: il server MCP in sola lettura (vedi `mcp`). Non passa da Tauri: niente
+/// `granello mcp`: il server MCP per gli assistenti AI (vedi `mcp`). Non passa da Tauri: niente
 /// finestra, istanza singola, log o microfono, e gira anche accanto all'app aperta.
 pub fn run_mcp(args: &[String]) -> i32 {
     mcp::run(args)
@@ -273,7 +274,42 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     spawn_calendar_watcher(app.handle().clone());
     updater::spawn_check(app.handle().clone());
     sync::spawn(app.handle().clone());
+    spawn_outside_writes_watcher(app.handle().clone());
     Ok(())
+}
+
+/// Un assistente AI con la scrittura accesa (`granello mcp`) salva note nel database del vault
+/// da un altro processo. Ogni due secondi si guarda se il database è cambiato da fuori: se sì,
+/// l'interfaccia ricarica elenco e nota aperta come dopo un sync.
+fn spawn_outside_writes_watcher(app: tauri::AppHandle) {
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    std::thread::spawn(move || {
+        // il vault guardato, la versione del suo database e da quando cercare le note cambiate
+        let mut last: Option<(String, i64)> = None;
+        let mut since = now();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let state = app.state::<AppState>();
+            let vault = state.vault.read().id.clone();
+            let checked = now();
+            let touched = {
+                let db = state.db.lock();
+                let Ok(version) = db.data_version() else { continue };
+                let changed = last.as_ref().is_some_and(|(id, before)| *id == vault && *before != version);
+                last = Some((vault, version));
+                // un margine per gli orologi: chi scrive gira sullo stesso computer, ma salva un attimo prima
+                if changed {
+                    db.changed_since(since - 5_000).unwrap_or_default()
+                } else {
+                    Vec::new()
+                }
+            };
+            since = checked;
+            if !touched.is_empty() {
+                let _ = app.emit("vault-synced", touched);
+            }
+        }
+    });
 }
 
 /// Granello non può partire (per esempio il database viene da una versione più recente): lo

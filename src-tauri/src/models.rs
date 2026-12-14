@@ -467,6 +467,9 @@ pub struct Settings {
     /// Lascia leggere le note agli assistenti AI che l'utente collega con `granello mcp`
     /// (vedi `mcp`). Spento di default: finché lo è, il server non restituisce niente.
     pub mcp_enabled: bool,
+    /// Con l'accesso acceso, lascia anche scrivere: creare note, aggiungere testo, spuntare e
+    /// riassegnare azioni. Spento di default.
+    pub mcp_write_enabled: bool,
     /// Parole che la trascrizione deve scrivere così: nomi di prodotti, sigle (vedi `vocabulary`).
     pub vocabulary: Vec<String>,
 }

@@ -297,26 +297,49 @@ req("C-PRIV-08", "L'audio va a Gladia solo quando l'utente sceglie Affina online
 
 // ---------------- assistenti AI (MCP) ----------------
 
-req("C-MCP-02", "Il server MCP apre i database solo in lettura e parte prima dell'app", () => {
-  const problems = [];
-  // i test creano i dati con una connessione normale: si guarda solo il codice del server
-  const server = read("src-tauri/src/mcp.rs").split("#[cfg(test)]")[0];
-  if (/\bDb::open\(|Connection::open|open_in_memory/.test(server))
-    problems.push("mcp.rs: un database aperto senza open_read_only");
-  if (!/Db::open_read_only\(/.test(server)) problems.push("mcp.rs: open_read_only non è usato");
-  if (/\bstd::fs::(write|remove|create|rename|copy)|File::create|OpenOptions/.test(server))
-    problems.push("mcp.rs: il server scrive su disco");
-  const readOnly = read("src-tauri/src/db.rs").match(/pub fn open_read_only[\s\S]*?\n    \}\n/)?.[0] ?? "";
-  if (
-    !/SQLITE_OPEN_READ_ONLY/.test(readOnly) ||
-    /migrate\(|repair\(|sync::install|seed_templates/.test(readOnly)
-  )
-    problems.push("db.rs: open_read_only deve aprire in sola lettura, senza migrazioni né trigger");
-  const main = read("src-tauri/src/main.rs");
-  const [mcp, app] = [main.indexOf("granello_lib::run_mcp("), main.indexOf("granello_lib::run()")];
-  if (mcp < 0 || app < 0 || mcp > app) problems.push("main.rs: `mcp` deve partire prima dell'app");
-  return problems;
-});
+req(
+  "C-MCP-02",
+  "Il server MCP legge in sola lettura, scrive solo con i suoi tre strumenti e parte prima dell'app",
+  () => {
+    const problems = [];
+    // i test creano i dati con una connessione normale: si guarda solo il codice del server
+    const server = read("src-tauri/src/mcp.rs").split("#[cfg(test)]")[0];
+    if (/\bDb::open\(|Connection::open|open_in_memory/.test(server))
+      problems.push("mcp.rs: un database aperto senza open_read_only o open_for_assistant");
+    if (!/Db::open_read_only\(/.test(server)) problems.push("mcp.rs: open_read_only non è usato");
+    if (/\bstd::fs::(write|remove|create|rename|copy)|File::create|OpenOptions/.test(server))
+      problems.push("mcp.rs: il server scrive file su disco");
+    // si scrive solo da `Opened::writer`, che controlla l'impostazione
+    if ((server.match(/Db::open_for_assistant\(/g) ?? []).length !== 1)
+      problems.push("mcp.rs: open_for_assistant va usato solo in Opened::writer");
+    const writer = server.match(/fn writer\([\s\S]*?\n    \}\n/)?.[0] ?? "";
+    if (!/if !self\.write \{\s*return Err\(write_off\(\)\);/.test(writer))
+      problems.push("mcp.rs: Opened::writer deve rifiutare se la scrittura è spenta");
+    if (
+      /delete_|set_privacy|set_review|redact|replace_segments|add_segment|save_settings|set_setting/.test(
+        server,
+      )
+    )
+      problems.push("mcp.rs: il server cancella o tocca trascrizioni, privacy o impostazioni");
+    const db = read("src-tauri/src/db.rs");
+    const readOnly = db.match(/pub fn open_read_only[\s\S]*?\n    \}\n/)?.[0] ?? "";
+    if (
+      !/SQLITE_OPEN_READ_ONLY/.test(readOnly) ||
+      /migrate\(|repair\(|sync::install|seed_templates/.test(readOnly)
+    )
+      problems.push("db.rs: open_read_only deve aprire in sola lettura, senza migrazioni né trigger");
+    const forAssistant = db.match(/pub fn open_for_assistant[\s\S]*?\n    \}\n/)?.[0] ?? "";
+    if (
+      !forAssistant ||
+      /SQLITE_OPEN_CREATE|migrate\(|repair\(|sync::install|seed_templates/.test(forAssistant)
+    )
+      problems.push("db.rs: open_for_assistant non crea, non migra e non installa trigger");
+    const main = read("src-tauri/src/main.rs");
+    const [mcp, app] = [main.indexOf("granello_lib::run_mcp("), main.indexOf("granello_lib::run()")];
+    if (mcp < 0 || app < 0 || mcp > app) problems.push("main.rs: `mcp` deve partire prima dell'app");
+    return problems;
+  },
+);
 
 // ---------------- documentazione ----------------
 

@@ -4,6 +4,9 @@ import { thisDevice } from "../platformText";
 interface Props {
   enabled: boolean;
   onChange: (enabled: boolean) => void;
+  /** Con l'accesso acceso, l'assistente può anche creare note e aggiornare le azioni. */
+  write: boolean;
+  onWriteChange: (write: boolean) => void;
   /** Il percorso del programma di Granello: è lui, con `mcp`, il server che l'assistente avvia. */
   exe: string;
   toast: (t: string) => void;
@@ -14,9 +17,10 @@ const shell = (path: string) => (/^[\w./-]+$/.test(path) ? path : `'${path.repla
 
 /**
  * L'accesso alle note per gli assistenti AI che parlano MCP (Claude, Cursor…): spento finché
- * l'utente non lo accende, poi mostra come collegarli.
+ * l'utente non lo accende, poi mostra come collegarli. La scrittura è un secondo interruttore,
+ * spento anche lui.
  */
-export default function McpSettings({ enabled, onChange, exe, toast }: Props) {
+export default function McpSettings({ enabled, onChange, write, onWriteChange, exe, toast }: Props) {
   const copy = async (text: string) => {
     await navigator.clipboard.writeText(text).catch(() => {});
     toast(t("Copiato negli appunti"));
@@ -43,7 +47,7 @@ export default function McpSettings({ enabled, onChange, exe, toast }: Props) {
       <h3>{t("Assistenti AI (MCP)")}</h3>
       <p className="muted small">
         {t(
-          "Collega Claude, Cursor o un altro assistente che parla MCP: può leggere le tue note, le note AI e le trascrizioni, ma non modificarle. Le note blindate e quelle con parti da verificare restano su {device} e non gli arrivano mai. Quello che l'assistente legge va al modello che usa lui, non a quello che hai scelto in Granello.",
+          "Collega Claude, Cursor o un altro assistente che parla MCP: può leggere le tue note, le note AI e le trascrizioni. Le note blindate e quelle con parti da verificare restano su {device} e non gli arrivano mai. Quello che l'assistente legge va al modello che usa lui, non a quello che hai scelto in Granello.",
           { device: thisDevice() },
         )}
       </p>
@@ -53,6 +57,15 @@ export default function McpSettings({ enabled, onChange, exe, toast }: Props) {
       </label>
       {enabled && (
         <>
+          <label className="row gap check">
+            <input type="checkbox" checked={write} onChange={(e) => onWriteChange(e.target.checked)} />
+            <span>{t("Lascia anche creare note e aggiornare le azioni")}</span>
+          </label>
+          <p className="muted small">
+            {t(
+              "L'assistente può creare note (con il tag ai/ e il nome dell'assistente), aggiungere testo a una nota senza riscriverla e spuntare o riassegnare le azioni. Non cancella niente e non tocca trascrizioni, privacy e note protette. Se la nota è aperta in Granello, si aggiorna da sola.",
+            )}
+          </p>
           <p className="small snippet-label">{t("Claude Code: esegui questo comando nel terminale.")}</p>
           {snippet("Claude Code", command)}
           <p className="small snippet-label">

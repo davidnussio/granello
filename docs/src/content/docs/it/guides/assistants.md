@@ -1,12 +1,12 @@
 ---
 title: Collegare un assistente AI (MCP)
-description: Lascia leggere le note di Granello a Claude, Cursor o a un altro assistente che parla MCP. In sola lettura, spento di default, e le note blindate non gli arrivano mai.
+description: Lascia leggere le note di Granello a Claude, Cursor o a un altro assistente che parla MCP, e se vuoi anche scriverne. Spento di default, e le note blindate non gli arrivano mai.
 ---
 
-Granello può lasciar leggere le tue note a un assistente AI che usi già (Claude Code, Claude Desktop, Cursor e altri che parlano [MCP](https://modelcontextprotocol.io)), così da lì puoi chiedergli «cosa abbiamo deciso con Nord il mese scorso?» o «elenca le mie azioni aperte». L'assistente avvia un piccolo programma, `granello mcp`, che legge le note sul tuo Mac e risponde alle sue richieste.
+Granello può lasciar leggere le tue note a un assistente AI che usi già (Claude Code, Claude Desktop, Cursor e altri che parlano [MCP](https://modelcontextprotocol.io)), così da lì puoi chiedergli «cosa abbiamo deciso con Nord il mese scorso?» o «elenca le azioni aperte del progetto Nord di questa settimana». Se lo permetti, può anche scrivere: creare una nota, aggiungere un punto alla daily, spuntare un'azione. L'assistente avvia un piccolo programma, `granello mcp`, che legge le note sul tuo Mac e risponde alle sue richieste.
 
 - **Spento di default.** Finché non lo accendi, il programma non risponde niente.
-- **In sola lettura.** Non può creare, modificare o eliminare una nota, e non registra mai.
+- **Di base in sola lettura.** Scrive solo se accendi anche la scrittura, e anche allora non elimina niente e non registra mai. Vedi [lasciarlo scrivere](#lasciarlo-scrivere).
 - **Senza rete propria.** Legge i file sul tuo Mac. Funziona con Granello aperto o chiuso.
 - **Le note blindate restano fuori.** Vedi [cosa può leggere](#cosa-può-leggere).
 
@@ -55,6 +55,29 @@ Le note con privacy **audio locale** si possono leggere: quel livello tiene l'au
 Quello che l'assistente legge va al modello AI che usa lui, che non è quello che hai scelto in Granello. Granello non può sapere se quel modello è online o locale, quindi tratta ogni assistente come online.
 :::
 
+## Lasciarlo scrivere
+
+Sotto **Lascia leggere le note agli assistenti AI** c'è un secondo interruttore, spento di default: **Lascia anche creare note e aggiornare le azioni**. Acceso, l'assistente può:
+
+- **creare una nota** scritta (senza registrazione), con titolo, testo, progetto, partecipanti e tag. Va nel vault principale, o in quello che nomina, e prende la sua privacy minima;
+- **aggiungere testo a una nota** senza riscriverla: in fondo, oppure in fondo a una sezione («aggiungi a *Prossimi passi*»), creata se non c'è. Va bene per le daily;
+- **aggiornare un'azione**: spuntarla, riaprirla, assegnarla a un'altra persona o a un gruppo, o riscriverla, nel punto della nota dove si trova.
+
+Ogni nota che crea ha il tag `ai/` seguito dal nome dell'assistente (per esempio `ai/claude-code`): così distingui i suoi appunti dai tuoi, e il tag `ai` li trova tutti.
+
+L'assistente scrive nel Markdown di Granello: lo strumento `get_slash_command` gli spiega i blocchi del menu `/` (azioni assegnate, decisioni, riquadri, tabelle, grafici, sondaggi, kanban, timeline, citazioni…), così una nota scritta da lui ha gli stessi blocchi di una scritta da te.
+
+Non può mai:
+
+- eliminare una nota, un'azione o qualunque altra cosa;
+- toccare trascrizioni, registrazioni, allegati, privacy o impostazioni;
+- scrivere in una nota che non può leggere: blindata, con parti da verificare, o in un vault blindato;
+- cambiare decisioni e citazioni: quelle restano come sono scritte.
+
+Quello che scrive passa dalle stesse funzioni dell'app: la nota si trova con la ricerca, compare nella Libreria e, se il vault si sincronizza, va sugli altri computer. Se la nota è aperta in Granello mentre l'assistente ci scrive, si aggiorna da sola entro un paio di secondi.
+
+Spegnere l'interruttore ferma subito la scrittura; la lettura resta come prima.
+
 ## Vault
 
 Senza altre indicazioni l'assistente legge **tutti i vault**, e ogni nota dice da quale vault viene. Per usarne uno solo:
@@ -72,16 +95,25 @@ Un vault che non si può leggere viene nominato nella risposta con il motivo: il
 
 | Strumento | Cosa fa |
 | --- | --- |
-| `list_vaults` | I tuoi vault, con quante note si possono leggere |
-| `list_notes` | Le note, dalla più recente, filtrate per vault, progetto, tag, persona o date |
-| `search_notes` | Ricerca nel testo di titoli, note, note AI, trascrizioni, tag e partecipanti |
-| `get_note` | Una nota in Markdown, con le note AI |
+| `list_vaults` | I tuoi vault, con quante note si possono leggere, qual è il principale e se la scrittura è accesa |
+| `list_notes` | Le note, dalla più recente o dall'ultima modificata, filtrate per vault, progetto, tag, persona, date o modifiche da un certo momento, a pagine |
+| `search_notes` | Ricerca nel testo di titoli, note, note AI, trascrizioni, tag e partecipanti, a pagine |
+| `get_note` | Una nota in Markdown, con le note AI, l'ultima modifica e se è stata registrata |
 | `get_transcript` | La trascrizione di una nota, con chi parla e il minuto, intera o tra due minuti |
-| `list_items` | Decisioni, azioni (aperte o fatte) e citazioni di tutte le note |
+| `list_items` | Decisioni, azioni (aperte o fatte) e citazioni, ognuna con un id stabile e la provenienza (tue note o note AI), filtrate per progetto, date, nota, persona assegnata, a pagine |
+| `list_projects`, `list_tags`, `list_people` | Progetti, tag, persone e gruppi, con i nomi esatti da usare nei filtri e nelle menzioni |
+| `get_slash_command` | Come si scrive ogni blocco dell'editor in Markdown |
+| `create_note` | Crea una nota (solo con la scrittura accesa) |
+| `append_to_note` | Aggiunge testo a una nota, in fondo o in una sezione (solo con la scrittura accesa) |
+| `update_item` | Spunta, riassegna o riscrive un'azione (solo con la scrittura accesa) |
+
+L'id di un elemento resta lo stesso finché non ne cambia il testo: spuntare un'azione o scrivere altro nella nota non lo cambia.
 
 ## Se non funziona
 
 - **«L'accesso per gli assistenti AI è spento»**: attiva l'opzione in Impostazioni → Dati e privacy.
+- **«La scrittura per gli assistenti AI è spenta»**: attiva anche **Lascia anche creare note e aggiornare le azioni**, nello stesso posto.
+- **«Elemento non trovato»**: il testo dell'azione è cambiato, e con lui il suo id. L'assistente lo ritrova con `list_items`.
 - **«I dati sono di una versione precedente di Granello»**: apri Granello una volta dopo averlo aggiornato, poi richiedi.
 - **L'assistente non trova `granello`**: usa come comando il percorso completo mostrato nella scheda.
 - **Manca un vault**: la risposta di `list_vaults` dice perché.

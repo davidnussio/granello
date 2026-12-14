@@ -311,6 +311,22 @@ impl Db {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         // anche se il file fosse scrivibile, da questa connessione non si scrive
         conn.execute_batch("PRAGMA query_only = ON;")?;
+        Self::same_schema(conn)
+    }
+
+    /// Apre accanto all'app un database che esiste già, per scriverci note (il server MCP con la
+    /// scrittura accesa). Come `open_read_only`: niente migrazioni, riparazioni, template, e uno
+    /// schema diverso non si apre. I trigger del sync sono già nel file, quindi quello che si
+    /// scrive viaggia come se lo avesse scritto l'app.
+    pub fn open_for_assistant(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        Self::same_schema(conn)
+    }
+
+    /// Il database, se il suo schema è quello di questa versione; altrimenti cosa fare.
+    fn same_schema(conn: Connection) -> Result<Self> {
         let current: usize = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         match current.cmp(&MIGRATIONS.len()) {
             std::cmp::Ordering::Equal => Ok(Db { conn }),
@@ -323,6 +339,19 @@ impl Db {
                 "This database was created by a newer version of Granello (schema {current}). Install the latest version: your data stays as it is."
             )),
         }
+    }
+
+    /// Cambia ogni volta che un'altra connessione (il server MCP) salva qualcosa in questo
+    /// database: l'app lo guarda per accorgersene.
+    pub fn data_version(&self) -> Result<i64> {
+        Ok(self.conn.query_row("PRAGMA data_version", [], |r| r.get(0))?)
+    }
+
+    /// I meeting modificati da quell'istante in poi.
+    pub fn changed_since(&self, ms: i64) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT id FROM meetings WHERE updated_at >= ?1")?;
+        let rows = stmt.query_map([ms], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     #[cfg(test)]

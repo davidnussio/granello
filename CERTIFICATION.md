@@ -82,8 +82,9 @@ with its check, in the same change.
 | Id | Requirement | Checked by |
 | --- | --- | --- |
 | C-MCP-01 | `granello mcp` returns nothing until the user turns it on in Settings → Data and privacy (off by default), and stops answering as soon as it is turned off. | `mcp::stays_off_until_the_user_turns_it_on` |
-| C-MCP-02 | The MCP server only reads: it opens databases read-only, takes no vault for this computer, does not migrate an older database, starts without the app, and offers no tool that writes. | `mcp::only_reads`, `mcp::speaks_the_protocol`, `certify.mjs` |
+| C-MCP-02 | The MCP server reads databases read-only, takes no vault for this computer, does not migrate an older database and starts without the app. Its only tools that write are `create_note`, `append_to_note` and `update_item`, marked as such; none of them deletes anything or touches transcripts, recordings, privacy or settings. | `mcp::only_reads`, `mcp::speaks_the_protocol`, `certify.mjs` |
 | C-MCP-03 | Hardened notes, notes with parts still to review and the notes of a hardened vault never appear in an MCP answer: not their text, their title or their id, and a search does not tell what they contain. | `mcp::protected_notes_never_leave` |
+| C-MCP-05 | The MCP server writes only while the user has also turned on writing in Settings → Data and privacy (off by default), and stops as soon as it is turned off. It writes only notes it can read: a hardened note, one with parts to review, or a hardened vault is never changed. What it writes goes through the app's own functions: the note is searchable, synced, gets the vault's minimum privacy, and a new note is tagged `ai/<client>`. | `mcp::writes_only_when_allowed`, `mcp::protected_notes_are_never_written`, `certify.mjs` |
 | C-MCP-04 | With no instruction the MCP server reads every vault; a request can name one, and `--vault` limits a connection to one whatever the assistant asks. A vault that cannot be read is named, with the reason. | `mcp::reads_every_vault_or_the_one_asked_for` |
 
 ## Interface

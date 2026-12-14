@@ -394,6 +394,8 @@ export default function SettingsView({
             <McpSettings
               enabled={s.mcpEnabled}
               onChange={(enabled) => save({ mcpEnabled: enabled })}
+              write={s.mcpWriteEnabled}
+              onWriteChange={(write) => save({ mcpWriteEnabled: write })}
               exe={info.exe}
               toast={toast}
             />

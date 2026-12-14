@@ -294,6 +294,8 @@ export interface Settings {
   developerPreviews: boolean;
   /** Lascia leggere le note agli assistenti AI collegati con `granello mcp`. Spento di default. */
   mcpEnabled: boolean;
+  /** Con l'accesso acceso, lascia anche creare note, aggiungere testo e aggiornare le azioni. Spento di default. */
+  mcpWriteEnabled: boolean;
   /** Parole che la trascrizione deve scrivere così: nomi di prodotti, sigle. */
   vocabulary: string[];
 }
@@ -453,8 +455,12 @@ export interface Project {
 export type ItemKind = "decision" | "action" | "quote";
 
 export interface LibraryItem {
+  /** Stabile finché il testo resta quello: `<id del meeting>.<impronta>`. */
+  id: string;
   meetingId: string;
   kind: ItemKind;
+  /** Nelle note dell'utente o nelle note AI. */
+  source: "notes" | "ai";
   /** Markdown in linea, così com'è nella nota. */
   text: string;
   /** Solo per le azioni: la voce è spuntata. */
