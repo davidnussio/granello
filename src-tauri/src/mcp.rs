@@ -360,6 +360,9 @@ fn append(notes: &str, heading: Option<&str>, addition: &str) -> String {
     }
     let mut section: Option<usize> = None;
     let mut in_code = false;
+    // dentro un blocco `:::` (kanban, colonne, sezioni richiudibili) un `##` è una sua parte,
+    // non un titolo della nota
+    let mut in_blocks = 0usize;
     let mut at = 0;
     for line in notes.split_inclusive('\n') {
         let start = at;
@@ -369,7 +372,17 @@ fn append(notes: &str, heading: Option<&str>, addition: &str) -> String {
             in_code = !in_code;
             continue;
         }
-        let Some((level, text)) = level_of(line).filter(|_| !in_code) else { continue };
+        if in_code {
+            continue;
+        }
+        if let Some(rest) = line.trim_start().strip_prefix(":::") {
+            match rest.trim_start_matches(':').trim() {
+                "" => in_blocks = in_blocks.saturating_sub(1),
+                _ => in_blocks += 1,
+            }
+            continue;
+        }
+        let Some((level, text)) = level_of(line).filter(|_| in_blocks == 0) else { continue };
         match section {
             // la sezione finisce al titolo successivo dello stesso livello o più in alto
             Some(open) if level <= open => {
@@ -1971,5 +1984,10 @@ mod tests {
         let out = append(notes, Some("lavoro"), "Nuovo");
         assert_eq!(out, notes.replace("```\n\n## Casa", "```\n\nNuovo\n\n## Casa"));
         assert!(append(notes, Some("Casa"), "Quattro").ends_with("Tre\n\nQuattro"));
+        // le colonne di un kanban e le sezioni dentro le colonne non chiudono la sezione
+        let board = "## Prossimi passi\n\n- [ ] Uno\n\n::: kanban\n## Da fare\n- Carta\n:::\n\n:::: columns\n::: column\n## Sinistra\n:::\n::::\n\n## Dopo\n\nAltro";
+        let out = append(board, Some("Prossimi passi"), "- [ ] Due");
+        assert_eq!(out, board.replace("::::\n\n## Dopo", "::::\n\n- [ ] Due\n\n## Dopo"), "{out}");
+        assert!(append(board, Some("Da fare"), "x").ends_with("Altro\n\n## Da fare\n\nx"), "un titolo dentro un blocco non si trova");
     }
 }
