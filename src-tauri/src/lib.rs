@@ -212,6 +212,7 @@ pub fn run() {
             commands::upcoming_events,
             commands::save_attachment,
             commands::pick_attachment,
+            commands::capture_screenshot,
             commands::read_attachment,
             commands::open_attachment,
             commands::link_title,

@@ -555,6 +555,16 @@ const en: Record<string, string> = {
   "Immagine esterna non caricata: {name}": "External image not loaded: {name}",
   Immagine: "Image",
   "Oppure incolla uno screenshot": "Or paste a screenshot",
+  Schermata: "Screenshot",
+  "Cattura una parte dello schermo": "Capture part of the screen",
+  "Aggiungi una schermata in fondo alla nota": "Add a screenshot at the end of the note",
+  "Aggiungi una schermata in fondo alla nota, con il minuto della registrazione":
+    "Add a screenshot at the end of the note, with the minute of the recording",
+  "Schermata aggiunta in fondo alla nota, al minuto {time}":
+    "Screenshot added at the end of the note, at {time}",
+  "Schermata aggiunta in fondo alle note AI": "Screenshot added at the end of the AI notes",
+  "Schermata aggiunta al minuto {time}": "Screenshot added at {time}",
+  "Schermata aggiunta in fondo alle tue note": "Screenshot added at the end of your notes",
   Allegato: "Attachment",
   "Un file collegato alla nota": "A file linked to the note",
   "Usa questo nome": "Use this name",

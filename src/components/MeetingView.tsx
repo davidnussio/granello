@@ -36,7 +36,9 @@ import type { Editor } from "@tiptap/react";
 import SpeakerStrip, { type Channel } from "./SpeakerStrip";
 import { setAiMeeting, setTranscriptState } from "../editor/aiContext";
 import { insertQuote, quoteMd } from "../editor/plugins/transcriptQuote";
-import { QUOTE_FROM_SLASH } from "../editor/meeting";
+import { QUOTE_FROM_SLASH, SCREENSHOT_FROM_SLASH } from "../editor/meeting";
+import { appendScreenshot, insertScreenshot, screenshotMd } from "../editor/plugins/media";
+import { isMac } from "../platform";
 import {
   MOMENT_EVENTS,
   emptyMoments,
@@ -155,6 +157,8 @@ const ICONS = {
   trash: "M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   // la classica icona della barra laterale, qui a destra
   sidebar: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4v16",
+  // un mirino: i quattro angoli dell'area catturata e il centro
+  shot: "M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z",
 } as const;
 
 /** Icona di un'azione dell'intestazione, nello stesso tratto dell'occhio della privacy. */
@@ -220,6 +224,8 @@ export default function MeetingView({
   const [level, setLevel] = useState<{ mic: number; system: number | null }>({ mic: 0, system: null });
   const [elapsed, setElapsed] = useState(0);
   const [busyRec, setBusyRec] = useState(false);
+  /** Una schermata è in corso: Granello è nascosto e aspetta la selezione. */
+  const [capturing, setCapturing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   /** Con tanti partecipanti la riga è un riassunto finché non la si apre. */
@@ -256,6 +262,7 @@ export default function MeetingView({
   const fillRef = useRef<(auto: boolean) => void>(() => {});
   const markRef = useRef<(from?: Editor) => void>(() => {});
   const quoteRef = useRef<(from: Editor) => void>(() => {});
+  const shotRef = useRef<(from?: Editor) => void>(() => {});
   const fillingRef = useRef(false);
   const [keptAudio, setKeptAudio] = useState(false);
   const [refining, setRefining] = useState(false);
@@ -479,6 +486,45 @@ export default function MeetingView({
   };
   markRef.current = markMoment;
 
+  // Cattura una parte dello schermo e la mette nella nota; mentre si registra, con il minuto.
+  // Dal pulsante va in fondo alla nota che si sta guardando; dal comando "/" (`from` è il suo
+  // editor) va al cursore. Parte solo da questi due gesti.
+  const addScreenshot = async (from?: Editor) => {
+    if (capturing) return;
+    setCapturing(true);
+    try {
+      // il minuto è quello in cui si chiede la schermata, non quello in cui finisce la selezione
+      const position = isRecording ? await api.recordingPosition(id).catch(() => null) : null;
+      const shot = await api.captureScreenshot();
+      if (!shot) {
+        if (from && !from.isDestroyed) from.commands.focus();
+        return;
+      }
+      if (from && !from.isDestroyed) {
+        insertScreenshot(from, shot, position);
+        if (position !== null) toast(t("Schermata aggiunta al minuto {time}", { time: mmss(position) }));
+        return;
+      }
+      const editor = tabRef.current === "enhanced" ? enhancedEditor.current : notesEditor.current;
+      if (editor && !editor.isDestroyed) appendScreenshot(editor, shot, position);
+      else
+        setNotesRef.current(`${notesRef.current.trimEnd()}\n\n${screenshotMd(shot, position)}\n`.trimStart());
+      const where = tabRef.current === "enhanced" && editor;
+      toast(
+        position !== null
+          ? t("Schermata aggiunta in fondo alla nota, al minuto {time}", { time: mmss(position) })
+          : where
+            ? t("Schermata aggiunta in fondo alle note AI")
+            : t("Schermata aggiunta in fondo alle tue note"),
+      );
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setCapturing(false);
+    }
+  };
+  shotRef.current = addScreenshot;
+
   // Citazione dal comando "/": vuota, ma al minuto della registrazione e non a 0:00.
   quoteRef.current = async (from: Editor) => {
     const position = isRecording ? await api.recordingPosition(id).catch(() => null) : null;
@@ -534,6 +580,10 @@ export default function MeetingView({
       e.preventDefault();
       quoteRef.current((e as CustomEvent<Editor>).detail);
     };
+    const onShot = (e: Event) => {
+      e.preventDefault();
+      shotRef.current((e as CustomEvent<Editor>).detail);
+    };
     const onFill = () => fillRef.current(false);
     const onShow = (e: Event) => {
       setSide("transcript");
@@ -548,12 +598,14 @@ export default function MeetingView({
     };
     window.addEventListener(MOMENT_EVENTS.mark, onMark);
     window.addEventListener(QUOTE_FROM_SLASH, onQuote);
+    window.addEventListener(SCREENSHOT_FROM_SLASH, onShot);
     window.addEventListener(MOMENT_EVENTS.fill, onFill);
     window.addEventListener(MOMENT_EVENTS.show, onShow);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener(MOMENT_EVENTS.mark, onMark);
       window.removeEventListener(QUOTE_FROM_SLASH, onQuote);
+      window.removeEventListener(SCREENSHOT_FROM_SLASH, onShot);
       window.removeEventListener(MOMENT_EVENTS.fill, onFill);
       window.removeEventListener(MOMENT_EVENTS.show, onShow);
       window.removeEventListener("keydown", onKey);
@@ -956,6 +1008,23 @@ export default function MeetingView({
         } else setAssistantOpen(!assistantOpen);
       }}
     />
+  );
+
+  // la schermata sta accanto all'assistente; la cattura usa lo strumento di macOS
+  const screenshotLabel = isRecording
+    ? t("Aggiungi una schermata in fondo alla nota, con il minuto della registrazione")
+    : t("Aggiungi una schermata in fondo alla nota");
+  const screenshotButton = isMac && (
+    <button
+      type="button"
+      className="shot-btn"
+      onClick={() => addScreenshot()}
+      disabled={capturing}
+      aria-label={screenshotLabel}
+      title={screenshotLabel}
+    >
+      <ActionIcon name="shot" />
+    </button>
   );
 
   // apre e chiude il pannello di destra: sta sempre nell'angolo in alto a destra
@@ -1504,6 +1573,7 @@ export default function MeetingView({
           <NoteDictation
             fallback={() => (tabRef.current === "enhanced" ? enhancedEditor.current : notesEditor.current)}
           />
+          {screenshotButton}
           {assistantButton}
         </footer>
         {side === "none" && sidebarToggle}

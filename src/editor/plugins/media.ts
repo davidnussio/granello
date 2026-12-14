@@ -3,10 +3,13 @@ import type { Editor } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { api, errorText, notify, type Attachment } from "../../api";
-import { sizeLabel } from "../../format";
+import { mmss, sizeLabel } from "../../format";
 import { t } from "../../i18n";
+import { isMac } from "../../platform";
 import type { MdState } from "../markdown";
+import { SCREENSHOT_FROM_SLASH, appendToNote } from "../meeting";
 import type { EditorPlugin } from "../types";
+import { momentMd } from "./moment";
 
 /** Oltre questa dimensione un file non viene copiato tra gli allegati. */
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -77,6 +80,60 @@ async function pick(editor: Editor, imagesOnly: boolean) {
   } catch (e) {
     notify(errorText(e));
   }
+}
+
+/** Il testo alternativo di una schermata: con il minuto, se è stata fatta mentre si registrava. */
+const shotAlt = (shot: Attachment, ms: number | null) =>
+  ms === null ? shot.name : `${shot.name} ${mmss(ms)}`;
+
+/** Mette una schermata al cursore; con `ms`, preceduta dal momento segnato a quel minuto. */
+export function insertScreenshot(editor: Editor, shot: Attachment, ms: number | null) {
+  const image = { type: "image", attrs: { src: shot.path, alt: shotAlt(shot, ms) } };
+  const marker =
+    ms !== null && editor.schema.nodes.moment ? { type: "moment", attrs: { data: { ms, text: "" } } } : null;
+  editor
+    .chain()
+    .focus()
+    .insertContent(marker ? [marker, image] : [image])
+    .run();
+}
+
+/**
+ * Il comando "/" fuori dalla pagina di una nota (i modelli): cattura una parte dello schermo e
+ * la inserisce al cursore, senza minuto. Annullata, non inserisce nulla.
+ */
+async function capture(editor: Editor) {
+  try {
+    const shot = await api.captureScreenshot();
+    if (shot) insertScreenshot(editor, shot, null);
+    else editor.commands.focus();
+  } catch (e) {
+    notify(errorText(e));
+  }
+}
+
+/** Una schermata in Markdown; con `ms`, preceduta dal momento segnato a quel minuto. */
+export function screenshotMd(shot: Attachment, ms: number | null): string {
+  const image = `![${shotAlt(shot, ms)}](${shot.path})`;
+  return ms === null ? image : `${momentMd(ms)}\n\n${image}`;
+}
+
+/**
+ * Mette una schermata in fondo alla nota aperta, senza spostare il cursore, e la porta in vista.
+ * Con `ms` (il minuto della registrazione) la precede un momento segnato: da lì si apre la
+ * trascrizione a quel punto, e l'AI può scriverci cosa si stava dicendo.
+ */
+export function appendScreenshot(editor: Editor, shot: Attachment, ms: number | null) {
+  const { nodes } = editor.state.schema;
+  const image = nodes.image.create({ src: shot.path, alt: shotAlt(shot, ms) });
+  const marker = ms !== null && nodes.moment ? nodes.moment.create({ data: { ms, text: "" } }) : null;
+  const pos = appendToNote(editor, marker ? [marker, image] : [image]);
+  const dom = editor.view.nodeDOM(pos + (marker?.nodeSize ?? 0));
+  if (!(dom instanceof HTMLElement)) return;
+  const show = () => dom.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  show();
+  // l'immagine arriva un attimo dopo e allunga la nota: `load` non risale, ma si può catturare
+  dom.addEventListener("load", show, { capture: true, once: true });
 }
 
 /** Immagine nella nota. In Markdown: `![descrizione](attachments/…)`. */
@@ -201,6 +258,30 @@ export const media: EditorPlugin = {
       keywords: ["immagine", "image", "foto", "screenshot", "figura"],
       run: (e) => void pick(e, true),
     },
+    // la cattura usa lo strumento di macOS: sugli altri sistemi il comando non c'è
+    ...(isMac
+      ? [
+          {
+            id: "screenshot",
+            get title() {
+              return t("Schermata");
+            },
+            get hint() {
+              return t("Cattura una parte dello schermo");
+            },
+            icon: "⛶",
+            get group() {
+              return t("Allegati");
+            },
+            keywords: ["schermata", "screenshot", "cattura", "schermo", "capture", "screen"],
+            run: (e: Editor) => {
+              // nella pagina di una nota la fa lei: mentre si registra aggiunge il minuto
+              const ask = new CustomEvent<Editor>(SCREENSHOT_FROM_SLASH, { detail: e, cancelable: true });
+              if (window.dispatchEvent(ask)) void capture(e);
+            },
+          },
+        ]
+      : []),
     {
       id: "attachment",
       get title() {

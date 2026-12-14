@@ -1356,6 +1356,33 @@ pub async fn pick_attachment(app: AppHandle, state: State<'_, AppState>, images_
     tokio::task::spawn_blocking(move || attachments::import(&data_dir, &source)).await.map_err(err)?.map(Some).map_err(err)
 }
 
+/// Cattura una parte dello schermo e la copia tra gli allegati. Ritorna None se la cattura
+/// viene annullata. Parte solo da un comando dato nella nota, mai da sola.
+#[tauri::command]
+pub async fn capture_screenshot(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<attachments::Attachment>> {
+    use tauri::Manager;
+
+    let data_dir = state.vault_dir();
+    let access_before = attachments::screen_access();
+    // Granello si fa da parte: davanti torna l'app che c'era prima (la call, le slide)
+    #[cfg(target_os = "macos")]
+    let _ = app.hide();
+    let taken = tokio::task::spawn_blocking(move || attachments::capture(&data_dir)).await;
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+    }
+    let taken = taken.map_err(err)?.map_err(err)?;
+    // solo lo stato del permesso e l'esito: mai il contenuto o il nome del file
+    log::info!(
+        "schermata: accesso allo schermo prima {access_before}, dopo {}, {}",
+        attachments::screen_access(),
+        if taken.is_some() { "salvata" } else { "annullata" }
+    );
+    Ok(taken)
+}
+
 /// Un'immagine allegata come data URL, da mostrare nell'editor.
 #[tauri::command]
 pub async fn read_attachment(state: State<'_, AppState>, path: String) -> CmdResult<String> {

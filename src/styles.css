@@ -2569,6 +2569,28 @@ span.speaker-channel {
 .dictating-stop:hover {
   filter: brightness(1.08);
 }
+/* la schermata: tondo come l'assistente che gli sta accanto, ma senza alone (non è AI) */
+.shot-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted);
+  transition:
+    color 0.12s,
+    border-color 0.12s;
+}
+.shot-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--muted);
+}
+.shot-btn:disabled {
+  opacity: 0.6;
+}
 /* il bottone dell'assistente AI, nell'angolo in basso a destra della nota */
 .ai-toggle {
   position: relative;

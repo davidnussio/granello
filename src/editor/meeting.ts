@@ -17,6 +17,13 @@ export function showInTranscript(ms: number) {
  */
 export const QUOTE_FROM_SLASH = "granello:quote-from-slash";
 
+/**
+ * Evento per la pagina del meeting: il comando "/" chiede una schermata. `detail`: l'editor.
+ * La pagina lo annulla (`preventDefault`) e la inserisce lei al cursore, con il minuto se si sta
+ * registrando; dove nessuno lo annulla (i modelli) il comando la inserisce senza minuto.
+ */
+export const SCREENSHOT_FROM_SLASH = "granello:screenshot-from-slash";
+
 /** "12:34" oppure "1:02:03" in millisecondi. */
 export function parseTime(text: string): number | null {
   const m = /^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/.exec(text.trim());
@@ -53,4 +60,17 @@ export function insertAside(editor: Editor, node: PMNode) {
     pos += next.nodeSize;
   }
   editor.view.dispatch(state.tr.insert(pos, node));
+}
+
+/**
+ * Mette dei blocchi in fondo alla nota senza spostare il cursore (la riga vuota che chiude la
+ * nota resta in fondo). Ritorna la posizione del primo blocco aggiunto.
+ */
+export function appendToNote(editor: Editor, nodes: PMNode[]): number {
+  const { state } = editor;
+  let pos = state.doc.content.size;
+  const last = state.doc.lastChild;
+  if (last && last.type.name === "paragraph" && last.content.size === 0) pos -= last.nodeSize;
+  editor.view.dispatch(state.tr.insert(pos, nodes));
+  return pos;
 }

@@ -73,6 +73,60 @@ pub fn import(data_dir: &Path, source: &Path) -> Result<Attachment> {
     Ok(Attachment { path, name: display_name(name), size })
 }
 
+/// Cattura una parte dello schermo e la salva tra gli allegati. None se la cattura viene
+/// annullata (Esc). L'immagine la scrive `screencapture`, lo strumento di macOS, direttamente
+/// nella cartella degli allegati: non passa da nessun'altra cartella.
+#[cfg(target_os = "macos")]
+pub fn capture(data_dir: &Path) -> Result<Option<Attachment>> {
+    let (target, path) = new_file(data_dir, "schermata.png")?;
+    // -i: l'area (o, con Spazio, la finestra) la sceglie chi usa l'app; -x: senza suono
+    let ran = std::process::Command::new("/usr/sbin/screencapture").args(["-i", "-x", "-t", "png"]).arg(&target).status();
+    if ran.is_err() {
+        let _ = std::fs::remove_file(&target);
+        return Err(tra!(
+            "Non riesco ad avviare la cattura dello schermo. Fai la schermata con ⌘⇧⌃4 e incollala nella nota.",
+            "Could not start the screen capture. Take the screenshot with ⌘⇧⌃4 and paste it into the note."
+        ));
+    }
+    captured(&target, path)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn capture(_data_dir: &Path) -> Result<Option<Attachment>> {
+    Err(tra!(
+        "La cattura dello schermo c'è solo su macOS: incolla una schermata nella nota.",
+        "Screen capture is available only on macOS: paste a screenshot into the note."
+    ))
+}
+
+/// Ciò che la cattura ha lasciato: l'allegato, oppure None se è stata annullata (nessun file,
+/// o un file vuoto, che viene tolto).
+#[cfg(any(target_os = "macos", test))]
+fn captured(target: &Path, path: String) -> Result<Option<Attachment>> {
+    let size = std::fs::metadata(target).map(|m| m.len()).unwrap_or(0);
+    if size == 0 || size > MAX_BYTES {
+        let _ = std::fs::remove_file(target);
+        return if size == 0 { Ok(None) } else { Err(too_big()) };
+    }
+    Ok(Some(Attachment { path, name: crate::i18n::tr("Schermata", "Screenshot").into(), size }))
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+}
+
+/// Se macOS lascia vedere a Granello le finestre delle altre app (Registrazione schermo). Non
+/// chiede nulla: legge solo lo stato del permesso.
+pub fn screen_access() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: funzione di CoreGraphics senza argomenti, disponibile da macOS 10.15.
+    return unsafe { CGPreflightScreenCaptureAccess() };
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
 /// Il file a cui punta un percorso `attachments/<nome>`. Accetta solo nomi semplici:
 /// niente sottocartelle, niente `..`, quindi mai un file fuori dalla cartella degli allegati.
 pub fn resolve(data_dir: &Path, rel: &str) -> Result<PathBuf> {
@@ -225,6 +279,28 @@ mod tests {
 
         remove(&dir, &a.path);
         assert!(resolve(&dir, &a.path).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_capture_leaves_no_file() {
+        let dir = temp_dir("capture");
+        // annullata con Esc: lo strumento non scrive nulla
+        let (target, path) = new_file(&dir, "schermata.png").unwrap();
+        assert!(captured(&target, path).unwrap().is_none());
+        // un file vuoto non è una schermata, e non resta tra gli allegati
+        let (target, path) = new_file(&dir, "schermata.png").unwrap();
+        std::fs::write(&target, b"").unwrap();
+        assert!(captured(&target, path).unwrap().is_none());
+        assert!(!target.exists());
+        // la schermata fatta: un allegato come gli altri, con un nome da mostrare
+        let (target, path) = new_file(&dir, "schermata.png").unwrap();
+        std::fs::write(&target, b"\x89PNG finto").unwrap();
+        let a = captured(&target, path).unwrap().unwrap();
+        assert!(a.path.starts_with("attachments/") && a.path.ends_with(".png"), "{}", a.path);
+        assert_eq!(a.size, 10);
+        assert!(image_data_url(&dir, &a.path).is_ok());
+        assert_eq!(std::fs::read_dir(dir.join(DIR)).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

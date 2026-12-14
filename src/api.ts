@@ -297,6 +297,8 @@ export const api = {
   saveAttachment: (name: string, data: string) => invoke<Attachment>("save_attachment", { name, data }),
   /** Fa scegliere un file e lo copia tra gli allegati. null se la scelta viene annullata. */
   pickAttachment: (imagesOnly: boolean) => invoke<Attachment | null>("pick_attachment", { imagesOnly }),
+  /** Fa catturare una parte dello schermo e la copia tra gli allegati. null se la cattura viene annullata. */
+  captureScreenshot: () => invoke<Attachment | null>("capture_screenshot"),
   /** Un'immagine allegata come data URL, da mostrare nell'editor. */
   readAttachment: (path: string) => invoke<string>("read_attachment", { path }),
   openAttachment: (path: string) => invoke<void>("open_attachment", { path }),
