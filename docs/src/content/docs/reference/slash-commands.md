@@ -191,6 +191,12 @@ Markdown: `![description](attachments/…)`.
 
 ![An image in a note](../../../assets/shots/en/commands/image.webp)
 
+### Screenshot
+
+Captures part of the screen with the macOS tool: Granello steps aside, you drag over the area you want (or press Space to pick a window), and the image goes into the note's attachments, at the cursor. Esc cancels and leaves nothing behind. While recording, the image comes after a [marked moment](#mark-the-moment) at the minute you asked for it. Only on macOS.
+
+Markdown: `![Screenshot 12:34](attachments/…)`, after `::: moment 12:34` … `:::` while recording.
+
 ### Attachment
 
 Choose any file, up to 25 MB; it is copied into the note's attachments and shown with its name and size.

@@ -45,6 +45,12 @@ Everything is saved as readable Markdown, so your notes are still yours outside 
 
 Select a sentence in the Transcript panel and press **❝ Quote**. The note gets a quote with who said it and the minute; ↗ on the quote reopens the transcript at that point. While recording, **❝ Quote** at the bottom of the panel (or in the bar under the note, with the panel closed) quotes the last transcribed sentence without selecting anything. From the `/` menu the quote is empty, at the current minute of the recording.
 
+## Screenshots
+
+The screenshot button in the bar under the note (next to the assistant) captures part of the screen and adds it at the end of the note you are looking at, your notes or the AI notes, without moving the cursor: drag over the area, or press Space to pick a window; Esc cancels. The `/` command **Screenshot** puts it at the cursor instead. While recording, a [moment marker](/guides/recording/#while-recording) at that minute comes first, so ↗ opens the transcript there and the AI can write what was being said. The image is copied into the note's attachments, like a pasted one. Only on macOS.
+
+If the image shows only the desktop and not the other apps, allow Granello in System Settings → Privacy & Security → Screen & System Audio Recording.
+
 ## Find and replace
 
 ⌘F opens find and replace inside a note. Matches are highlighted, Enter and Shift Enter move between them, and **All** replaces every match with a single undo. It searches the note's text; blocks made of data (polls, kanban boards, quotes) are left out.

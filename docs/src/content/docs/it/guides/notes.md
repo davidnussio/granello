@@ -45,6 +45,12 @@ Tutto viene salvato come Markdown leggibile, così le tue note restano tue anche
 
 Seleziona una frase nel pannello Trascrizione e premi **❝ Cita**. Nella nota compare una citazione con chi l'ha detta e il minuto; ↗ sulla citazione riapre la trascrizione in quel punto. Mentre registri, **❝ Cita** in fondo al pannello (o nella barra sotto la nota, a pannello chiuso) cita l'ultima frase trascritta senza selezionare niente. Dal menu `/` la citazione è vuota, al minuto attuale della registrazione.
 
+## Schermate
+
+Il pulsante della schermata nella barra sotto la nota (accanto all'assistente) cattura una parte dello schermo e la aggiunge in fondo alla nota che stai guardando, le tue note o le note AI, senza spostare il cursore: trascini sull'area, oppure premi Spazio per scegliere una finestra; Esc annulla. Il comando `/` **Schermata** la mette invece al cursore. Mentre registri, la precede un [momento segnato](/it/guides/recording/#mentre-registri) a quel minuto, così ↗ apre la trascrizione in quel punto e l'AI può scriverci cosa si stava dicendo. L'immagine viene copiata negli allegati della nota, come una incollata. Solo su macOS.
+
+Se l'immagine mostra solo la scrivania e non le altre app, consenti Granello in Impostazioni di Sistema → Privacy e sicurezza → Registrazione schermo e audio di sistema.
+
 ## Trova e sostituisci
 
 ⌘F apre trova e sostituisci dentro una nota. Le corrispondenze sono evidenziate, Invio e Maiusc Invio passano dall'una all'altra, e **Tutti** le sostituisce tutte con un solo Annulla. Cerca nel testo della nota; i blocchi fatti di dati (sondaggi, kanban, citazioni) restano fuori.

@@ -191,6 +191,12 @@ Markdown: `![descrizione](attachments/…)`.
 
 ![Un'immagine in una nota](../../../../assets/shots/it/commands/image.webp)
 
+### Schermata
+
+Cattura una parte dello schermo con lo strumento di macOS: Granello si fa da parte, trascini sull'area che vuoi (o premi Spazio per scegliere una finestra) e l'immagine va negli allegati della nota, al cursore. Esc annulla e non lascia niente. Mentre registri, l'immagine arriva dopo un [momento segnato](#segna-il-momento) al minuto in cui l'hai chiesta. Solo su macOS.
+
+Markdown: `![Schermata 12:34](attachments/…)`, dopo `::: moment 12:34` … `:::` mentre registri.
+
 ### Allegato
 
 Scegli un file qualsiasi, fino a 25 MB: viene copiato negli allegati della nota e mostrato con nome e dimensione.
