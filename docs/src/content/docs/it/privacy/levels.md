@@ -27,7 +27,7 @@ Il livello si vede sempre, come un occhio sul pulsante **Registra** e in cima al
 
 ## Copiare e stampare
 
-Copiare una nota come Markdown e stamparla portano il testo fuori da Granello. Per una nota blindata, o con parti da verificare, il primo clic avvisa e il secondo procede.
+Copiare una nota e stamparla portano il testo fuori da Granello. Per una nota blindata, o con parti da verificare, il primo clic avvisa e il secondo procede.
 
 ## Da sapere
 

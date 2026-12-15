@@ -5,6 +5,8 @@ import { TextSelection } from "@tiptap/pm/state";
 import { api, errorText, newStreamId, on } from "../api";
 import type { ChatMessage, WriteAction } from "../types";
 import { Sparkles } from "../sparkles";
+import { copyText, type CopyFormat } from "../copy";
+import CopyButton from "./CopyButton";
 import Markdown from "./Markdown";
 import { t } from "../i18n";
 import { createDictation, micContent, micTitle, type DictationPhase } from "../editor/dictation";
@@ -440,9 +442,15 @@ export default function NotesAssistant({
     }
   };
 
-  const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text).catch(() => {});
-    toast(t("Risposta copiata negli appunti"));
+  const copy = async (md: string, format: CopyFormat) => {
+    try {
+      await copyText({ md, editor }, format);
+      toast(
+        format === "markdown" ? t("Markdown copiato negli appunti") : t("Risposta copiata negli appunti"),
+      );
+    } catch (e) {
+      toast(errorText(e));
+    }
   };
 
   const undo = (turn: Turn) => {
@@ -683,13 +691,12 @@ export default function NotesAssistant({
                             {t("↓ Inserisci nella nota")}
                           </button>
                         )}
-                        <button
-                          type="button"
+                        <CopyButton
                           className="btn small ghost"
-                          onClick={() => copy(turn.text ?? "")}
+                          onCopy={(format) => copy(turn.text ?? "", format)}
                         >
                           {t("Copia")}
-                        </button>
+                        </CopyButton>
                       </div>
                     </div>
                   </div>

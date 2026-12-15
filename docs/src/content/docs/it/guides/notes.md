@@ -59,7 +59,14 @@ Se l'immagine mostra solo la scrivania e non le altre app, consenti Granello in 
 
 ## Copiare, stampare, eliminare
 
-Le tre icone in alto a destra di una nota la copiano come Markdown, la stampano (o la salvano in PDF) e la eliminano.
+Le tre icone in alto a destra di una nota la copiano, la stampano (o la salvano in PDF) e la eliminano.
+
+La copia funziona allo stesso modo qui e sotto ogni risposta dell'AI. Un clic mette negli appunti due versioni, e il programma in cui incolli prende quella che gli serve:
+
+- **Teams, Word e la posta** ricevono il testo formattato, con titoli, elenchi, grassetti e tabelle. I blocchi di Granello diventano elenchi e tabelle normali, le caselle diventano ☐ e ☑. Immagini, lavagne e grafici non si copiano: al posto di immagini e lavagne resta un'etichetta, formule e diagrammi si incollano come testo sorgente.
+- **I campi di solo testo**, come il terminale o un editor di codice, ricevono il Markdown così come Granello lo salva.
+
+Per copiare solo il Markdown, per esempio quando una chat AI o GitHub prende la versione formattata, tieni premuto **⌥** mentre fai clic.
 
 ## Assistente AI
 

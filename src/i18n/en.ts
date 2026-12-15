@@ -1010,7 +1010,9 @@ const en: Record<string, string> = {
     "Hardened note: this takes the text out of Granello. Press again to go ahead.",
   "Ci sono parti da verificare: così il testo esce da Granello. Premi di nuovo per procedere.":
     "Some parts are still to review: this takes the text out of Granello. Press again to go ahead.",
-  "Copia la nota come Markdown": "Copy the note as Markdown",
+  "Copia la nota": "Copy the note",
+  "⌥ clic: solo Markdown": "⌥ click: Markdown only",
+  "Markdown copiato negli appunti": "Markdown copied to the clipboard",
   "Stampa o salva in PDF": "Print or save as PDF",
   "Stampa o salva in PDF la nota che stai guardando": "Print or save as PDF the note you are looking at",
   "Elimina la nota": "Delete the note",

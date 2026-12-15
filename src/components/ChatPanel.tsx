@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Sparkles } from "../sparkles";
 import { api, errorText, newStreamId, on } from "../api";
 import type { ChatMessage } from "../types";
+import { copyText, type CopyFormat } from "../copy";
+import CopyButton from "./CopyButton";
 import Markdown from "./Markdown";
 import { t } from "../i18n";
 
@@ -102,9 +104,15 @@ export default function ChatPanel({ scope, toast, suggestions = [], big, title, 
     field.current?.focus();
   };
 
-  const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text).catch(() => {});
-    toast(t("Risposta copiata negli appunti"));
+  const copy = async (md: string, format: CopyFormat) => {
+    try {
+      await copyText({ md }, format);
+      toast(
+        format === "markdown" ? t("Markdown copiato negli appunti") : t("Risposta copiata negli appunti"),
+      );
+    } catch (e) {
+      toast(errorText(e));
+    }
   };
 
   const newChatButton = !empty && (
@@ -159,9 +167,9 @@ export default function ChatPanel({ scope, toast, suggestions = [], big, title, 
                 </span>
                 <div className="msg-body">
                   <Markdown text={m.content} />
-                  <button className="msg-copy" onClick={() => copy(m.content)}>
+                  <CopyButton className="msg-copy" onCopy={(format) => copy(m.content, format)}>
                     {t("Copia")}
-                  </button>
+                  </CopyButton>
                 </div>
               </div>
             ) : (

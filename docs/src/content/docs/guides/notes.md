@@ -59,7 +59,14 @@ If the image shows only the desktop and not the other apps, allow Granello in Sy
 
 ## Copy, print, delete
 
-The three icons at the top right of a note copy it as Markdown, print it (or save it as PDF) and delete it.
+The three icons at the top right of a note copy it, print it (or save it as PDF) and delete it.
+
+Copy works the same way here and under every AI answer. One click puts two versions on the clipboard, and the app you paste into takes the one it needs:
+
+- **Teams, Word and email** get formatted text, with headings, lists, bold and tables. Granello's own blocks become ordinary lists and tables, checkboxes become ☐ and ☑. Images, whiteboards and charts are not copied: images and whiteboards leave a label in their place, formulas and diagrams are pasted as their source text.
+- **Plain text fields**, such as a terminal or a code editor, get the Markdown exactly as Granello stores it.
+
+To copy only the Markdown, for example when an AI chat or GitHub takes the formatted version, hold **⌥** while you click.
 
 ## AI assistant
 

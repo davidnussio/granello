@@ -19,6 +19,8 @@ import AssistantButton from "./AssistantButton";
 import GroupDialog from "./GroupDialog";
 import SinceLast from "./SinceLast";
 import NoteEditor from "../editor/NoteEditor";
+import { copyText, type CopyFormat } from "../copy";
+import CopyButton from "./CopyButton";
 import Markdown from "./Markdown";
 import TranscriptPanel from "./TranscriptPanel";
 import Recordings from "./Recordings";
@@ -854,13 +856,14 @@ export default function MeetingView({
     return false;
   };
 
-  /** La nota che si sta guardando, in Markdown con il titolo in testa. */
-  const copyNote = async () => {
+  /** La nota che si sta guardando, con il titolo in testa. */
+  const copyNote = async (format: CopyFormat) => {
     if (!meeting || !leaving("copy")) return;
-    const text = tab === "enhanced" ? (meeting.enhancedMd ?? "") : meeting.notesMd;
+    const md = tab === "enhanced" ? (meeting.enhancedMd ?? "") : meeting.notesMd;
     try {
-      await navigator.clipboard.writeText(`# ${meeting.title}\n\n${text}`);
-      toast(t("Note copiate negli appunti"));
+      const editor = tab === "enhanced" ? enhancedEditor.current : notesEditor.current;
+      await copyText({ md, title: meeting.title, editor }, format);
+      toast(format === "markdown" ? t("Markdown copiato negli appunti") : t("Note copiate negli appunti"));
     } catch (e) {
       toast(errorText(e));
     }
@@ -1182,15 +1185,14 @@ export default function MeetingView({
               >
                 <PinIcon filled={meeting.pinnedAt !== null} />
               </button>
-              <button
+              <CopyButton
                 className={"chip icon-action" + (confirmOut === "copy" ? " confirm" : "")}
-                onClick={copyNote}
+                onCopy={copyNote}
                 disabled={streaming !== null}
-                aria-label={t("Copia la nota come Markdown")}
-                title={t("Copia la nota come Markdown")}
+                label={t("Copia la nota")}
               >
                 {confirmOut === "copy" ? t("Confermi?") : <ActionIcon name="copy" />}
-              </button>
+              </CopyButton>
               <button
                 className={"chip icon-action" + (confirmOut === "print" ? " confirm" : "")}
                 onClick={printNote}

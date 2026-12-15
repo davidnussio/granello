@@ -27,7 +27,7 @@ The level is always visible, as an eye on the **Record** button and at the top o
 
 ## Copying and printing
 
-Copying a note as Markdown and printing it take the text out of Granello. For a hardened note, or one with parts to review, the first click warns you and the second one goes ahead.
+Copying a note and printing it take the text out of Granello. For a hardened note, or one with parts to review, the first click warns you and the second one goes ahead.
 
 ## Good to know
 
