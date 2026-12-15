@@ -169,7 +169,7 @@ fn c_priv_02_logs_never_contain_content_keys_or_calendar_urls() {
     let other = sync_dir.join("log").join("altro-mac");
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(other.join("0000000001.jsonl"), format!("{{\"rotto\": \"{SECRET}\"\n")).unwrap();
-    let sync_error = crate::sync::turn(&state).err().map(|e| e.to_string()).unwrap_or_default();
+    let sync_error = crate::sync::turn(&state, true).err().map(|e| e.to_string()).unwrap_or_default();
 
     // riaprire il vault: recupero e migrazioni scrivono nei log
     drop(state);

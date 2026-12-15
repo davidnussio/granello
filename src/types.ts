@@ -68,8 +68,25 @@ export interface SyncStatus {
   /** Versioni di note tenute da parte dopo una modifica fatta in contemporanea su due Mac. */
   conflicts: number;
   error: string | null;
+  /** Ogni Mac che ha scritto nella cartella: questo per primo. */
+  peers: SyncPeer[];
   /** Le ultime operazioni, dalla più recente. */
   journal: SyncEvent[];
+}
+
+/** Un Mac nella cartella di sync: quando ha scritto l'ultima volta e fin dove lo si è letto. */
+export interface SyncPeer {
+  device: string;
+  /** Questo Mac. */
+  me: boolean;
+  /** Quando ha scritto il suo ultimo file. */
+  lastWrite: number | null;
+  /** Il numero del suo ultimo file nella cartella. */
+  files: number;
+  /** Fin dove questo Mac lo ha letto. */
+  read: number;
+  /** Un suo file che non si riesce ancora a leggere, e da quando. */
+  waiting: { seq: number; why: string; since: number } | null;
 }
 
 /** Una voce del registro del sync. */

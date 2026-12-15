@@ -327,7 +327,16 @@ const en: Record<string, string> = {
     "The sample data stays in Settings → Data and privacy.",
   "Anteprima per sviluppatori: la cartella di sync contiene note e trascrizioni in chiaro. Provala solo con i dati di esempio.":
     "Developer preview: the sync folder holds notes and transcripts in clear text. Try it only with the sample data.",
-  "Ultimo sync: {when}": "Last sync: {when}",
+  "Cartella controllata: {when}": "Folder checked: {when}",
+  "Questo Mac": "This Mac",
+  "Altro Mac ({id})": "Other Mac ({id})",
+  "ultima scrittura: {when}": "last write: {when}",
+  "non ha ancora scritto": "has not written yet",
+  "letti {read} file su {files}": "read {read} of {files} files",
+  "Il file {n} non arriva da {when} ({why}). Controlla che iCloud Drive abbia finito di caricare sull'altro Mac e di scaricare su questo.":
+    "File {n} has not arrived since {when} ({why}). Check that iCloud Drive has finished uploading on the other Mac and downloading on this one.",
+  "Le modifiche partono quando smetti di scrivere per mezzo minuto, al più tardi dopo due minuti, e quando chiudi Granello; «Sincronizza ora» le manda subito. Poi è il servizio della cartella (iCloud Drive) a portarle all'altro Mac, con i suoi tempi.":
+    "Changes leave when you stop writing for half a minute, after two minutes at the latest, and when you quit Granello; “Sync now” sends them right away. After that it is the folder's service (iCloud Drive) that carries them to the other Mac, in its own time.",
   "Anteprime per sviluppatori": "Developer previews",
   "Mostra le funzioni ancora in anteprima": "Show features still in preview",
   "Assistenti AI (MCP)": "AI assistants (MCP)",

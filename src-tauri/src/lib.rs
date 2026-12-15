@@ -225,6 +225,10 @@ pub fn run() {
             finish_recording_before_exit(app);
         }
         if matches!(event, tauri::RunEvent::Exit) {
+            // le modifiche che aspettavano una pausa partono prima di chiudere
+            if let Some(state) = app.try_state::<AppState>() {
+                sync::write_pending(&state);
+            }
             // libera il vault aperto: senza, gli altri computer lo vedrebbero ancora occupato
             if let Some(state) = app.try_state::<AppState>() {
                 state.vault.write().lock.take();

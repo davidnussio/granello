@@ -102,8 +102,14 @@ const MARKER: &str = "granello-sync.json";
 /// allegato non cambia mai dopo essere stato salvato (il nome è nuovo a ogni file), quindi
 /// basta copiarlo una volta.
 const FILES: &str = "files";
-/// Ogni quanto il sync gira da solo.
+/// Ogni quanto il sync gira da solo: legge i file degli altri, e scrive se è il momento.
 const EVERY: Duration = Duration::from_secs(10);
+/// Quanto si aspetta dopo l'ultima modifica prima di scriverla nella cartella. Un file ogni
+/// pochi secondi mentre si scrive vuol dire migliaia di file piccoli, e iCloud Drive li carica
+/// uno alla volta, in ritardo: meglio un file solo quando ci si ferma.
+const QUIET: Duration = Duration::from_secs(30);
+/// Quanto può aspettare al massimo una modifica, anche se si continua a scrivere (o a registrare).
+const MAX_WAIT: Duration = Duration::from_secs(120);
 
 fn entity(name: &str) -> Option<&'static Entity> {
     ENTITIES.iter().find(|e| e.name == name)
@@ -890,31 +896,115 @@ fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result
             std::fs::read_dir(entry.path())?.filter_map(|f| f.ok()?.file_name().to_str()?.strip_suffix(".jsonl")?.parse().ok()).collect();
         seqs.sort_unstable();
         let read = cursors.get(&name).copied().unwrap_or(0);
+        // il più alto che la cartella elenca, anche se iCloud ne ha lasciato solo il segnaposto
+        let top = std::fs::read_dir(entry.path())?.filter_map(|f| log_seq(f.ok()?.file_name().to_str()?)).max().unwrap_or(0);
         // un log che ricomincia (la cartella svuotata e il sync acceso di nuovo): si rilegge
         // da capo, è sicuro
         let first = if seqs.last().is_some_and(|top| *top < read) { 1 } else { read + 1 };
-        for (next, seq) in (first..).zip(seqs.into_iter().filter(|s| *s >= first)) {
+        let mut next = first;
+        // perché ci si ferma prima dell'ultimo file, se ci si ferma
+        let mut why: Option<String> = None;
+        for seq in seqs.into_iter().filter(|s| *s >= first) {
             if seq != next {
                 break;
             }
             // un file che non si legge (iCloud non riesce a scaricarlo) ferma solo il suo dispositivo
-            let Ok(text) = std::fs::read_to_string(entry.path().join(format!("{seq:010}.jsonl"))) else {
-                log::warn!("sync: un file del log non si legge ancora, riprovo più tardi");
-                break;
+            let path = entry.path().join(format!("{seq:010}.jsonl"));
+            let text = match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(e) => {
+                    // il tipo di errore, non il messaggio: non cita percorsi né testo
+                    why = Some(match e.raw_os_error() {
+                        Some(code) => format!("{:?}, errno {code}", e.kind()),
+                        None => format!("{:?}", e.kind()),
+                    });
+                    request_download(&path);
+                    break;
+                }
             };
             let ops: Result<Vec<Op>, _> = text.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str).collect();
             match ops {
                 Ok(ops) => out.push(Batch { device: name.clone(), seq, ops }),
                 Err(e) => {
                     // solo la posizione: il messaggio di serde può citare il testo di una nota
-                    log::warn!("sync: un file del log non si legge (riga {}), riprovo più tardi", e.line());
+                    why = Some(format!("riga {}", e.line()));
                     break;
                 }
             }
+            next = seq + 1;
         }
+        if next <= top && why.is_none() {
+            // il prossimo non è ancora nella cartella, ma ce ne sono di successivi: iCloud non
+            // consegna in ordine. Se c'è il segnaposto, gli si chiede di scaricarlo
+            let path = entry.path().join(format!("{next:010}.jsonl"));
+            request_download(&path);
+            why = Some("manca".into());
+        }
+        waiting_set(&name, why.map(|why| (next, why)));
     }
     Ok(out)
 }
+
+/// Un file del log di un altro dispositivo che non si riesce a leggere, e da quando.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    /// Il numero del file che si aspetta.
+    seq: u64,
+    /// "manca" (nella cartella ci sono già i successivi), "riga N" (il file non è intero) o il
+    /// tipo di errore di lettura.
+    why: String,
+    since: i64,
+}
+
+/// Cosa si sta aspettando, per dispositivo: lo mostra lo stato del sync.
+static WAITING: std::sync::LazyLock<parking_lot::Mutex<HashMap<String, Waiting>>> =
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+/// Segna (o toglie) l'attesa di un dispositivo. Nel log su file ci va una riga sola quando
+/// cambia, non una a ogni giro.
+fn waiting_set(device: &str, now: Option<(u64, String)>) {
+    let mut waiting = WAITING.lock();
+    match now {
+        None => {
+            if waiting.remove(device).is_some() {
+                log::info!("sync: il file del log che mancava è arrivato");
+            }
+        }
+        Some((seq, why)) => {
+            if waiting.get(device).is_some_and(|w| w.seq == seq && w.why == why) {
+                return;
+            }
+            log::warn!("sync: il file {seq} del log di un altro dispositivo non si legge ancora ({why}), riprovo a ogni giro");
+            let since = waiting.get(device).filter(|w| w.seq == seq).map_or_else(now_ms, |w| w.since);
+            waiting.insert(device.to_string(), Waiting { seq, why, since });
+        }
+    }
+}
+
+/// Chiede a iCloud di scaricare un file che ha lasciato solo come segnaposto. Per un file che
+/// non sta in iCloud non fa niente.
+#[cfg(target_os = "macos")]
+fn request_download(path: &Path) {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    let Some(path) = path.to_str() else { return };
+    objc2::rc::autoreleasepool(|_| {
+        let path = objc2_foundation::NSString::from_str(path);
+        // SAFETY: selettori di Foundation con gli argomenti che dichiarano; `error` può essere nullo
+        unsafe {
+            let url: *mut AnyObject = msg_send![class!(NSURL), fileURLWithPath: &*path];
+            let files: *mut AnyObject = msg_send![class!(NSFileManager), defaultManager];
+            if url.is_null() || files.is_null() {
+                return;
+            }
+            let _: bool = msg_send![files, startDownloadingUbiquitousItemAtURL: url, error: std::ptr::null_mut::<*mut AnyObject>()];
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn request_download(_path: &Path) {}
 
 /// I dispositivi con cui ha scritto questo database: questo, e quelli di prima se il vault è
 /// passato da un altro Mac.
@@ -1501,7 +1591,7 @@ fn sync_files(
 /// Un giro completo, con il database in mano: per i test.
 #[cfg(test)]
 fn sync_once(db: &Db, device: &str, dir: &Path) -> Result<Vec<String>> {
-    let plan = begin(db.conn(), device, dir)?;
+    let plan = begin(db.conn(), device, dir, true)?;
     let batches = read_logs(dir, device, &plan.seen)?;
     let named = if plan.sweep { named(dir, &plan.mine, &batches)? } else { None };
     finish(db, device, dir, &plan, batches, named)
@@ -1517,14 +1607,16 @@ struct Plan {
     sweep: bool,
     /// Il sync appena acceso: prima si legge cosa hanno gli altri, poi si scrive.
     pull_first: bool,
+    /// Se le modifiche di questo Mac si scrivono in questo giro, o aspettano una pausa (vedi `due`).
+    write: bool,
 }
 
 /// La prima parte di un giro, con il database: annota quello che parte e dice da dove leggere.
 /// Appena acceso il sync non scrive niente: le righe di questo Mac, magari vecchie, avrebbero
 /// orologi nuovi e vincerebbero su quelle più recenti degli altri.
-fn begin(conn: &Connection, device: &str, dir: &Path) -> Result<Plan> {
+fn begin(conn: &Connection, device: &str, dir: &Path, write: bool) -> Result<Plan> {
     let pull_first = state_get(conn, "pull_first")?.as_deref() == Some("1");
-    if !pull_first {
+    if !pull_first && write {
         flush(conn, device, dir)?;
     }
     let sweep = sweep_due(conn)?;
@@ -1541,14 +1633,16 @@ fn begin(conn: &Connection, device: &str, dir: &Path) -> Result<Plan> {
             seen.insert(other, seq);
         }
     }
-    Ok(Plan { seen, mine: mine(conn, device)?, sweep, pull_first })
+    Ok(Plan { seen, mine: mine(conn, device)?, sweep, pull_first, write })
 }
 
 /// La seconda parte, di nuovo con il database: applica quello che è arrivato, toglie le righe
 /// orfane, scrive quello che è cambiato qui intanto. Ritorna i meeting toccati.
 fn finish(db: &Db, device: &str, dir: &Path, plan: &Plan, batches: Vec<Batch>, named: Option<Named>) -> Result<Vec<String>> {
-    // quello che si è scritto qui mentre si leggevano i file parte prima: è più recente
-    if !plan.pull_first {
+    // quello che si è scritto qui mentre si leggevano i file parte prima: è più recente. Anche
+    // quello che aspettava una pausa, se arriva qualcosa: una modifica di qui senza orologio
+    // verrebbe coperta da quella ricevuta, senza neanche finire tra le versioni tenute da parte
+    if !plan.pull_first && (plan.write || !batches.is_empty()) {
         flush(db.conn(), device, dir)?;
     }
     let mut touched = apply(db, device, batches)?;
@@ -1610,10 +1704,59 @@ fn hardware_uuid() -> Option<&'static str> {
 /// Un giro alla volta, anche se "Sincronizza ora" arriva mentre gira quello automatico.
 static TURN: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
+/// Da quando le modifiche di questo Mac aspettano di essere scritte.
+struct Hold {
+    vault: String,
+    /// `total_changes` del database alla fine dell'ultimo giro: se è cambiato, qualcuno ha scritto.
+    changes: u64,
+    last_change: std::time::Instant,
+    pending_since: Option<std::time::Instant>,
+}
+
+static HOLD: parking_lot::Mutex<Option<Hold>> = parking_lot::Mutex::new(None);
+
+/// Se è il momento di scrivere le modifiche di questo Mac: quando non si scrive più da `QUIET`,
+/// o quando la più vecchia aspetta da `MAX_WAIT`. Il primo giro dopo l'avvio, o dopo aver
+/// cambiato vault, scrive subito quello che era rimasto.
+fn due(conn: &Connection, vault: &str) -> Result<bool> {
+    let pending: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM sync_outbox)", [], |r| r.get(0))?;
+    let changes = conn.total_changes();
+    let now = std::time::Instant::now();
+    let mut hold = HOLD.lock();
+    let Some(h) = hold.as_mut().filter(|h| h.vault == vault) else {
+        *hold = Some(Hold { vault: vault.into(), changes, last_change: now, pending_since: None });
+        return Ok(true);
+    };
+    if h.changes != changes {
+        h.changes = changes;
+        h.last_change = now;
+    }
+    if !pending {
+        h.pending_since = None;
+        return Ok(true);
+    }
+    let since = *h.pending_since.get_or_insert(now);
+    Ok(wait_over(now - h.last_change, now - since))
+}
+
+/// La regola di `due`: da quanto non si scrive, da quanto aspetta la modifica più vecchia.
+fn wait_over(quiet: Duration, waited: Duration) -> bool {
+    quiet >= QUIET || waited >= MAX_WAIT
+}
+
+/// Alla fine di un giro: quello che il sync stesso ha scritto nel database non conta come
+/// una modifica dell'utente.
+fn settle(conn: &Connection, vault: &str) {
+    if let Some(h) = HOLD.lock().as_mut().filter(|h| h.vault == vault) {
+        h.changes = conn.total_changes();
+    }
+}
+
 /// Scrive le modifiche di questo Mac e applica quelle degli altri. I file si leggono senza
-/// tenere il database: con iCloud la lettura può aspettare lo scaricamento. `None` se il
-/// vault aperto non si sincronizza.
-pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
+/// tenere il database: con iCloud la lettura può aspettare lo scaricamento. Con `force` le
+/// modifiche di qui partono subito, senza aspettare una pausa. `None` se il vault aperto non
+/// si sincronizza.
+pub(crate) fn turn(state: &AppState, force: bool) -> Result<Option<Vec<String>>> {
     let _turn = TURN.lock();
     let (vault_id, min, vault_dir) = {
         let v = state.vault.read();
@@ -1637,7 +1780,8 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
             if !same_vault() {
                 return Ok(None);
             }
-            begin(db.conn(), &device, &dir)?
+            let write = due(db.conn(), &vault_id)? || force;
+            begin(db.conn(), &device, &dir, write)?
         };
         // i file si leggono senza il database: con iCloud può voler dire aspettare
         let batches = read_logs(&dir, &device, &plan.seen)?;
@@ -1666,6 +1810,7 @@ pub(crate) fn turn(state: &AppState) -> Result<Option<Vec<String>>> {
         }
         journal(db.conn(), events)?;
         state_set(db.conn(), "last_sync", &now_ms().to_string())?;
+        settle(db.conn(), &vault_id);
         Ok(Some(touched))
     })();
     if same_vault() {
@@ -1699,19 +1844,50 @@ pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(EVERY);
         if available(&app.state::<AppState>()) {
-            run(&app);
+            run(&app, false);
         }
     });
 }
 
-fn run(app: &AppHandle) {
+fn run(app: &AppHandle, force: bool) {
     let state = app.state::<AppState>();
-    match turn(&state) {
+    match turn(&state, force) {
         Ok(Some(touched)) if !touched.is_empty() => {
             let _ = app.emit("vault-synced", touched);
         }
         Ok(_) => {}
         Err(e) => log::warn!("sync non riuscito: {e}"),
+    }
+}
+
+/// Alla chiusura dell'app: le modifiche che aspettavano una pausa si scrivono nella cartella,
+/// senza leggere quelle degli altri (con iCloud potrebbe voler dire aspettare). Se un giro è
+/// in corso si rinuncia: partiranno al prossimo avvio.
+pub fn write_pending(state: &AppState) {
+    if !available(state) {
+        return;
+    }
+    let Some(_turn) = TURN.try_lock() else { return };
+    let (vault_id, min) = {
+        let v = state.vault.read();
+        (v.id.clone(), v.min_privacy)
+    };
+    if min == Privacy::Hardened {
+        return;
+    }
+    let found = {
+        let main = state.main.lock();
+        crate::vaults::sync_dir(&main, &vault_id).map(|dir| (dir, device_id(&main)))
+    };
+    let Some((dir, Ok(device))) = found else { return };
+    let db = state.db.lock();
+    let conn = db.conn();
+    // appena acceso, prima si legge cosa hanno gli altri (vedi `begin`)
+    if state_get(conn, "pull_first").ok().flatten().as_deref() == Some("1") {
+        return;
+    }
+    if let Err(e) = flush(conn, &device, &dir) {
+        log::warn!("sync: le ultime modifiche non sono state scritte alla chiusura: {e}");
     }
 }
 
@@ -1740,8 +1916,60 @@ pub struct Status {
     /// Versioni di note tenute da parte dopo una modifica concorrente.
     conflicts: usize,
     error: Option<String>,
+    /// Ogni dispositivo che ha scritto nella cartella: questo per primo.
+    peers: Vec<Peer>,
     /// Le ultime operazioni, dalla più recente.
     journal: Vec<Event>,
+}
+
+/// Un dispositivo nella cartella di sync: quando ha scritto l'ultima volta e fin dove lo si è letto.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Peer {
+    device: String,
+    /// Questo Mac.
+    me: bool,
+    /// Quando ha scritto il suo ultimo file (l'ora del suo orologio).
+    last_write: Option<i64>,
+    /// Il numero del suo ultimo file nella cartella.
+    files: u64,
+    /// Fin dove questo Mac lo ha letto (per questo Mac: uguale a `files`).
+    read: u64,
+    /// Un suo file che non si riesce a leggere.
+    waiting: Option<Waiting>,
+}
+
+/// I dispositivi nella cartella. Legge solo i nomi e le date dei file: con iCloud non scarica niente.
+fn peers(dir: &Path, mine: &HashSet<String>, device: &str, seen: &HashMap<String, u64>) -> Vec<Peer> {
+    let waiting = WAITING.lock().clone();
+    let mut out: Vec<Peer> = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir.join("log")) else { return out };
+    for entry in entries.filter_map(|e| e.ok()) {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || !entry.path().is_dir() {
+            continue;
+        }
+        let top = std::fs::read_dir(entry.path()).ok().and_then(|files| {
+            files.filter_map(|f| f.ok()).filter_map(|f| Some((log_seq(f.file_name().to_str()?)?, f))).max_by_key(|(seq, _)| *seq)
+        });
+        let files = top.as_ref().map_or(0, |(seq, _)| *seq);
+        let last_write = top
+            .and_then(|(_, f)| f.metadata().ok()?.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64);
+        let me = mine.contains(&name);
+        out.push(Peer {
+            me,
+            last_write,
+            files,
+            read: if me { files } else { seen.get(&name).copied().unwrap_or(0).min(files) },
+            waiting: if me { None } else { waiting.get(&name).cloned() },
+            device: name,
+        });
+    }
+    // questo Mac per primo, poi chi ha scritto più di recente
+    out.sort_by_key(|p| (p.device != device, !p.me, std::cmp::Reverse(p.last_write)));
+    out
 }
 
 fn status(state: &AppState) -> CmdResult<Status> {
@@ -1749,10 +1977,27 @@ fn status(state: &AppState) -> CmdResult<Status> {
         let v = state.vault.read();
         (v.id.clone(), v.min_privacy)
     };
-    let dir = crate::vaults::sync_dir(&state.main.lock(), &vault_id);
+    let (dir, device) = {
+        let main = state.main.lock();
+        (crate::vaults::sync_dir(&main, &vault_id), device_id(&main).unwrap_or_default())
+    };
     let available = available(state);
     let db = state.db.lock();
     let conn = db.conn();
+    let peers = match &dir {
+        Some(dir) => {
+            let mut mine: HashSet<String> = state_get(conn, "devices")
+                .map_err(err)?
+                .unwrap_or_default()
+                .split(',')
+                .filter(|d| !d.is_empty())
+                .map(String::from)
+                .collect();
+            mine.insert(device.clone());
+            peers(dir, &mine, &device, &cursors(conn).map_err(err)?)
+        }
+        None => Vec::new(),
+    };
     let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err);
     let devices = dir
         .as_ref()
@@ -1774,6 +2019,7 @@ fn status(state: &AppState) -> CmdResult<Status> {
         pending: count("SELECT COUNT(DISTINCT entity || key) FROM sync_outbox")?,
         conflicts: count("SELECT COUNT(*) FROM sync_conflicts")?,
         error: state_get(conn, "last_error").map_err(err)?.filter(|e| !e.is_empty()),
+        peers,
         journal: read_journal(conn),
     })
 }
@@ -1833,7 +2079,7 @@ pub fn disable_sync(state: State<AppState>) -> CmdResult<Status> {
 #[tauri::command]
 pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || run(&handle)).await.map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || run(&handle, true)).await.map_err(err)?;
     status(&app.state::<AppState>())
 }
 
@@ -2634,5 +2880,84 @@ mod tests {
         for d in [dir, busy, empty] {
             let _ = std::fs::remove_dir_all(d);
         }
+    }
+
+    /// Un giro in cui le modifiche di questo Mac aspettano ancora una pausa.
+    fn quiet_turn(mac: &Mac, dir: &Path) -> Vec<String> {
+        let plan = begin(mac.db.conn(), mac.id, dir, false).unwrap();
+        let batches = read_logs(dir, mac.id, &plan.seen).unwrap();
+        finish(&mac.db, mac.id, dir, &plan, batches, None).unwrap()
+    }
+
+    #[test]
+    fn changes_wait_for_a_pause_and_are_not_covered_by_an_incoming_one() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Piano", None, &[], None).unwrap();
+        a.db.update_meeting(&m.id, None, Some("base"), None, None).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+
+        // b sta scrivendo: finché non si ferma non parte nessun file
+        b.db.update_meeting(&m.id, None, Some("note di b, in corso"), None, None).unwrap();
+        quiet_turn(&b, &dir);
+        quiet_turn(&b, &dir);
+        assert!(!dir.join("log/bbb").exists(), "nessun file mentre si scrive");
+        let pending: i64 = b.db.conn().query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| r.get(0)).unwrap();
+        assert!(pending > 0, "la modifica resta annotata");
+
+        // intanto a cambia la stessa nota: b scrive la sua prima di applicare quella di a
+        a.db.update_meeting(&m.id, None, Some("note di a"), None, None).unwrap();
+        a.sync(&dir);
+        std::thread::sleep(Duration::from_millis(5));
+        quiet_turn(&b, &dir);
+        assert!(dir.join("log/bbb/0000000001.jsonl").exists(), "quello che arriva fa partire quello che aspettava");
+        assert_eq!(b.meeting(&m.id).unwrap().notes_md, "note di b, in corso");
+        let kept: String = b.db.conn().query_row("SELECT value FROM sync_conflicts WHERE meeting_id = ?1", [&m.id], |r| r.get(0)).unwrap();
+        assert_eq!(kept, "note di a", "la versione di a non si perde");
+        a.sync(&dir);
+        assert_eq!(a.meeting(&m.id).unwrap().notes_md, "note di b, in corso");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn changes_leave_after_a_pause_or_after_waiting_too_long() {
+        let s = Duration::from_secs;
+        assert!(!wait_over(s(10), s(10)), "si sta ancora scrivendo");
+        assert!(wait_over(QUIET, s(40)), "ci si è fermati");
+        assert!(!wait_over(s(1), MAX_WAIT - s(1)));
+        assert!(wait_over(s(1), MAX_WAIT), "si scrive senza sosta: parte lo stesso");
+    }
+
+    #[test]
+    fn the_status_says_which_file_of_which_mac_is_awaited() {
+        let dir = folder();
+        // nomi solo di questo test: l'attesa si tiene per dispositivo
+        let a = Mac::new("attesa-a", &dir);
+        a.db.create_meeting("Uno", None, &[], None).unwrap();
+        a.sync(&dir);
+        a.db.create_meeting("Due", None, &[], None).unwrap();
+        a.sync(&dir);
+        let one = dir.join("log/attesa-a/0000000001.jsonl");
+        let held = dir.join("trattenuto");
+        std::fs::rename(&one, &held).unwrap();
+
+        let b = Mac::new("attesa-b", &dir);
+        b.sync(&dir);
+        let mine: HashSet<String> = ["attesa-b".to_string()].into();
+        let list = peers(&dir, &mine, "attesa-b", &cursors(b.db.conn()).unwrap());
+        assert_eq!(list.len(), 1, "b non ha ancora scritto niente");
+        let p = &list[0];
+        assert_eq!((p.device.as_str(), p.me, p.files, p.read), ("attesa-a", false, 2, 0));
+        assert!(p.last_write.is_some());
+        let w = p.waiting.as_ref().expect("si aspetta il primo file");
+        assert_eq!((w.seq, w.why.as_str()), (1, "manca"));
+
+        std::fs::rename(&held, &one).unwrap();
+        b.sync(&dir);
+        let list = peers(&dir, &mine, "attesa-b", &cursors(b.db.conn()).unwrap());
+        assert_eq!((list[0].read, list[0].waiting.is_none()), (2, true));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

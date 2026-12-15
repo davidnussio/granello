@@ -204,6 +204,7 @@ let sync = {
   pending: 0,
   conflicts: 0,
   error: null,
+  peers: [] as unknown[],
   journal: [] as unknown[],
 };
 // ?sync: un sync già attivo, con qualche operazione nel registro
@@ -218,6 +219,17 @@ if (params.has("sync")) {
     dir: "/Users/esempio/Library/Mobile Documents/com~apple~CloudDocs/Granello",
     lastSync: now,
     devices: 2,
+    peers: [
+      { device: "9e3fa293a425", me: true, lastWrite: at(2), files: 130, read: 130, waiting: null },
+      {
+        device: "25a1f08b2f17",
+        me: false,
+        lastWrite: at(60 * 26),
+        files: 3261,
+        read: 3258,
+        waiting: params.get("sync") === "attesa" ? { seq: 3259, why: "manca", since: at(95) } : null,
+      },
+    ],
     journal: [
       {
         at: at(0),

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { dayLabel, time } from "../format";
 import { t } from "../i18n";
-import type { SyncEvent, SyncStatus } from "../types";
+import type { SyncEvent, SyncPeer, SyncStatus } from "../types";
 
 interface Props {
   /** Il vault aperto: cambiando vault cambia anche il sync che si mostra. */
@@ -71,7 +71,9 @@ export default function SyncSettings({ vaultId, toast }: Props) {
           <p className="small">
             {[
               status.lastSync
-                ? t("Ultimo sync: {when}", { when: `${dayLabel(status.lastSync)} ${time(status.lastSync)}` })
+                ? t("Cartella controllata: {when}", {
+                    when: `${dayLabel(status.lastSync)} ${time(status.lastSync)}`,
+                  })
                 : t("Non ancora sincronizzato"),
               t("Dispositivi: {n}", { n: status.devices }),
               status.pending > 0 ? t("Modifiche da inviare: {n}", { n: status.pending }) : "",
@@ -81,6 +83,7 @@ export default function SyncSettings({ vaultId, toast }: Props) {
               .join(" · ")}
           </p>
           {status.error && <p className="warn small">{status.error}</p>}
+          {status.peers.length > 0 && <Peers peers={status.peers} />}
           <div className="row gap">
             <button className="btn small" disabled={busy} onClick={() => run(api.syncNow)}>
               {busy ? t("Sincronizzo…") : t("Sincronizza ora")}
@@ -116,6 +119,47 @@ export default function SyncSettings({ vaultId, toast }: Props) {
       )}
       <SyncHelp />
     </section>
+  );
+}
+
+const when = (at: number) => `${dayLabel(at)} ${time(at)}`;
+
+/**
+ * Ogni Mac che scrive nella cartella: quando ha scritto l'ultima volta e se c'è un suo file che
+ * non arriva. «Cartella controllata» dice solo che questo Mac ha guardato: è qui che si vede se
+ * l'altro ha mandato qualcosa.
+ */
+function Peers({ peers }: { peers: SyncPeer[] }) {
+  return (
+    <ul className="sync-peers small">
+      {peers.map((p) => (
+        <li key={p.device}>
+          <span className="sync-peer-name">
+            {p.me ? t("Questo Mac") : t("Altro Mac ({id})", { id: p.device })}
+          </span>
+          <span className="muted">
+            {[
+              p.lastWrite
+                ? t("ultima scrittura: {when}", { when: when(p.lastWrite) })
+                : t("non ha ancora scritto"),
+              !p.me && p.read < p.files
+                ? t("letti {read} file su {files}", { read: p.read, files: p.files })
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {p.waiting && (
+            <span className="warn sync-peer-wait">
+              {t(
+                "Il file {n} non arriva da {when} ({why}). Controlla che iCloud Drive abbia finito di caricare sull'altro Mac e di scaricare su questo.",
+                { n: p.waiting.seq, when: when(p.waiting.since), why: p.waiting.why },
+              )}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -235,6 +279,11 @@ function SyncHelp() {
       <p>
         {t(
           "Si sincronizza solo il vault aperto, non tutti. La cartella non è un vault: il vault resta dov'è, e nella cartella ogni Mac scrive le sue modifiche, che gli altri leggono e applicano. Per ogni campo vince la modifica più recente; se la stessa nota cambia su due Mac insieme, la versione rimasta indietro viene tenuta da parte.",
+        )}
+      </p>
+      <p>
+        {t(
+          "Le modifiche partono quando smetti di scrivere per mezzo minuto, al più tardi dopo due minuti, e quando chiudi Granello; «Sincronizza ora» le manda subito. Poi è il servizio della cartella (iCloud Drive) a portarle all'altro Mac, con i suoi tempi.",
         )}
       </p>
       <ul>
