@@ -901,6 +901,11 @@ fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result
         // un log che ricomincia (la cartella svuotata e il sync acceso di nuovo): si rilegge
         // da capo, è sicuro
         let first = if seqs.last().is_some_and(|top| *top < read) { 1 } else { read + 1 };
+        // tutti i file ancora da scaricare si chiedono subito, non uno per giro: iCloud li
+        // porta insieme e la lettura qui sotto non aspetta un file alla volta
+        for path in to_fetch(&entry.path(), first) {
+            request_download(&path);
+        }
         let mut next = first;
         // perché ci si ferma prima dell'ultimo file, se ci si ferma
         let mut why: Option<String> = None;
@@ -943,6 +948,37 @@ fn read_logs(dir: &Path, device: &str, cursors: &HashMap<String, u64>) -> Result
         waiting_set(&name, why.map(|why| (next, why)));
     }
     Ok(out)
+}
+
+/// I file del log da `first` in poi che iCloud non ha ancora scaricato: quelli di cui c'è solo
+/// il segnaposto (`.0000000012.jsonl.icloud`) e quelli con il nome vero ma senza contenuto sul
+/// disco. Ritorna il percorso con il nome vero, che è quello che iCloud vuole.
+fn to_fetch(folder: &Path, first: u64) -> Vec<PathBuf> {
+    let Ok(files) = std::fs::read_dir(folder) else { return Vec::new() };
+    let mut out: Vec<(u64, PathBuf)> = files
+        .filter_map(|f| {
+            let f = f.ok()?;
+            let name = f.file_name().to_str()?.to_string();
+            let seq = log_seq(&name).filter(|seq| *seq >= first)?;
+            (name.ends_with(".icloud") || dataless(&f)).then(|| (seq, folder.join(format!("{seq:010}.jsonl"))))
+        })
+        .collect();
+    out.sort_unstable();
+    out.into_iter().map(|(_, path)| path).collect()
+}
+
+/// Un file che iCloud elenca con il suo nome ma di cui non tiene il contenuto sul disco.
+#[cfg(target_os = "macos")]
+fn dataless(file: &std::fs::DirEntry) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    // SF_DATALESS, da <sys/stat.h>
+    const DATALESS: u32 = 0x4000_0000;
+    file.metadata().is_ok_and(|m| m.st_flags() & DATALESS != 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn dataless(_file: &std::fs::DirEntry) -> bool {
+    false
 }
 
 /// Un file del log di un altro dispositivo che non si riesce a leggere, e da quando.
@@ -2928,6 +2964,28 @@ mod tests {
         assert!(wait_over(QUIET, s(40)), "ci si è fermati");
         assert!(!wait_over(s(1), MAX_WAIT - s(1)));
         assert!(wait_over(s(1), MAX_WAIT), "si scrive senza sosta: parte lo stesso");
+    }
+
+    #[test]
+    fn every_file_still_to_download_is_asked_for_at_once() {
+        let dir = std::env::temp_dir().join(format!("granello-sync-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let folder = dir.as_path();
+        std::fs::write(folder.join("0000000001.jsonl"), "").unwrap();
+        std::fs::write(folder.join(".0000000002.jsonl.icloud"), "").unwrap();
+        std::fs::write(folder.join("0000000003.jsonl"), "").unwrap();
+        std::fs::write(folder.join(".0000000005.jsonl.icloud"), "").unwrap();
+        std::fs::write(folder.join(".0000000004.jsonl.icloud"), "").unwrap();
+        std::fs::write(folder.join(".0000000006.tmp"), "").unwrap();
+        let names = |first| -> Vec<String> {
+            to_fetch(folder, first).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect()
+        };
+        // i segnaposto, in ordine e con il nome vero; i file già scaricati no
+        assert_eq!(names(1), ["0000000002.jsonl", "0000000004.jsonl", "0000000005.jsonl"]);
+        // quelli già letti non si chiedono
+        assert_eq!(names(5), ["0000000005.jsonl"]);
+        assert!(to_fetch(&folder.join("non-esiste"), 1).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
