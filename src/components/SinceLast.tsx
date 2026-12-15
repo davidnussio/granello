@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { dayLabel } from "../format";
+import { dayLabel, plainItem } from "../format";
 import { t } from "../i18n";
 import { projectBranch } from "../tree";
 import type { Group, LibraryItem, MeetingSummary } from "../types";
@@ -13,14 +13,6 @@ interface Props {
   groups: Group[];
   onOpenMeeting: (id: string) => void;
 }
-
-/** Il testo di un elemento senza la sintassi Markdown: menzioni, date, evidenziatore. */
-const plain = (text: string) =>
-  text
-    .replace(/@\[([^\]]+)\]/g, "@$1")
-    .replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/\*\*|==|`|\*/g, "");
 
 interface Found {
   /** La nota precedente con uno dei gruppi, e il gruppo in comune. */
@@ -109,7 +101,7 @@ export default function SinceLast({ meetingId, when, groups, onOpenMeeting }: Pr
         {i.kind === "decision" ? "✓" : "☐"}
       </span>
       <button className="since-text" onClick={() => onOpenMeeting(i.meetingId)} title={t("Apri la nota")}>
-        {plain(i.text)}
+        {plainItem(i.text)}
       </button>
       {i.meetingId !== last?.id && (
         <span className="muted small since-from">{found.titles.get(i.meetingId)}</span>

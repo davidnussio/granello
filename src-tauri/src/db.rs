@@ -650,6 +650,35 @@ impl Db {
         Ok(())
     }
 
+    /// Quello che serve per collegare le note agli eventi del calendario, dalla più recente.
+    pub fn notes_for_events(&self) -> Result<Vec<crate::home::NoteRef>> {
+        let mut stmt = self.conn.prepare("SELECT id, title, created_at, calendar_event_id FROM meetings ORDER BY created_at DESC")?;
+        let rows = stmt
+            .query_map([], |r| Ok(crate::home::NoteRef { id: r.get(0)?, title: r.get(1)?, created_at: r.get(2)?, event_id: r.get(3)? }))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Spunta un'azione, o la riapre, nella nota dov'è scritta. `false` se non c'è più: il testo
+    /// della nota è cambiato nel frattempo.
+    pub fn set_action_done(&self, item_id: &str, done: bool) -> Result<bool> {
+        let Some(m) = crate::items::meeting_of(item_id).map(|id| self.get_meeting(id)).transpose()?.flatten() else {
+            return Ok(false);
+        };
+        let all = crate::items::of_meeting(&m.id, &m.notes_md, m.enhanced_md.as_deref());
+        let Some(item) = all.iter().find(|i| i.id == item_id) else {
+            return Ok(false);
+        };
+        let change = crate::items::Change { done: Some(done), ..Default::default() };
+        let ai = item.source == crate::items::Source::Ai;
+        let before = if ai { m.enhanced_md.as_deref().unwrap_or_default() } else { m.notes_md.as_str() };
+        let Some(after) = crate::items::update(before, item, &change) else {
+            return Ok(false);
+        };
+        let (notes, enhanced) = if ai { (None, Some(after.as_str())) } else { (Some(after.as_str()), None) };
+        self.update_meeting(&m.id, None, notes, enhanced, None)?;
+        Ok(true)
+    }
+
     /// Decisioni, azioni e citazioni di tutti i meeting, dal più recente, nell'ordine delle note.
     pub fn list_items(&self) -> Result<Vec<crate::items::Item>> {
         let mut stmt = self.conn.prepare("SELECT id, notes_md, enhanced_md FROM meetings ORDER BY created_at DESC")?;
@@ -1745,7 +1774,7 @@ impl Db {
         Ok(out)
     }
 
-    /// Le chiavi scartate di un tipo («dupe», «group», «hint»).
+    /// Le chiavi scartate di un tipo («dupe», «group», «hint», «event»).
     pub fn list_dismissals(&self, kind: &str) -> Result<Vec<String>> {
         let mut stmt = self.conn.prepare("SELECT substr(id, length(?1) + 2) FROM dismissals WHERE id LIKE ?1 || ':%'")?;
         let rows = stmt.query_map([kind], |r| r.get(0))?;
@@ -2946,6 +2975,26 @@ mod tests {
         let items = db.list_items().unwrap();
         assert_eq!(items.len(), 2);
         assert!(items.iter().all(|i| i.meeting_id == a.id));
+    }
+
+    #[test]
+    fn an_action_is_ticked_in_its_note() {
+        let db = Db::open_in_memory().unwrap();
+        let m = db.create_meeting("Nord", None, &[], None).unwrap();
+        let notes = "- [ ] Avvisare il cliente\n- [ ] Preparare il contratto";
+        db.update_meeting(&m.id, None, Some(notes), Some("- [ ] Prenotare la sala grande"), None).unwrap();
+        let id = |text: &str| db.list_items().unwrap().into_iter().find(|i| i.text == text).unwrap().id;
+
+        assert!(db.set_action_done(&id("Preparare il contratto"), true).unwrap());
+        assert!(db.set_action_done(&id("Prenotare la sala grande"), true).unwrap());
+        let after = db.get_meeting(&m.id).unwrap().unwrap();
+        assert_eq!(after.notes_md, "- [ ] Avvisare il cliente\n- [x] Preparare il contratto");
+        assert_eq!(after.enhanced_md.as_deref(), Some("- [x] Prenotare la sala grande"));
+
+        // si riapre con lo stesso id; un'azione che non c'è più non cambia niente
+        assert!(db.set_action_done(&id("Preparare il contratto"), false).unwrap());
+        assert_eq!(db.get_meeting(&m.id).unwrap().unwrap().notes_md, notes);
+        assert!(!db.set_action_done(&format!("{}.00000000", m.id), true).unwrap());
     }
 
     #[test]

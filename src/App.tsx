@@ -46,6 +46,8 @@ export default function App() {
   // tutti i meeting (le sezioni della barra laterale) e, a parte, i risultati della ricerca:
   // con un elenco solo, una risposta di ricerca in ritardo prendeva il posto di quello intero
   const [meetings, setMeetings] = useState<MeetingSummary[]>([]);
+  /** L'elenco è arrivato: prima di allora «nessuna nota» non vuol dire che non ce ne siano. */
+  const [listed, setListed] = useState(false);
   const [results, setResults] = useState<MeetingSummary[]>([]);
   /** Numero dell'ultima ricerca partita: le risposte di quelle prima si scartano. */
   const searchSeq = useRef(0);
@@ -162,7 +164,10 @@ export default function App() {
   const refreshList = useCallback(() => {
     api
       .listMeetings()
-      .then(setMeetings)
+      .then((list) => {
+        setMeetings(list);
+        setListed(true);
+      })
       .catch((e) => toast(errorText(e)));
   }, [toast]);
 
@@ -447,6 +452,8 @@ export default function App() {
           <Home
             events={events}
             calendars={calendars}
+            meetings={listed ? meetings : null}
+            rec={rec}
             onToggleCalendar={toggleCalendar}
             setup={setup}
             demo={demo}
@@ -454,7 +461,10 @@ export default function App() {
             onHideDemo={hideDemo}
             onNew={newMeeting}
             onOpenEvent={openEvent}
-            onRefresh={() => refreshEvents(true)}
+            onOpenMeeting={(id) => setView({ kind: "meeting", id })}
+            onRefresh={refreshEvents}
+            onChanged={refreshMeetings}
+            onError={toast}
             onOpenSettings={() => setView({ kind: "settings" })}
           />
         )}

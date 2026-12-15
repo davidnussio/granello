@@ -170,6 +170,8 @@ export const api = {
     invoke<void>("tag_meetings", { ids, add, remove }),
   /** Decisioni, azioni e citazioni di tutti i meeting, lette dalle note. */
   listItems: () => invoke<LibraryItem[]>("list_items"),
+  /** Spunta un'azione nella nota dov'è scritta, o la riapre. */
+  setActionDone: (id: string, done: boolean) => invoke<void>("set_action_done", { id, done }),
   listTags: () => invoke<TagCount[]>("list_tags"),
   listPeople: () => invoke<Person[]>("list_people"),
   listGroups: () => invoke<Group[]>("list_groups"),

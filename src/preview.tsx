@@ -3,7 +3,8 @@
 // src-tauri/src/preview.rs). Serve per provare le modifiche all'interfaccia e per le
 // schermate della vetrina. Non entra nella build dell'app.
 //
-// Parametri: ?lang=it|en, ?rec (il primo meeting è in registrazione)
+// Parametri: ?lang=it|en, ?rec (il primo meeting è in registrazione), ?moment=before|series|none|
+// live|after (la scheda «Adesso» della Home in quel momento della giornata)
 import { mockConvertFileSrc, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 
@@ -88,7 +89,7 @@ if (whisperModels.length) data.settings.whisperModel = whisperModels[0].name;
 // per le schermate gli eventi sono domani: la Home li mostra a qualunque ora si scatti
 const hour = (h: number) => {
   const d = new Date();
-  if (params.has("shots")) d.setDate(d.getDate() + 1);
+  if (params.has("shots") || params.has("moment")) d.setDate(d.getDate() + 1);
   d.setHours(h, 0, 0, 0);
   return d.getTime();
 };
@@ -102,6 +103,54 @@ const events =
         { title: "Quote review", attendees: ["Giulia Ferri", "Marco Bianchi"], h: 15 },
         { title: "Weekly sync", attendees: ["Elena Rossi"], h: 17 },
       ];
+
+// ?moment: una riunione vicina, in corso o appena finita, e una serie quotidiana senza note
+const moment = params.get("moment");
+const dismissed = new Set<string>();
+// le azioni di Elena compaiono nella Home come «Per te»
+if (moment) data.settings.userName = "Elena Rossi";
+const noteById = (id: string) =>
+  (data.meetings as { id: string; title: string; createdAt: number }[]).find((m) => m.id === id)!;
+function momentEvents() {
+  if (!moment) return [];
+  const it = lang === "it";
+  const minute = 60_000;
+  const now = Math.floor(Date.now() / minute) * minute;
+  const [start, length] = { live: [-12, 60], after: [-64, 60] }[moment] ?? [30, 60];
+  const [title, from, reason] = {
+    series: [noteById("demo-one-on-one").title, "demo-one-on-one", "series"],
+    none: [it ? "Assemblea di quartiere" : "Neighbourhood assembly", null, null],
+  }[moment] ?? [it ? "Firma con Nord" : "Signing with Nord", "demo-rinnovo", "word"];
+  const related = from && moment !== "after" ? noteById(from) : null;
+  const base = { attendees: [] as string[], location: null, calendarId: "lavoro", meetingId: null };
+  return [
+    {
+      ...base,
+      id: "momento",
+      title,
+      start: now + start * minute,
+      end: now + (start + length) * minute,
+      meetingId: moment === "after" ? "demo-chiusura" : null,
+      related: related &&
+        !dismissed.has("momento") && {
+          meetingId: related.id,
+          title: related.title,
+          createdAt: related.createdAt,
+          reason,
+          word: reason === "word" ? "Nord" : null,
+          dismissKey: "momento",
+        },
+    },
+    ...[1, 2, 3, 4].map((n) => ({
+      ...base,
+      id: `standup-${n}`,
+      title: it ? "Standup del team" : "Team standup",
+      start: new Date(new Date(now + n * 86_400_000).setHours(9, 0, 0, 0)).getTime(),
+      end: new Date(new Date(now + n * 86_400_000).setHours(9, 15, 0, 0)).getTime(),
+      quiet: true,
+    })),
+  ];
+}
 
 // registrazioni inventate (senza audio vero) per i primi due meeting: tre e una
 const titled = data.meetings as { id: string; title: string; createdAt: number }[];
@@ -639,6 +688,10 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     return m;
   },
   list_items: () => data.items,
+  set_action_done: (a) => {
+    data.items = (data.items as { id: string }[]).map((i) => (i.id === a.id ? { ...i, done: a.done } : i));
+    return null;
+  },
   print_window: () => window.print(),
   // l'unica scrittura che l'anteprima esegue davvero: serve a provare i tag su più meeting
   tag_meetings: (a) => {
@@ -780,7 +833,10 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   request_contacts_access: () => (contactsAccess = "authorized"),
   export_people: () => null,
   list_dismissals: () => [],
-  dismiss: () => null,
+  dismiss: (a) => {
+    for (const k of a.keys as string[]) dismissed.add(k);
+    return null;
+  },
   pick_vcard: () =>
     [
       ["Francesca Neri", "francesca.neri@example.ch"],
@@ -1140,16 +1196,21 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
       calendars: [
         { id: "lavoro", name: lang === "it" ? "Lavoro" : "Work", enabled: true, shown, error: null },
       ],
-      events: (shown ? events : []).map((e, i) => ({
-        id: `evento-${i}`,
-        title: e.title,
-        start: hour(e.h),
-        end: hour(e.h + 1),
-        attendees: e.attendees,
-        location: null,
-        meetingId: null,
-        calendarId: "lavoro",
-      })),
+      events: shown
+        ? [
+            ...momentEvents(),
+            ...events.map((e, i) => ({
+              id: `evento-${i}`,
+              title: e.title,
+              start: hour(e.h),
+              end: hour(e.h + 1),
+              attendees: e.attendees,
+              location: null,
+              meetingId: null,
+              calendarId: "lavoro",
+            })),
+          ].toSorted((a, b) => a.start - b.start)
+        : [],
     };
   },
 };

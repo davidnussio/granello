@@ -675,40 +675,262 @@ h3 {
 }
 
 /* ---------- home ---------- */
-.event-day h4 {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 18px 0 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+.home .page-title {
+  margin-bottom: 22px;
 }
-.event-card {
+/* con le azioni aperte la home usa due colonne; se non c'è posto, le azioni vanno sotto l'agenda */
+.page.home {
+  container: home / inline-size;
+}
+.page.home.wide {
+  max-width: 1280px;
+}
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+}
+.home-actions h3 {
+  margin: 0;
+}
+.home-actions h4 {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 14px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  margin-bottom: 8px;
+  align-items: baseline;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-size: 13px;
+  font-weight: 600;
 }
-.event-card.live {
+.home-actions h4 .muted {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+}
+.home-actions .now-actions-list {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.home-actions .now-actions-list label span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.now-link.now-from {
+  display: block;
+  max-width: calc(100% - 23px);
+  margin: -2px 0 4px 23px;
+  font-size: 12px;
+  color: var(--muted);
+}
+@container home (min-width: 760px) {
+  .wide .home-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 340px);
+    gap: 36px;
+  }
+  .home-actions {
+    padding-left: 28px;
+    border-left: 1px solid var(--line);
+  }
+}
+.home-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: -14px 0 28px;
+}
+.home-intro p {
+  margin: 0;
+}
+/* un testo che si può premere, senza l'aspetto di un pulsante */
+.now-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.now-link:hover,
+.now-link.now-from:hover {
+  color: var(--accent);
+}
+.now-card {
+  margin-bottom: 34px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.now-card.live {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.event-time {
-  min-width: 110px;
-  flex: none;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
+.now-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
 }
-.event-body {
+.now-body {
   flex: 1;
   min-width: 0;
 }
-.event-title {
-  font-weight: 550;
+.now-when {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.now-when .muted {
+  font-weight: 400;
+}
+.now-card h2 {
+  margin: 4px 0 0;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.now-sub {
+  margin: 6px 0 0;
+}
+.now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.now-related {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.now-related-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.now-fold {
+  flex: none;
+  font-weight: 600;
+}
+.now-note {
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+}
+.now-fold + .now-note {
+  font-weight: 400;
+}
+.now-why {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.now-unlink {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.now-actions-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.now-actions-list label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.now-actions-list input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+  transform: translateY(2px);
+}
+.now-actions-list .done span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.now-more {
+  margin: 6px 0 0 23px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.agenda-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.agenda-head h3 {
+  flex: none;
+  margin: 0;
+}
+.agenda-head .calendar-toggles {
+  flex: 1;
+  margin: 0;
+}
+.agenda-day h4 {
+  margin: 16px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.agenda-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+}
+.agenda-time {
+  flex: none;
+  min-width: 112px;
+  margin-right: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-title {
+  min-width: 0;
+  font-weight: 500;
+}
+.agenda-row .btn {
+  margin-left: auto;
+  padding: 2px 9px;
+  font-size: 12px;
+  opacity: 0;
+}
+.agenda-row:hover .btn,
+.agenda-row .btn:focus-visible {
+  opacity: 1;
+}
+/* una serie dove di solito non si prendono note */
+.agenda-row.quiet {
+  min-height: 28px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.agenda-row.quiet .agenda-title {
+  font-weight: 400;
+}
+.agenda-row.quiet .btn {
+  padding-block: 0;
+}
+.agenda-all {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--muted);
 }
 .event-calendar {
   margin-left: 8px;

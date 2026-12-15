@@ -503,6 +503,19 @@ pub fn list_items(state: State<AppState>) -> CmdResult<Vec<crate::items::Item>> 
     state.db.lock().list_items().map_err(err)
 }
 
+/// Spunta un'azione nella nota dov'è scritta, o la riapre.
+#[tauri::command]
+pub fn set_action_done(state: State<AppState>, id: String, done: bool) -> CmdResult<()> {
+    if state.db.lock().set_action_done(&id, done).map_err(err)? {
+        return Ok(());
+    }
+    Err(tr(
+        "L'azione non c'è più: il testo della nota è cambiato. Apri la nota per vederla com'è adesso.",
+        "The action is no longer there: the note's text has changed. Open the note to see it as it is now.",
+    )
+    .into())
+}
+
 #[tauri::command]
 pub fn list_tags(state: State<AppState>) -> CmdResult<Vec<TagCount>> {
     state.db.lock().all_tags().map_err(err)
@@ -605,7 +618,7 @@ pub async fn request_contacts_access() -> CmdResult<contacts::Access> {
 }
 
 /// Fa scegliere un file vCard e ne legge le persone, senza aggiungerle: le sceglie l'utente.
-/// Le proposte scartate di un tipo («dupe», «group», «hint»).
+/// Le proposte scartate di un tipo («dupe», «group», «hint», «event»).
 #[tauri::command]
 pub fn list_dismissals(state: State<AppState>, kind: String) -> CmdResult<Vec<String>> {
     state.db.lock().list_dismissals(&kind).map_err(err)
@@ -2689,7 +2702,17 @@ pub async fn upcoming_events(state: State<'_, AppState>, force: Option<bool>) ->
             error: f.last_error.clone().filter(|_| f.enabled && !hidden.contains(&f.id)),
         })
         .collect();
-    Ok(CalendarOverview { calendars, events: current_events(&state).await })
+    // gli eventi passati servono a capire in quali serie si prendono note; una lettura sola del calendario
+    let now = chrono::Utc::now();
+    let all = state.calendar.lock().await.events_between(
+        now - chrono::Duration::days(crate::home::HISTORY_DAYS),
+        now + chrono::Duration::days(7),
+        &hidden,
+    );
+    let db = state.db.lock();
+    let notes = db.notes_for_events().map_err(err)?;
+    let dismissed = db.list_dismissals(crate::home::DISMISSAL).map_err(err)?.into_iter().collect();
+    Ok(CalendarOverview { calendars, events: crate::home::prepare(all, &notes, &dismissed, now.timestamp_millis()) })
 }
 
 #[cfg(test)]

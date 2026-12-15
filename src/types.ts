@@ -419,6 +419,22 @@ export interface CalendarEvent {
   location: string | null;
   meetingId: string | null;
   calendarId: string;
+  /** Di una serie dove di solito non si prendono note: la home lo mostra in piccolo. */
+  quiet?: boolean;
+  /** La nota da rileggere prima di questo evento. Solo per quelli in corso o vicini. */
+  related?: RelatedNote | null;
+}
+
+/** Una nota che c'entra con un evento, e perché. */
+export interface RelatedNote {
+  meetingId: string;
+  title: string;
+  createdAt: number;
+  reason: "series" | "title" | "word";
+  /** La parola in comune tra i due titoli, solo per `word`. */
+  word: string | null;
+  /** La chiave con cui si scarta il collegamento (tipo `event`). */
+  dismissKey: string;
 }
 
 /** Un gruppo da proporre: persone che si ritrovano spesso, o gli invitati di un evento ricorrente. */

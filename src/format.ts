@@ -76,6 +76,15 @@ export function longWhen(ts: number): string {
   return `${(d.getFullYear() === new Date().getFullYear() ? f.long : f.longYear).format(d)}, ${time(ts)}`;
 }
 
+/** Il giorno per intero, con l'iniziale maiuscola: «Martedì 15 dicembre». */
+export function longDay(ts: number): string {
+  const s = fmt().day.format(new Date(ts));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Il giorno dentro una frase, con le maiuscole della lingua: «martedì 22 dicembre». */
+export const dayInText = (ts: number) => fmt().day.format(new Date(ts));
+
 /** true se i due istanti cadono nello stesso giorno, nell'ora di questo Mac. */
 export function sameDay(a: number, b: number): boolean {
   return startOfDay(a) === startOfDay(b);
@@ -92,8 +101,7 @@ export function dayLabel(ts: number): string {
   if (diff === 0) return t("Oggi");
   if (diff === 1) return t("Ieri");
   if (diff === -1) return t("Domani");
-  const s = fmt().day.format(new Date(ts));
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  return longDay(ts);
 }
 
 /**
@@ -145,3 +153,11 @@ export function sizeLabel(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+/** Il testo di un elemento (decisione, azione) senza la sintassi Markdown: menzioni, date, evidenziatore. */
+export const plainItem = (text: string) =>
+  text
+    .replace(/@\[([^\]]+)\]/g, "@$1")
+    .replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|==|`|\*/g, "");

@@ -15,6 +15,7 @@ mod db;
 mod decode;
 mod demo;
 mod gladia;
+mod home;
 mod keep;
 mod llm;
 mod mcp;
@@ -137,6 +138,7 @@ pub fn run() {
             commands::tag_meetings,
             commands::print_window,
             commands::list_items,
+            commands::set_action_done,
             commands::demo_status,
             commands::load_demo,
             commands::remove_demo,

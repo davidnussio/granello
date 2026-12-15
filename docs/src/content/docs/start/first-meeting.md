@@ -9,11 +9,28 @@ The Home screen shows what is still missing after the first launch. There are th
 
 1. **Local transcription**: download a whisper model. `large-v3-turbo-q5_0` (547 MB) is the recommended one on Apple Silicon; `base` is enough for a quick try.
 2. **AI models**: paste the API key of your provider, or add a local provider. The key goes to the macOS Keychain. See [local models](/privacy/local-models/) to keep everything on your Mac.
-3. **Calendar** (optional): add a calendar by pasting its secret iCal address. Upcoming events then appear on the Home screen, with one click to open their notes. Each calendar is set up once; with several [vaults](/reference/data/#vaults), each one shows the calendars you choose for it.
+3. **Calendar** (optional): add a calendar by pasting its secret iCal address. Upcoming events then appear on the [Home screen](#the-home-screen), with one click to open their notes. Each calendar is set up once; with several [vaults](/reference/data/#vaults), each one shows the calendars you choose for it.
 
 To look around first, **Load sample data** on the Home screen fills the app with 51 made-up notes. They are removed with one click and never touch your own notes. If you don't need the card, close it with the ×: the sample data stays in Settings → Data and privacy.
 
-![The Home screen with the upcoming calendar events](../../../assets/shots/en/home.webp)
+## The Home screen
+
+The card at the top shows one thing, the one you need right now:
+
+- **Before and during a meeting**: the event, the note worth rereading and its open actions, which you can tick there. Next to the note you read why it was picked: the last one of the same series, one with the same title, or a recent one about the same thing. If it is a wrong link, **Not related** removes it.
+- **Right after a meeting**: **Generate AI notes**, if they are not there yet.
+- **The rest of the time**: the last note you changed, to pick up where you left off.
+
+Below is the **Schedule**. A recurring event where you usually don't take notes shrinks to a small line, so the others stand out.
+
+On the right, or below the schedule in a narrow window, are the **Open actions** of the last 30 days, which you can tick there:
+
+- **For you**: the ones that start with your name, for example `@[Elena Rossi]: send the contract`. This needs your name in **Settings**, under **Your name**.
+- Then the ones from the last three notes that have any. Click a title to open the note.
+
+All this is worked out on your Mac from the calendar and the text of your notes.
+
+![The Home screen: the card for a meeting about to start, with the open actions of the related note, the schedule below and the open actions of the latest notes on the right](../../../assets/shots/en/home.webp)
 
 ## Record
 

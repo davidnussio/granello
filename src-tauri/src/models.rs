@@ -802,6 +802,34 @@ pub struct CalendarEvent {
     pub meeting_id: Option<String>,
     /// Il calendario da cui arriva l'evento.
     pub calendar_id: String,
+    /// Di una serie dove di solito non si prendono note: la home lo mostra in piccolo.
+    #[serde(default)]
+    pub quiet: bool,
+    /// La nota da rileggere prima di questo evento. Solo per quelli in corso o vicini.
+    #[serde(default)]
+    pub related: Option<RelatedNote>,
+}
+
+/// Una nota che c'entra con un evento, e perché.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelatedNote {
+    pub meeting_id: String,
+    pub title: String,
+    pub created_at: i64,
+    pub reason: RelatedReason,
+    /// La parola in comune tra i due titoli, com'è scritta nell'evento. Solo per `Word`.
+    pub word: Option<String>,
+    /// La chiave con cui si scarta il collegamento («Non c'entra», tipo `event`).
+    pub dismiss_key: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RelatedReason {
+    Series,
+    Title,
+    Word,
 }
 
 /// Stato di un calendario per la home: senza l'indirizzo, che è un segreto.

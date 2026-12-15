@@ -1,17 +1,32 @@
-import type { CalendarEvent, CalendarInfo } from "../types";
-import DemoButton, { type Demo } from "./DemoData";
+import { useEffect, useState } from "react";
+import type { CalendarEvent, CalendarInfo, MeetingSummary, RecordingStatus } from "../types";
 import type { SetupStatus } from "../App";
-import { groupByDay, time } from "../format";
+import { recentActions, useOpenActions } from "../actions";
+import { api } from "../api";
+import { longDay } from "../format";
 import { t } from "../i18n";
+import { pickMoment } from "../now";
+import Agenda from "./Agenda";
+import DemoButton, { type Demo } from "./DemoData";
+import NowCard from "./NowCard";
+import OpenActions from "./OpenActions";
 
 interface Props {
   events: CalendarEvent[];
   calendars: CalendarInfo[];
+  /** Tutte le note del vault aperto; `null` finché non sono arrivate. */
+  meetings: MeetingSummary[] | null;
+  rec: RecordingStatus;
   /** Mostra o nasconde un calendario nel vault aperto. */
   onToggleCalendar: (id: string, shown: boolean) => void;
   onNew: () => void;
   onOpenEvent: (e: CalendarEvent) => void;
-  onRefresh: () => void;
+  onOpenMeeting: (id: string) => void;
+  /** Rilegge gli eventi; `true` scarica di nuovo i calendari. */
+  onRefresh: (force: boolean) => void;
+  /** Una nota è cambiata dalla home. */
+  onChanged: () => void;
+  onError: (text: string) => void;
   setup: SetupStatus | null;
   demo: Demo;
   /** La scheda dei dati di esempio è stata chiusa. */
@@ -20,44 +35,73 @@ interface Props {
   onOpenSettings: () => void;
 }
 
+/** Con meno note di così la home spiega ancora come si comincia. */
+const NEWCOMER = 3;
+
+/** L'ora, aggiornata da sola: la home cambia con il momento della giornata. */
+function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(iv);
+  }, []);
+  return now;
+}
+
+function useUserName(): string {
+  const [name, setName] = useState("");
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => setName(s.userName ?? ""))
+      .catch(() => {});
+  }, []);
+  return name;
+}
+
 export default function Home({
   events,
   calendars,
+  meetings,
+  rec,
   onToggleCalendar,
   onNew,
   onOpenEvent,
+  onOpenMeeting,
   onRefresh,
+  onChanged,
+  onError,
   setup,
   demo,
   demoHidden,
   onHideDemo,
   onOpenSettings,
 }: Props) {
-  const now = Date.now();
-  const upcoming = events.filter((e) => e.end > now);
-  // un calendario spento nelle impostazioni non c'è in nessun vault; gli altri si scelgono qui
-  const usable = calendars.filter((c) => c.enabled);
-  const active = usable.filter((c) => c.shown);
-  // da quale calendario arriva un evento interessa solo se ce n'è più di uno attivo
-  const calendarName = (id: string) =>
-    active.length > 1 ? calendars.find((c) => c.id === id)?.name : undefined;
+  const now = useNow();
+  const moment = meetings && pickMoment(events, meetings, rec, now);
+  const shownId = moment?.kind === "before" || moment?.kind === "live" ? moment.event.id : null;
+  const relatedId =
+    moment?.kind === "before" || moment?.kind === "live" ? (moment.event.related?.meetingId ?? null) : null;
+  const { actions, tick } = useOpenActions(meetings, onChanged, onError);
+  const userName = useUserName();
+  const found = recentActions(actions, meetings ?? [], userName, relatedId, now);
+  const aside = found.mine.length > 0 || found.notes.length > 0;
 
   return (
-    <div className="page">
-      <h1 className="page-title">{t("Ciao 👋")}</h1>
-      <p className="muted">
-        {t(
-          "Apri un evento dal calendario o crea una nota nuova. Scrivi quello che ti sembra importante: Granello trascrive in locale e alla fine l'AI arricchisce le tue note con la trascrizione.",
-        )}
-      </p>
-      <div className="row gap" style={{ margin: "20px 0 32px" }}>
-        <button className="btn primary" onClick={onNew}>
-          {t("+ Nuova nota")}
-        </button>
-        <button className="btn" onClick={onRefresh}>
-          {t("↻ Aggiorna calendario")}
-        </button>
-      </div>
+    <div className={"page home" + (aside ? " wide" : "")}>
+      <h1 className="page-title">{longDay(now)}</h1>
+      {meetings && meetings.length < NEWCOMER && (
+        <div className="home-intro">
+          <p className="muted">
+            {t(
+              "Apri un evento dal calendario o crea una nota nuova. Scrivi quello che ti sembra importante: Granello trascrive in locale e alla fine l'AI arricchisce le tue note con la trascrizione.",
+            )}
+          </p>
+          <button className="btn" onClick={onNew}>
+            {t("+ Nuova nota")}
+          </button>
+        </div>
+      )}
 
       {setup && (!setup.hasKey || !setup.hasModel) && (
         <section className="card setup">
@@ -92,103 +136,62 @@ export default function Home({
         </section>
       )}
 
-      {!demoHidden && (
-        <section className="card demo-card">
-          <div>
-            <h3>{demo.count ? t("Stai vedendo i dati di esempio") : t("Vuoi vedere cosa sa fare?")}</h3>
-            <p className="muted small">
-              {demo.count
-                ? t(
-                    "{n} note inventate, con trascrizioni e progetti. Quando hai finito di esplorare puoi toglierle: le tue note restano.",
-                    { n: demo.count },
-                  )
-                : t(
-                    "Carica qualche nota inventata ma realistica: tutti i blocchi dell'editor, trascrizioni, note AI e progetti nella Libreria. Si tolgono con un clic.",
-                  )}
-            </p>
-          </div>
-          <DemoButton demo={demo} primary={demo.count === 0} />
-          <button
-            className="demo-close"
-            onClick={onHideDemo}
-            aria-label={t("Chiudi")}
-            title={t("Chiudi: i dati di esempio restano in Impostazioni → Dati e privacy")}
-          >
-            ×
-          </button>
-        </section>
-      )}
+      <div className="home-columns">
+        <div className="home-day">
+          {moment && (
+            <NowCard
+              moment={moment}
+              now={now}
+              canEnhance={!!setup?.hasKey}
+              actions={actions}
+              onTick={tick}
+              onOpenEvent={onOpenEvent}
+              onOpenMeeting={onOpenMeeting}
+              onChanged={onChanged}
+              onUnlinked={() => onRefresh(false)}
+              onError={onError}
+            />
+          )}
 
-      <h3>{t("Prossimi eventi")}</h3>
-      {usable.length > 0 && (
-        <div className="calendar-toggles" role="group" aria-label={t("Calendari")}>
-          {usable.map((c) => (
-            <button
-              key={c.id}
-              className={"chip calendar-toggle" + (c.shown ? " on" : "") + (c.error ? " failed" : "")}
-              aria-pressed={c.shown}
-              onClick={() => onToggleCalendar(c.id, !c.shown)}
-              title={
-                c.error
-                  ? t("Aggiornamento non riuscito: {error}", { error: c.error })
-                  : c.shown
-                    ? t("Nascondi gli eventi di questo calendario in questo vault")
-                    : t("Mostra gli eventi di questo calendario in questo vault")
-              }
-            >
-              <span className="calendar-dot" />
-              {c.name}
-              {c.error && " ⚠"}
-            </button>
-          ))}
-        </div>
-      )}
-      {upcoming.length === 0 && (
-        <p className="muted small">
-          {calendars.length === 0
-            ? t(
-                "Nessun evento. Aggiungi l'URL iCal del tuo calendario nelle Impostazioni per vedere qui i tuoi eventi.",
-              )
-            : usable.length === 0
-              ? t("Tutti i calendari sono disattivati.")
-              : active.length === 0
-                ? t("Questo vault non mostra nessun calendario: sceglili qui sopra.")
-                : t("Nessun evento nei prossimi giorni.")}
-        </p>
-      )}
-      {groupByDay(upcoming, (e) => e.start).map(([day, items]) => (
-        <section key={day} className="event-day">
-          <h4>{day}</h4>
-          {items.map((e) => {
-            const live = e.start <= now && e.end > now;
-            return (
-              <div key={e.id} className={"event-card" + (live ? " live" : "")}>
-                <div className="event-time">
-                  {time(e.start)}
-                  <span className="muted"> – {time(e.end)}</span>
-                </div>
-                <div className="event-body">
-                  <div className="event-title">
-                    {e.title}
-                    {calendarName(e.calendarId) && (
-                      <span className="chip tiny event-calendar">{calendarName(e.calendarId)}</span>
-                    )}
-                  </div>
-                  {e.attendees.length > 0 && (
-                    <div className="muted small ellipsis">
-                      {e.attendees.slice(0, 5).join(", ")}
-                      {e.attendees.length > 5 ? ` +${e.attendees.length - 5}` : ""}
-                    </div>
-                  )}
-                </div>
-                <button className={"btn small" + (live ? " primary" : "")} onClick={() => onOpenEvent(e)}>
-                  {e.meetingId ? t("Apri note") : t("Prendi note")}
-                </button>
+          {!demoHidden && (
+            <section className="card demo-card">
+              <div>
+                <h3>{demo.count ? t("Stai vedendo i dati di esempio") : t("Vuoi vedere cosa sa fare?")}</h3>
+                <p className="muted small">
+                  {demo.count
+                    ? t(
+                        "{n} note inventate, con trascrizioni e progetti. Quando hai finito di esplorare puoi toglierle: le tue note restano.",
+                        { n: demo.count },
+                      )
+                    : t(
+                        "Carica qualche nota inventata ma realistica: tutti i blocchi dell'editor, trascrizioni, note AI e progetti nella Libreria. Si tolgono con un clic.",
+                      )}
+                </p>
               </div>
-            );
-          })}
-        </section>
-      ))}
+              <DemoButton demo={demo} primary={demo.count === 0} />
+              <button
+                className="demo-close"
+                onClick={onHideDemo}
+                aria-label={t("Chiudi")}
+                title={t("Chiudi: i dati di esempio restano in Impostazioni → Dati e privacy")}
+              >
+                ×
+              </button>
+            </section>
+          )}
+
+          <Agenda
+            events={events.filter((e) => e.end > now)}
+            shownId={shownId}
+            now={now}
+            calendars={calendars}
+            onToggleCalendar={onToggleCalendar}
+            onOpenEvent={onOpenEvent}
+            onRefresh={() => onRefresh(true)}
+          />
+        </div>
+        {aside && <OpenActions found={found} onTick={tick} onOpenMeeting={onOpenMeeting} />}
+      </div>
     </div>
   );
 }

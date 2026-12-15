@@ -34,7 +34,11 @@ function bounds(now: number) {
 }
 export default function Sidebar(p: Props) {
   const now = Date.now();
-  const soon = p.events.filter((e) => e.end > now && e.start < now + 18 * 3600_000).slice(0, 4);
+  // nella home gli eventi sono già nella pagina
+  const soon =
+    p.view.kind === "home"
+      ? []
+      : p.events.filter((e) => e.end > now && e.start < now + 18 * 3600_000).slice(0, 4);
   const selectedId = p.view.kind === "meeting" ? p.view.id : null;
   // nell'ordine in cui sono stati fissati: un meeting nuovo non sposta quelli già in cima
   const pinned = p.meetings.filter((m) => m.pinnedAt !== null).toSorted((a, b) => a.pinnedAt! - b.pinnedAt!);

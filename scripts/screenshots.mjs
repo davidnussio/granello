@@ -159,7 +159,7 @@ const shots = (lang) => {
   const latest = fixtures.meetings[0].title;
   const l = text[lang];
   return [
-    { name: "home", steps: [] },
+    { name: "home", query: "&moment=before", steps: [] },
     { name: "notes", steps: [meeting, l.notes, { js: closePanel }] },
     { name: "transcript", steps: [meeting] },
     { name: "privacy", steps: [meeting, { js: hardenAndSelect }] },
