@@ -1624,6 +1624,21 @@ fn sync_files(
     (touched, events)
 }
 
+/// Toglie dalla cartella di sync un allegato che nessuna nota cita più. Gli altri Mac che lo
+/// hanno già ricevuto tengono la loro copia.
+pub fn remove_file(dir: &Path, rel: &str) {
+    let name = rel.trim_start_matches("attachments/");
+    if name.is_empty() || name.starts_with('.') || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return;
+    }
+    let file = dir.join(FILES).join(name);
+    SETTLED.lock().remove(&file);
+    match std::fs::remove_file(&file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => log::warn!("sync: allegato non tolto dalla cartella: {e}"),
+        _ => {}
+    }
+}
+
 /// Un giro completo, con il database in mano: per i test.
 #[cfg(test)]
 fn sync_once(db: &Db, device: &str, dir: &Path) -> Result<Vec<String>> {
@@ -2234,6 +2249,13 @@ mod tests {
         assert!(files(&b, &vault_b).is_empty());
         let leftovers = std::fs::read_dir(dir.join("files")).unwrap().filter_map(|e| e.ok()).count();
         assert_eq!(leftovers, 1);
+        // sostituito da un'immagine ritagliata: sparisce dalla cartella, e solo lui
+        std::fs::write(dir.join("files/altro.png"), b"x").unwrap();
+        for rel in ["attachments/abc123.png", "attachments/../log", "attachments/mai-esistito.png"] {
+            remove_file(&dir, rel);
+        }
+        assert!(!dir.join("files/abc123.png").exists());
+        assert!(dir.join("files/altro.png").exists() && dir.join("log").exists());
         for d in [dir, vault_a, vault_b] {
             let _ = std::fs::remove_dir_all(d);
         }

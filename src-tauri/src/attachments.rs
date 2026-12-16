@@ -77,10 +77,34 @@ pub fn import(data_dir: &Path, source: &Path) -> Result<Attachment> {
 /// annullata (Esc). L'immagine la scrive `screencapture`, lo strumento di macOS, direttamente
 /// nella cartella degli allegati: non passa da nessun'altra cartella.
 #[cfg(target_os = "macos")]
-pub fn capture(data_dir: &Path) -> Result<Option<Attachment>> {
+pub fn capture_area(data_dir: &Path) -> Result<Option<Attachment>> {
+    // -i: l'area (o, con Spazio, la finestra) la sceglie chi usa l'app
+    screencapture(data_dir, &["-i"])
+}
+
+/// Cattura tutto lo schermo che si stava usando, senza chiedere nulla, e lo salva tra gli
+/// allegati. Da macOS 14 Granello resta fuori dall'immagine; prima va nascosto da chi chiama.
+#[cfg(target_os = "macos")]
+pub fn capture_screen(data_dir: &Path, display: u32) -> Result<Option<Attachment>> {
+    use crate::screen;
+    if !screen::available() {
+        let r = objc2_core_graphics::CGDisplayBounds(display);
+        let area = format!("-R{},{},{},{}", r.origin.x, r.origin.y, r.size.width, r.size.height);
+        return screencapture(data_dir, &[&area]);
+    }
     let (target, path) = new_file(data_dir, "schermata.png")?;
-    // -i: l'area (o, con Spazio, la finestra) la sceglie chi usa l'app; -x: senza suono
-    let ran = std::process::Command::new("/usr/sbin/screencapture").args(["-i", "-x", "-t", "png"]).arg(&target).status();
+    if let Err(e) = screen::capture(display, &target) {
+        let _ = std::fs::remove_file(&target);
+        return Err(e);
+    }
+    captured(&target, path)
+}
+
+#[cfg(target_os = "macos")]
+fn screencapture(data_dir: &Path, what: &[&str]) -> Result<Option<Attachment>> {
+    let (target, path) = new_file(data_dir, "schermata.png")?;
+    // -x: senza suono
+    let ran = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-t", "png"]).args(what).arg(&target).status();
     if ran.is_err() {
         let _ = std::fs::remove_file(&target);
         return Err(tra!(
@@ -89,14 +113,6 @@ pub fn capture(data_dir: &Path) -> Result<Option<Attachment>> {
         ));
     }
     captured(&target, path)
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn capture(_data_dir: &Path) -> Result<Option<Attachment>> {
-    Err(tra!(
-        "La cattura dello schermo c'è solo su macOS: incolla una schermata nella nota.",
-        "Screen capture is available only on macOS: paste a screenshot into the note."
-    ))
 }
 
 /// Ciò che la cattura ha lasciato: l'allegato, oppure None se è stata annullata (nessun file,
@@ -111,18 +127,11 @@ fn captured(target: &Path, path: String) -> Result<Option<Attachment>> {
     Ok(Some(Attachment { path, name: crate::i18n::tr("Schermata", "Screenshot").into(), size }))
 }
 
-#[cfg(target_os = "macos")]
-#[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
-    fn CGPreflightScreenCaptureAccess() -> bool;
-}
-
 /// Se macOS lascia vedere a Granello le finestre delle altre app (Registrazione schermo). Non
 /// chiede nulla: legge solo lo stato del permesso.
 pub fn screen_access() -> bool {
     #[cfg(target_os = "macos")]
-    // SAFETY: funzione di CoreGraphics senza argomenti, disponibile da macOS 10.15.
-    return unsafe { CGPreflightScreenCaptureAccess() };
+    return objc2_core_graphics::CGPreflightScreenCaptureAccess();
     #[cfg(not(target_os = "macos"))]
     true
 }

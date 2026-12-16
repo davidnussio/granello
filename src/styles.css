@@ -1663,6 +1663,98 @@ h3 {
   border-radius: 8px;
   border: 1px solid var(--line);
 }
+/* il pulsante per ritagliare e disegnare, sull'angolo dell'immagine */
+.ProseMirror .note-image {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.note-image-edit {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 12px;
+}
+.meeting-main
+  .ProseMirror[contenteditable="true"]
+  .note-image:is(:hover, :focus-within, .ProseMirror-selectednode)
+  .note-image-edit {
+  display: block;
+}
+/* finestra per ritagliare un'immagine e disegnarci sopra */
+/* sopra agli avvisi: quello della schermata appena fatta coprirebbe «Salva» */
+.modal-bg:has(> .image-editor) {
+  z-index: 300;
+}
+.modal.image-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(1280px, 94vw);
+  max-height: 92vh;
+  padding: 16px;
+  outline: none;
+}
+.image-tools,
+.image-tool-set,
+.image-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.image-tool-set {
+  gap: 4px;
+}
+.image-tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.image-tool:hover {
+  color: var(--text);
+}
+.image-tool.on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.image-undo {
+  margin-left: auto;
+}
+.image-undo:disabled {
+  opacity: 0.4;
+}
+.image-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.image-stage canvas {
+  max-width: 100%;
+  max-height: calc(92vh - 170px);
+  border: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: none;
+}
+.image-editor .project-buttons {
+  align-items: center;
+}
+.image-note {
+  flex: 1;
+}
 .ProseMirror .note-image.ProseMirror-selectednode img {
   outline: 2px solid var(--accent);
 }

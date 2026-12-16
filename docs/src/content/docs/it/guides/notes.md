@@ -47,9 +47,15 @@ Seleziona una frase nel pannello Trascrizione e premi **❝ Cita**. Nella nota c
 
 ## Schermate
 
-Il pulsante della schermata nella barra sotto la nota (accanto all'assistente) cattura una parte dello schermo e la aggiunge in fondo alla nota che stai guardando, le tue note o le note AI, senza spostare il cursore: trascini sull'area, oppure premi Spazio per scegliere una finestra; Esc annulla. Il comando `/` **Schermata** la mette invece al cursore. Mentre registri, la precede un [momento segnato](/it/guides/recording/#mentre-registri) a quel minuto, così ↗ apre la trascrizione in quel punto e l'AI può scriverci cosa si stava dicendo. L'immagine viene copiata negli allegati della nota, come una incollata. Solo su macOS.
+Il pulsante della schermata nella barra sotto la nota (accanto all'assistente) cattura subito tutto lo schermo e lo aggiunge in fondo alla nota che stai guardando, le tue note o le note AI, senza spostare il cursore. Con più monitor cattura quello della finestra che usavi prima di Granello. La finestra di Granello resta fuori dall'immagine. Con ⌥ clic scegli invece l'area prima dello scatto: trascini, oppure premi Spazio per scegliere una finestra; Esc annulla. Il comando `/` **Schermata** mette lo schermo intero al cursore. Mentre registri, la precede un [momento segnato](/it/guides/recording/#mentre-registri) a quel minuto, così ↗ apre la trascrizione in quel punto e l'AI può scriverci cosa si stava dicendo. L'immagine viene copiata negli allegati della nota, come una incollata. Solo su macOS.
 
-Se l'immagine mostra solo la scrivania e non le altre app, consenti Granello in Impostazioni di Sistema → Privacy e sicurezza → Registrazione schermo e audio di sistema.
+La prima volta macOS chiede il permesso: consenti Granello in Impostazioni di Sistema → Privacy e sicurezza → Registrazione schermo e audio di sistema, poi riaprilo.
+
+### Ritagliare e disegnare su un'immagine
+
+Passa sopra un'immagine della nota e premi **Modifica** (o fai doppio clic); subito dopo una schermata c'è anche **Ritaglia o disegna** nell'avviso. Trascini per ritagliare, evidenziare, disegnare a penna, mettere una freccia o coprire nomi e numeri con un riquadro nero. ⌘Z toglie l'ultimo segno, ⌘Invio salva.
+
+Salvando, l'immagine nuova prende il posto dell'originale, che viene eliminato anche dalla cartella di sincronizzazione: ciò che hai tagliato o coperto non si recupera. L'originale resta se lo usa anche un'altra nota, e un altro Mac che lo aveva già ricevuto tiene la sua copia. Le GIF non si modificano.
 
 ## Trova e sostituisci
 

@@ -47,9 +47,15 @@ Select a sentence in the Transcript panel and press **❝ Quote**. The note gets
 
 ## Screenshots
 
-The screenshot button in the bar under the note (next to the assistant) captures part of the screen and adds it at the end of the note you are looking at, your notes or the AI notes, without moving the cursor: drag over the area, or press Space to pick a window; Esc cancels. The `/` command **Screenshot** puts it at the cursor instead. While recording, a [moment marker](/guides/recording/#while-recording) at that minute comes first, so ↗ opens the transcript there and the AI can write what was being said. The image is copied into the note's attachments, like a pasted one. Only on macOS.
+The screenshot button in the bar under the note (next to the assistant) captures the whole screen at once and adds it at the end of the note you are looking at, your notes or the AI notes, without moving the cursor. With several displays it captures the one with the window you were using before Granello. Granello's own window stays out of the image. ⌥ click to choose the area before the shot instead: drag, or press Space to pick a window; Esc cancels. The `/` command **Screenshot** puts the whole screen at the cursor. While recording, a [moment marker](/guides/recording/#while-recording) at that minute comes first, so ↗ opens the transcript there and the AI can write what was being said. The image is copied into the note's attachments, like a pasted one. Only on macOS.
 
-If the image shows only the desktop and not the other apps, allow Granello in System Settings → Privacy & Security → Screen & System Audio Recording.
+The first time, macOS asks for permission: allow Granello in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it.
+
+### Crop and draw on an image
+
+Move over an image in the note and press **Edit** (or double-click it); right after a screenshot, the notice also has **Crop or draw**. Drag to crop, highlight, draw with the pen, place an arrow, or cover names and numbers with a black box. ⌘Z removes the last mark, ⌘Enter saves.
+
+When you save, the new image takes the place of the original, which is deleted from the sync folder too: what you cropped out or covered cannot be recovered. The original stays if another note uses it as well, and another Mac that had already received it keeps its copy. GIFs cannot be edited.
 
 ## Find and replace
 

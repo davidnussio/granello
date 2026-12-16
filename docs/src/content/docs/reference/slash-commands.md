@@ -193,7 +193,7 @@ Markdown: `![description](attachments/…)`.
 
 ### Screenshot
 
-Captures part of the screen with the macOS tool: Granello steps aside, you drag over the area you want (or press Space to pick a window), and the image goes into the note's attachments, at the cursor. Esc cancels and leaves nothing behind. While recording, the image comes after a [marked moment](#mark-the-moment) at the minute you asked for it. Only on macOS.
+Captures the whole screen at once, without Granello's window: the image goes into the note's attachments, at the cursor. You can then [crop it or draw on it](/guides/notes/#crop-and-draw-on-an-image). While recording, the image comes after a [marked moment](#mark-the-moment) at the minute you asked for it. Only on macOS.
 
 Markdown: `![Screenshot 12:34](attachments/…)`, after `::: moment 12:34` … `:::` while recording.
 

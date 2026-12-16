@@ -24,6 +24,16 @@ export const QUOTE_FROM_SLASH = "granello:quote-from-slash";
  */
 export const SCREENSHOT_FROM_SLASH = "granello:screenshot-from-slash";
 
+/**
+ * Evento per la pagina del meeting: apre un'immagine della nota per ritagliarla o disegnarci
+ * sopra. Lo gestisce solo quella pagina, che sa salvare la nota prima di togliere l'originale.
+ */
+export const EDIT_IMAGE = "granello:edit-image";
+export interface EditImage {
+  editor: Editor;
+  src: string;
+}
+
 /** "12:34" oppure "1:02:03" in millisecondi. */
 export function parseTime(text: string): number | null {
   const m = /^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/.exec(text.trim());

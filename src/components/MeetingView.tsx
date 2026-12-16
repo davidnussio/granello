@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { api, errorText, on, SYSTEM_AUDIO } from "../api";
+import { api, errorText, on, SYSTEM_AUDIO, type Attachment } from "../api";
 import { cancelEnhance, enhanceRun, onEnhanceEnd, startEnhance, useEnhanceRun } from "../enhance";
 import { MAX_ATTENDEES, TEAM_SIZE } from "../types";
 import type {
@@ -38,8 +38,9 @@ import type { Editor } from "@tiptap/react";
 import SpeakerStrip, { type Channel } from "./SpeakerStrip";
 import { setAiMeeting, setTranscriptState } from "../editor/aiContext";
 import { insertQuote, quoteMd } from "../editor/plugins/transcriptQuote";
-import { QUOTE_FROM_SLASH, SCREENSHOT_FROM_SLASH } from "../editor/meeting";
-import { appendScreenshot, insertScreenshot, screenshotMd } from "../editor/plugins/media";
+import { EDIT_IMAGE, QUOTE_FROM_SLASH, SCREENSHOT_FROM_SLASH, type EditImage } from "../editor/meeting";
+import { appendScreenshot, insertScreenshot, replaceImage, screenshotMd } from "../editor/plugins/media";
+import ImageEditor from "./ImageEditor";
 import { isMac } from "../platform";
 import {
   MOMENT_EVENTS,
@@ -226,8 +227,10 @@ export default function MeetingView({
   const [level, setLevel] = useState<{ mic: number; system: number | null }>({ mic: 0, system: null });
   const [elapsed, setElapsed] = useState(0);
   const [busyRec, setBusyRec] = useState(false);
-  /** Una schermata è in corso: Granello è nascosto e aspetta la selezione. */
+  /** Una schermata è in corso. */
   const [capturing, setCapturing] = useState(false);
+  /** L'immagine della nota aperta per ritagliarla o disegnarci sopra. */
+  const [editingImage, setEditingImage] = useState<EditImage | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   /** Con tanti partecipanti la riga è un riassunto finché non la si apre. */
@@ -488,23 +491,33 @@ export default function MeetingView({
   };
   markRef.current = markMoment;
 
-  // Cattura una parte dello schermo e la mette nella nota; mentre si registra, con il minuto.
+  // Cattura lo schermo e lo mette nella nota; mentre si registra, con il minuto. Con `area` (⌥
+  // clic) si sceglie prima la parte da catturare, altrimenti si ritaglia dopo, se serve.
   // Dal pulsante va in fondo alla nota che si sta guardando; dal comando "/" (`from` è il suo
   // editor) va al cursore. Parte solo da questi due gesti.
-  const addScreenshot = async (from?: Editor) => {
+  const addScreenshot = async (from?: Editor, area = false) => {
     if (capturing) return;
     setCapturing(true);
     try {
       // il minuto è quello in cui si chiede la schermata, non quello in cui finisce la selezione
       const position = isRecording ? await api.recordingPosition(id).catch(() => null) : null;
-      const shot = await api.captureScreenshot();
+      const shot = await api.captureScreenshot(area);
       if (!shot) {
         if (from && !from.isDestroyed) from.commands.focus();
         return;
       }
+      const editShot = (editor: Editor) => ({
+        label: t("Ritaglia o disegna"),
+        run: () => setEditingImage({ editor, src: shot.path }),
+      });
       if (from && !from.isDestroyed) {
         insertScreenshot(from, shot, position);
-        if (position !== null) toast(t("Schermata aggiunta al minuto {time}", { time: mmss(position) }));
+        toast(
+          position !== null
+            ? t("Schermata aggiunta al minuto {time}", { time: mmss(position) })
+            : t("Schermata aggiunta"),
+          editShot(from),
+        );
         return;
       }
       const editor = tabRef.current === "enhanced" ? enhancedEditor.current : notesEditor.current;
@@ -518,6 +531,7 @@ export default function MeetingView({
           : where
             ? t("Schermata aggiunta in fondo alle note AI")
             : t("Schermata aggiunta in fondo alle tue note"),
+        editor && !editor.isDestroyed ? editShot(editor) : undefined,
       );
     } catch (e) {
       toast(errorText(e));
@@ -526,6 +540,28 @@ export default function MeetingView({
     }
   };
   shotRef.current = addScreenshot;
+
+  // L'immagine modificata prende il posto dell'originale: prima la nota, salvata subito, e solo
+  // dopo si elimina il file vecchio, che a quel punto nessuno cita più.
+  const saveImage = async ({ editor, src }: EditImage, image: Attachment) => {
+    if (editor.isDestroyed || !replaceImage(editor, src, image.path)) {
+      await api.discardAttachment(image.path).catch(() => {});
+      throw new Error(t("L'immagine non è più nella nota aperta: chiudi e riaprila dalla nota."));
+    }
+    const md = (editor.storage.markdown as { getMarkdown: () => string }).getMarkdown();
+    const enhanced = editor === enhancedEditor.current;
+    // anche qui: cambiando scheda la nota si ridisegna da questo testo
+    setMeeting((m) => (m ? { ...m, ...(enhanced ? { enhancedMd: md } : { notesMd: md }) } : m));
+    try {
+      await api.updateMeeting(enhanced ? { id, enhancedMd: md } : { id, notesMd: md });
+      if (!(await api.discardAttachment(src))) {
+        toast(t("Immagine modificata. L'originale resta, perché è usato anche altrove."));
+      }
+    } catch (e) {
+      // la nota ha già l'immagine nuova e si salva da sé: resta solo da dire che l'originale c'è ancora
+      toast(t("Immagine modificata, ma l'originale non è stato eliminato: {error}", { error: errorText(e) }));
+    }
+  };
 
   // Citazione dal comando "/": vuota, ma al minuto della registrazione e non a 0:00.
   quoteRef.current = async (from: Editor) => {
@@ -586,6 +622,7 @@ export default function MeetingView({
       e.preventDefault();
       shotRef.current((e as CustomEvent<Editor>).detail);
     };
+    const onEditImage = (e: Event) => setEditingImage((e as CustomEvent<EditImage>).detail);
     const onFill = () => fillRef.current(false);
     const onShow = (e: Event) => {
       setSide("transcript");
@@ -601,6 +638,7 @@ export default function MeetingView({
     window.addEventListener(MOMENT_EVENTS.mark, onMark);
     window.addEventListener(QUOTE_FROM_SLASH, onQuote);
     window.addEventListener(SCREENSHOT_FROM_SLASH, onShot);
+    window.addEventListener(EDIT_IMAGE, onEditImage);
     window.addEventListener(MOMENT_EVENTS.fill, onFill);
     window.addEventListener(MOMENT_EVENTS.show, onShow);
     window.addEventListener("keydown", onKey);
@@ -608,6 +646,7 @@ export default function MeetingView({
       window.removeEventListener(MOMENT_EVENTS.mark, onMark);
       window.removeEventListener(QUOTE_FROM_SLASH, onQuote);
       window.removeEventListener(SCREENSHOT_FROM_SLASH, onShot);
+      window.removeEventListener(EDIT_IMAGE, onEditImage);
       window.removeEventListener(MOMENT_EVENTS.fill, onFill);
       window.removeEventListener(MOMENT_EVENTS.show, onShow);
       window.removeEventListener("keydown", onKey);
@@ -1015,13 +1054,13 @@ export default function MeetingView({
 
   // la schermata sta accanto all'assistente; la cattura usa lo strumento di macOS
   const screenshotLabel = isRecording
-    ? t("Aggiungi una schermata in fondo alla nota, con il minuto della registrazione")
-    : t("Aggiungi una schermata in fondo alla nota");
+    ? t("Cattura lo schermo in fondo alla nota, con il minuto della registrazione (⌥ clic: scegli l'area)")
+    : t("Cattura lo schermo in fondo alla nota (⌥ clic: scegli l'area)");
   const screenshotButton = isMac && (
     <button
       type="button"
       className="shot-btn"
-      onClick={() => addScreenshot()}
+      onClick={(e) => addScreenshot(undefined, e.altKey)}
       disabled={capturing}
       aria-label={screenshotLabel}
       title={screenshotLabel}
@@ -1616,6 +1655,14 @@ export default function MeetingView({
             )}
           </footer>
         </aside>
+      )}
+      {editingImage && (
+        <ImageEditor
+          key={editingImage.src}
+          src={editingImage.src}
+          onClose={() => setEditingImage(null)}
+          onSaved={(image) => saveImage(editingImage, image)}
+        />
       )}
       {creatingProject && (
         <ProjectDialog

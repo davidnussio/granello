@@ -608,10 +608,34 @@ const en: Record<string, string> = {
   Immagine: "Image",
   "Oppure incolla uno screenshot": "Or paste a screenshot",
   Schermata: "Screenshot",
-  "Cattura una parte dello schermo": "Capture part of the screen",
-  "Aggiungi una schermata in fondo alla nota": "Add a screenshot at the end of the note",
-  "Aggiungi una schermata in fondo alla nota, con il minuto della registrazione":
-    "Add a screenshot at the end of the note, with the minute of the recording",
+  "Cattura tutto lo schermo, da ritagliare dopo": "Capture the whole screen, crop it later",
+  "Cattura lo schermo in fondo alla nota (⌥ clic: scegli l'area)":
+    "Capture the screen at the end of the note (⌥ click: choose the area)",
+  "Cattura lo schermo in fondo alla nota, con il minuto della registrazione (⌥ clic: scegli l'area)":
+    "Capture the screen at the end of the note, with the minute of the recording (⌥ click: choose the area)",
+  "Schermata aggiunta": "Screenshot added",
+  Modifica: "Edit",
+  "Scarta le modifiche": "Discard changes",
+  "Annulla ultimo": "Undo last",
+  Strumento: "Tool",
+  Copri: "Cover",
+  Freccia: "Arrow",
+  Penna: "Pen",
+  Evidenzia: "Highlight",
+  Ritaglia: "Crop",
+  "Ritaglia o disegna": "Crop or draw",
+  "Ritaglia, evidenzia o disegna sull'immagine": "Crop, highlight or draw on the image",
+  "Modifica l'immagine": "Edit the image",
+  "Immagine da modificare": "Image to edit",
+  "Immagine non leggibile": "The image cannot be read",
+  "L'immagine non è più nella nota aperta: chiudi e riaprila dalla nota.":
+    "The image is no longer in the open note: close this and open it again from the note.",
+  "Immagine modificata. L'originale resta, perché è usato anche altrove.":
+    "Image edited. The original stays, because it is used elsewhere too.",
+  "Immagine modificata, ma l'originale non è stato eliminato: {error}":
+    "Image edited, but the original was not deleted: {error}",
+  "Salvando, l'immagine originale viene sostituita: ciò che tagli o copri non si recupera.":
+    "Saving replaces the original image: what you crop out or cover cannot be recovered.",
   "Schermata aggiunta in fondo alla nota, al minuto {time}":
     "Screenshot added at the end of the note, at {time}",
   "Schermata aggiunta in fondo alle note AI": "Screenshot added at the end of the AI notes",

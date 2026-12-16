@@ -1369,31 +1369,86 @@ pub async fn pick_attachment(app: AppHandle, state: State<'_, AppState>, images_
     tokio::task::spawn_blocking(move || attachments::import(&data_dir, &source)).await.map_err(err)?.map(Some).map_err(err)
 }
 
-/// Cattura una parte dello schermo e la copia tra gli allegati. Ritorna None se la cattura
-/// viene annullata. Parte solo da un comando dato nella nota, mai da sola.
+/// Cattura lo schermo e lo copia tra gli allegati: tutto e subito, oppure (`area`) la parte che
+/// si sceglie trascinando. Ritorna None se la scelta viene annullata. Parte solo da un comando
+/// dato nella nota, mai da sola.
+#[cfg(target_os = "macos")]
 #[tauri::command]
-pub async fn capture_screenshot(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<attachments::Attachment>> {
+pub async fn capture_screenshot(app: AppHandle, state: State<'_, AppState>, area: bool) -> CmdResult<Option<attachments::Attachment>> {
+    use crate::screen;
     use tauri::Manager;
 
     let data_dir = state.vault_dir();
     let access_before = attachments::screen_access();
-    // Granello si fa da parte: davanti torna l'app che c'era prima (la call, le slide)
-    #[cfg(target_os = "macos")]
-    let _ = app.hide();
-    let taken = tokio::task::spawn_blocking(move || attachments::capture(&data_dir)).await;
-    #[cfg(target_os = "macos")]
-    let _ = app.show();
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_focus();
+    // senza permesso l'immagine mostrerebbe solo la scrivania: macOS lo chiede qui
+    if !area && !access_before && !objc2_core_graphics::CGRequestScreenCaptureAccess() {
+        log::info!("schermata: manca l'accesso allo schermo");
+        return Err(tr(
+            "Granello non può vedere lo schermo. Consentilo in Impostazioni di Sistema → Privacy e sicurezza → Registrazione schermo e audio di sistema, poi riapri Granello.",
+            "Granello cannot see the screen. Allow it in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Granello.",
+        )
+        .into());
+    }
+    let display = screen::target_display();
+    // per scegliere un'area Granello si fa da parte: davanti torna l'app che c'era prima (la
+    // call, le slide). Lo schermo intero invece lo lascia dov'è, se questo macOS lo permette
+    let hide = area || !screen::available();
+    if hide {
+        let _ = app.hide();
+    }
+    let taken = tokio::task::spawn_blocking(move || {
+        if area {
+            return attachments::capture_area(&data_dir);
+        }
+        if hide {
+            // il tempo che la finestra sparisca davvero
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        attachments::capture_screen(&data_dir, display)
+    })
+    .await;
+    if hide {
+        let _ = app.show();
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.set_focus();
+        }
     }
     let taken = taken.map_err(err)?.map_err(err)?;
     // solo lo stato del permesso e l'esito: mai il contenuto o il nome del file
     log::info!(
-        "schermata: accesso allo schermo prima {access_before}, dopo {}, {}",
+        "schermata: {}, accesso allo schermo prima {access_before}, dopo {}, {}",
+        if area { "area" } else { "schermo intero" },
         attachments::screen_access(),
         if taken.is_some() { "salvata" } else { "annullata" }
     );
     Ok(taken)
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+pub async fn capture_screenshot() -> CmdResult<Option<attachments::Attachment>> {
+    Err(tr(
+        "La cattura dello schermo c'è solo su macOS: incolla una schermata nella nota.",
+        "Screen capture is available only on macOS: paste a screenshot into the note.",
+    )
+    .into())
+}
+
+/// Elimina un allegato che una modifica ha sostituito (un'immagine ritagliata o coperta), anche
+/// dalla cartella di sync. Ritorna false, e non elimina nulla, se qualcosa lo cita ancora.
+#[tauri::command]
+pub fn discard_attachment(state: State<AppState>, path: String) -> CmdResult<bool> {
+    let vault = state.vault.read().id.clone();
+    let synced = crate::vaults::sync_dir(&state.main.lock(), &vault);
+    let templates = state.main.lock().list_templates().map_err(err)?;
+    if state.db.lock().attachment_in_use(&path).map_err(err)? || templates.iter().any(|t| t.instructions.contains(&path)) {
+        return Ok(false);
+    }
+    attachments::remove(&state.vault_dir(), &path);
+    if let Some(dir) = synced {
+        crate::sync::remove_file(&dir, &path);
+    }
+    Ok(true)
 }
 
 /// Un'immagine allegata come data URL, da mostrare nell'editor.

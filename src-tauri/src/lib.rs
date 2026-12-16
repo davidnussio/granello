@@ -26,6 +26,8 @@ mod obsidian;
 mod preview;
 mod prompts;
 mod recordings;
+#[cfg(target_os = "macos")]
+mod screen;
 mod secrets;
 #[cfg(test)]
 mod speaker_bench;
@@ -221,6 +223,7 @@ pub fn run() {
             commands::save_attachment,
             commands::pick_attachment,
             commands::capture_screenshot,
+            commands::discard_attachment,
             commands::read_attachment,
             commands::open_attachment,
             commands::link_title,

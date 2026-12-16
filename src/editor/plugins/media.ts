@@ -7,7 +7,7 @@ import { mmss, sizeLabel } from "../../format";
 import { t } from "../../i18n";
 import { isMac } from "../../platform";
 import type { MdState } from "../markdown";
-import { SCREENSHOT_FROM_SLASH, appendToNote } from "../meeting";
+import { EDIT_IMAGE, SCREENSHOT_FROM_SLASH, appendToNote, type EditImage } from "../meeting";
 import type { EditorPlugin } from "../types";
 import { momentMd } from "./moment";
 
@@ -99,8 +99,8 @@ export function insertScreenshot(editor: Editor, shot: Attachment, ms: number | 
 }
 
 /**
- * Il comando "/" fuori dalla pagina di una nota (i modelli): cattura una parte dello schermo e
- * la inserisce al cursore, senza minuto. Annullata, non inserisce nulla.
+ * Il comando "/" fuori dalla pagina di una nota (i modelli): cattura lo schermo e lo inserisce al
+ * cursore, senza minuto.
  */
 async function capture(editor: Editor) {
   try {
@@ -136,6 +136,24 @@ export function appendScreenshot(editor: Editor, shot: Attachment, ms: number | 
   dom.addEventListener("load", show, { capture: true, once: true });
 }
 
+/**
+ * Mette un'immagine modificata al posto dell'originale, ovunque la nota aperta la mostri.
+ * Ritorna false se non c'è più. Fuori dalla cronologia: l'originale viene eliminato, e un ⌘Z
+ * riporterebbe nella nota un'immagine che non esiste.
+ */
+export function replaceImage(editor: Editor, from: string, to: string): boolean {
+  const { tr, doc } = editor.state;
+  doc.descendants((node, pos) => {
+    if (node.type.name === "image" && node.attrs.src === from) tr.setNodeAttribute(pos, "src", to);
+  });
+  if (!tr.docChanged) return false;
+  editor.view.dispatch(tr.setMeta("addToHistory", false));
+  return true;
+}
+
+/** Le immagini che si possono ritagliare: una GIF perderebbe l'animazione. */
+const canEdit = (src: string) => isAttachment(src) && !/\.gif$/i.test(src);
+
 /** Immagine nella nota. In Markdown: `![descrizione](attachments/…)`. */
 const Image = Node.create({
   name: "image",
@@ -152,9 +170,21 @@ const Image = Node.create({
     return ["img", mergeAttributes(HTMLAttributes)];
   },
   addNodeView() {
-    return ({ node }) => {
+    return ({ node, editor }) => {
       const dom = document.createElement("figure");
       dom.className = "note-image";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "note-image-edit";
+      edit.textContent = t("Modifica");
+      edit.title = t("Ritaglia, evidenzia o disegna sull'immagine");
+      const open = () => {
+        if (!editor.isEditable || !canEdit(shown) || dom.classList.contains("missing")) return;
+        const detail: EditImage = { editor: editor as Editor, src: shown };
+        window.dispatchEvent(new CustomEvent(EDIT_IMAGE, { detail }));
+      };
+      edit.addEventListener("click", open);
+      dom.addEventListener("dblclick", open);
       const img = document.createElement("img");
       img.draggable = false;
       let shown = "";
@@ -167,7 +197,8 @@ const Image = Node.create({
           (url) => {
             if (shown !== src) return;
             img.src = url;
-            dom.replaceChildren(img);
+            dom.classList.remove("missing");
+            dom.replaceChildren(img, ...(canEdit(src) ? [edit] : []));
           },
           () => {
             if (shown !== src) return;
@@ -187,6 +218,8 @@ const Image = Node.create({
           return true;
         },
         ignoreMutation: () => true,
+        // il pulsante è dell'immagine, non del testo: il clic non deve selezionare il blocco
+        stopEvent: (event) => edit.contains(event.target as globalThis.Node),
       };
     };
   },
@@ -267,7 +300,7 @@ export const media: EditorPlugin = {
               return t("Schermata");
             },
             get hint() {
-              return t("Cattura una parte dello schermo");
+              return t("Cattura tutto lo schermo, da ritagliare dopo");
             },
             icon: "⛶",
             get group() {

@@ -308,8 +308,13 @@ export const api = {
   saveAttachment: (name: string, data: string) => invoke<Attachment>("save_attachment", { name, data }),
   /** Fa scegliere un file e lo copia tra gli allegati. null se la scelta viene annullata. */
   pickAttachment: (imagesOnly: boolean) => invoke<Attachment | null>("pick_attachment", { imagesOnly }),
-  /** Fa catturare una parte dello schermo e la copia tra gli allegati. null se la cattura viene annullata. */
-  captureScreenshot: () => invoke<Attachment | null>("capture_screenshot"),
+  /**
+   * Cattura tutto lo schermo e lo copia tra gli allegati; con `area` fa scegliere una parte, e
+   * ritorna null se la scelta viene annullata.
+   */
+  captureScreenshot: (area = false) => invoke<Attachment | null>("capture_screenshot", { area }),
+  /** Elimina un allegato sostituito da un altro. false se qualche nota lo cita ancora: allora resta. */
+  discardAttachment: (path: string) => invoke<boolean>("discard_attachment", { path }),
   /** Un'immagine allegata come data URL, da mostrare nell'editor. */
   readAttachment: (path: string) => invoke<string>("read_attachment", { path }),
   openAttachment: (path: string) => invoke<void>("open_attachment", { path }),

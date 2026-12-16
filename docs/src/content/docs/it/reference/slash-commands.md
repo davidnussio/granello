@@ -193,7 +193,7 @@ Markdown: `![descrizione](attachments/…)`.
 
 ### Schermata
 
-Cattura una parte dello schermo con lo strumento di macOS: Granello si fa da parte, trascini sull'area che vuoi (o premi Spazio per scegliere una finestra) e l'immagine va negli allegati della nota, al cursore. Esc annulla e non lascia niente. Mentre registri, l'immagine arriva dopo un [momento segnato](#segna-il-momento) al minuto in cui l'hai chiesta. Solo su macOS.
+Cattura subito tutto lo schermo, senza la finestra di Granello: l'immagine va negli allegati della nota, al cursore. Poi la puoi [ritagliare o disegnarci sopra](/it/guides/notes/#ritagliare-e-disegnare-su-unimmagine). Mentre registri, l'immagine arriva dopo un [momento segnato](#segna-il-momento) al minuto in cui l'hai chiesta. Solo su macOS.
 
 Markdown: `![Schermata 12:34](attachments/…)`, dopo `::: moment 12:34` … `:::` mentre registri.
 

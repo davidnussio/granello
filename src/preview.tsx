@@ -583,6 +583,33 @@ const cloudStatus = () => ({
     : null,
 });
 
+const images = new Map<string, string>();
+function addImage(ext: string, url: string, name: string) {
+  const path = `attachments/anteprima${Date.now()}.${ext}`;
+  images.set(path, url);
+  return { path, name, size: url.length };
+}
+/** Uno schermo finto: una slide in una finestra, con numeri inventati. */
+function fakeScreen() {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [2560, 1440];
+  const ctx = canvas.getContext("2d")!;
+  const box = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  box("#34506b", 0, 0, 2560, 1440);
+  box("#ffffff", 320, 180, 1920, 1080);
+  ctx.fillStyle = "#222222";
+  ctx.font = "bold 84px sans-serif";
+  ctx.fillText(lang === "en" ? "Nord contract: 2027 plan" : "Contratto Nord: piano 2027", 440, 360);
+  ctx.font = "52px sans-serif";
+  const lines = lang === "en" ? ["Renewal in March", "Price +4%"] : ["Rinnovo a marzo", "Prezzo +4%"];
+  lines.forEach((line, i) => ctx.fillText(line, 440, 520 + i * 110));
+  [300, 420, 380, 520].forEach((h, i) => box("#3f7fbf", 1400 + i * 180, 1140 - h, 120, h));
+  return canvas.toDataURL("image/png");
+}
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
   dictation_start: () => {
@@ -619,6 +646,18 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
       .toSorted((x, y) => Number(inTitle(y)) - Number(inTitle(x)))
       .map((m) => ({ ...m, snippet: `«${m.title}»` }));
   },
+  // le immagini della nota vivono in memoria; la schermata è una slide inventata
+  capture_screenshot: () => addImage("png", fakeScreen(), lang === "en" ? "Screenshot" : "Schermata"),
+  save_attachment: (a) => {
+    const jpeg = String(a.name).endsWith(".jpg");
+    return addImage(
+      jpeg ? "jpg" : "png",
+      `data:image/${jpeg ? "jpeg" : "png"};base64,${a.data as string}`,
+      a.name as string,
+    );
+  },
+  read_attachment: (a) => images.get(a.path as string) ?? Promise.reject(new Error("missing")),
+  discard_attachment: (a) => images.delete(a.path as string),
   get_meeting: (a) => data.details[a.id as string],
   list_tags: () => data.tags,
   list_people: () => data.people,
