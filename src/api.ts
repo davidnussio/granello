@@ -8,6 +8,7 @@ import type {
   LibraryFile,
   CalendarOverview,
   ChatMessage,
+  CloudStatus,
   ContactsAccess,
   Duplicate,
   SuggestedGroup,
@@ -281,6 +282,14 @@ export const api = {
   setDemoCardHidden: (hidden: boolean) => invoke<void>("set_demo_card_hidden", { hidden }),
   hasApiKey: (providerId: string) => invoke<boolean>("has_api_key", { providerId }),
   setApiKey: (providerId: string, key: string) => invoke<void>("set_api_key", { providerId, key }),
+  cloudApiUrl: () => invoke<string>("cloud_api_url"),
+  /** Collega Granello Cloud dal browser; risponde quando l'utente ha confermato. */
+  cloudConnect: () => invoke<CloudStatus>("cloud_connect"),
+  cloudConnectCancel: () => invoke<void>("cloud_connect_cancel"),
+  /** `null` se Granello Cloud non è tra i provider. */
+  cloudStatus: () => invoke<CloudStatus | null>("cloud_status"),
+  /** `false`: scollegato qui, ma il servizio non ha risposto. */
+  cloudDisconnect: () => invoke<boolean>("cloud_disconnect"),
   aiReady: () => invoke<boolean>("ai_ready"),
   /** Come macOS mostra l'ora: una scelta forzata, oppure lingua e regione da cui ricavarla. */
   systemTimeFormat: () => invoke<{ hour12: boolean | null; locale: string | null }>("system_time_format"),

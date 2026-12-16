@@ -8,7 +8,7 @@ The Home screen shows what is still missing after the first launch. There are th
 ## Set up
 
 1. **Local transcription**: download a whisper model. `large-v3-turbo-q5_0` (547 MB) is the recommended one on Apple Silicon; `base` is enough for a quick try.
-2. **AI models**: paste the API key of your provider, or add a local provider. The key goes to the macOS Keychain. See [local models](/privacy/local-models/) to keep everything on your Mac.
+2. **AI models**: paste the API key of your provider, add a local provider, or connect Granello Cloud if you have an invite. The key goes to the macOS Keychain. See [local models](/privacy/local-models/) to keep everything on your Mac.
 3. **Calendar** (optional): add a calendar by pasting its secret iCal address. Upcoming events then appear on the [Home screen](#the-home-screen), with one click to open their notes. Each calendar is set up once; with several [vaults](/reference/data/#vaults), each one shows the calendars you choose for it.
 
 To look around first, **Load sample data** on the Home screen fills the app with 51 made-up notes. They are removed with one click and never touch your own notes. If you don't need the card, close it with the ×: the sample data stays in Settings → Data and privacy.

@@ -37,6 +37,7 @@ with its check, in the same change.
 | C-SEC-03 | The CSP allows no external scripts, no `unsafe-eval`, and no network from the interface: every request goes through the Rust backend. | `certify.mjs` |
 | C-SEC-04 | Attachments never leave the attachments folder. | `attachments::never_leaves_the_attachments_folder` |
 | C-SEC-05 | API key files are readable only by the user, and one per provider. | `secrets::key_files_are_private_and_removable`, `secrets::accounts_are_per_provider` |
+| C-SEC-06 | Connecting Granello Cloud listens only on this computer, accepts only the answer to its own request, keeps the PKCE secret out of the browser, and never moves AI notes or the chat away from a model that works. | `cloud::only_the_expected_answer_counts`, `cloud::a_confirmed_connection_brings_the_key_and_the_settings`, `cloud::connecting_never_moves_notes_away_from_a_model_that_works` |
 
 ## Privacy
 

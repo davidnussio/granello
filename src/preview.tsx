@@ -572,6 +572,17 @@ const spoken =
 let spokenAt = 0;
 let takes = 0;
 
+const cloud = { connected: false, cancel: () => {} };
+const cloudStatus = () => ({
+  providerId: "granello-cloud",
+  connected: cloud.connected,
+  email: cloud.connected ? "anna@example.com" : "",
+  credits: cloud.connected ? 960 : 0,
+  defaults: cloud.connected
+    ? { notes: "anthropic/claude-haiku-5.5", chat: "anthropic/claude-haiku-5.5" }
+    : null,
+});
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   enhance_notes: (a) => fakeEnhance(a.meetingId as string, a.streamId as string),
   dictation_start: () => {
@@ -1076,6 +1087,37 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   demo_status: () => data.demoCount,
   list_whisper_models: () => whisperModels,
   ai_ready: () => true,
+  // Granello Cloud: il collegamento riesce dopo due secondi, senza aprire il browser
+  cloud_connect: async () => {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 2000);
+      cloud.cancel = () => {
+        clearTimeout(timer);
+        reject(lang === "it" ? "Collegamento annullato" : "Connection cancelled");
+      };
+    });
+    cloud.connected = true;
+    const s = data.settings as { providers: { id: string }[] };
+    if (!s.providers.some((p) => p.id === "granello-cloud")) {
+      const baseUrl = "https://ai.dambox.ch/api/granello/v1";
+      const added = {
+        id: "granello-cloud",
+        name: "Granello Cloud",
+        kind: "openai",
+        baseUrl,
+        contextTokens: null,
+      };
+      data.settings = { ...s, providers: [...s.providers, added] };
+    }
+    return cloudStatus();
+  },
+  cloud_api_url: () => "https://ai.dambox.ch/api/granello/v1",
+  cloud_connect_cancel: () => cloud.cancel(),
+  cloud_status: () => cloudStatus(),
+  cloud_disconnect: () => {
+    cloud.connected = false;
+    return true;
+  },
   has_api_key: () => true,
   app_info: () => ({
     version: "preview",

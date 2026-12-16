@@ -10,7 +10,7 @@ Granello è fatto perché quello che si dice in una conversazione resti tuo. Que
 - L'**audio** viene trascritto sul Mac e poi scartato. Non viene salvato né caricato, a meno che tu non attivi una delle due opzioni qui sotto.
 - **Note e trascrizioni** stanno in un database sul tuo Mac.
 - Il **testo** (note e trascrizione) viene inviato al provider AI che hai configurato, solo quando generi le note AI, usi la chat o una funzione AI dell'editor. Con un provider locale non esce niente dal Mac.
-- **Nessun bot** entra nella call, e Granello non ha un account né un server suo.
+- **Nessun bot** entra nella call, e Granello non chiede un account. Solo se colleghi Granello Cloud entri in un servizio di dambox.
 
 ## Cosa può uscire dal Mac
 
@@ -20,6 +20,7 @@ Granello è fatto perché quello che si dice in una conversazione resti tuo. Que
 | Un template che descrivi all'AI, con i suoi campi attuali | Usi **Configura con l'AI** in un template, con un provider AI online | Usa un [provider locale](/it/privacy/local-models/) per le note AI |
 | Note e trascrizioni, come testo | Attivi **Lascia leggere le note agli assistenti AI** e colleghi un [assistente AI](/it/guides/assistants/): quello che legge va al modello che usa lui | Lascia l'opzione spenta (è così di default), oppure metti la nota su [blindata](/it/privacy/levels/) |
 | L'audio registrato | Solo con la **trascrizione online** attiva, e solo quando premi *Affina online* su quella nota | Lascia l'opzione spenta (è così di default), oppure metti la nota su audio locale o blindata |
+| Il nome di questo Mac | Colleghi [Granello Cloud](/it/privacy/local-models/): il servizio elenca i computer collegati | Non collegare Granello Cloud |
 | L'indirizzo di un link | Crei l'anteprima di un link: alla pagina viene chiesto il titolo, una volta | Non creare anteprime dei link |
 | Una richiesta di contenuto incorporato | Premi **Carica** su un contenuto incorporato (video, progetto grafico, mappa) | Non premere Carica |
 | Una richiesta al tuo calendario | Granello scarica gli indirizzi iCal che hai aggiunto | Non aggiungere un calendario |
