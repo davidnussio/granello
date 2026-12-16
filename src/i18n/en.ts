@@ -609,11 +609,16 @@ const en: Record<string, string> = {
   "Oppure incolla uno screenshot": "Or paste a screenshot",
   Schermata: "Screenshot",
   "Cattura tutto lo schermo, da ritagliare dopo": "Capture the whole screen, crop it later",
-  "Cattura lo schermo in fondo alla nota (⌥ clic: scegli l'area)":
-    "Capture the screen at the end of the note (⌥ click: choose the area)",
-  "Cattura lo schermo in fondo alla nota, con il minuto della registrazione (⌥ clic: scegli l'area)":
-    "Capture the screen at the end of the note, with the minute of the recording (⌥ click: choose the area)",
+  "Cattura lo schermo in fondo alla nota (⌥ clic: scegli l'area; clic destro: scegli lo schermo)":
+    "Capture the screen at the end of the note (⌥ click: choose the area; right-click: choose the display)",
+  "Cattura lo schermo in fondo alla nota, con il minuto della registrazione (⌥ clic: scegli l'area; clic destro: scegli lo schermo)":
+    "Capture the screen at the end of the note, with the minute of the recording (⌥ click: choose the area; right-click: choose the display)",
   "Schermata aggiunta": "Screenshot added",
+  "Schermo da catturare": "Display to capture",
+  Automatico: "Automatic",
+  "Schermo {n}": "Display {n}",
+  "Lo schermo da catturare si sceglie in automatico": "The display to capture is chosen automatically",
+  "Le schermate catturano sempre «{name}»": "Screenshots always capture “{name}”",
   Modifica: "Edit",
   "Scarta le modifiche": "Discard changes",
   "Annulla ultimo": "Undo last",

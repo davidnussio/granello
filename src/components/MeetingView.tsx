@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { api, errorText, on, SYSTEM_AUDIO, type Attachment } from "../api";
+import { api, errorText, on, SYSTEM_AUDIO, type Attachment, type Display } from "../api";
 import { cancelEnhance, enhanceRun, onEnhanceEnd, startEnhance, useEnhanceRun } from "../enhance";
 import { MAX_ATTENDEES, TEAM_SIZE } from "../types";
 import type {
@@ -41,6 +41,8 @@ import { insertQuote, quoteMd } from "../editor/plugins/transcriptQuote";
 import { EDIT_IMAGE, QUOTE_FROM_SLASH, SCREENSHOT_FROM_SLASH, type EditImage } from "../editor/meeting";
 import { appendScreenshot, insertScreenshot, replaceImage, screenshotMd } from "../editor/plugins/media";
 import ImageEditor from "./ImageEditor";
+import Menu from "./Menu";
+import { setShotDisplay, shotDisplay } from "../shotDisplay";
 import { isMac } from "../platform";
 import {
   MOMENT_EVENTS,
@@ -229,6 +231,11 @@ export default function MeetingView({
   const [busyRec, setBusyRec] = useState(false);
   /** Una schermata è in corso. */
   const [capturing, setCapturing] = useState(false);
+  /** Il menu per scegliere lo schermo da catturare, con gli schermi collegati. */
+  const [shotMenu, setShotMenu] = useState<{ at: { x: number; y: number }; displays: Display[] } | null>(
+    null,
+  );
+  const closeShotMenu = useCallback(() => setShotMenu(null), []);
   /** L'immagine della nota aperta per ritagliarla o disegnarci sopra. */
   const [editingImage, setEditingImage] = useState<EditImage | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -1054,13 +1061,47 @@ export default function MeetingView({
 
   // la schermata sta accanto all'assistente; la cattura usa lo strumento di macOS
   const screenshotLabel = isRecording
-    ? t("Cattura lo schermo in fondo alla nota, con il minuto della registrazione (⌥ clic: scegli l'area)")
-    : t("Cattura lo schermo in fondo alla nota (⌥ clic: scegli l'area)");
+    ? t(
+        "Cattura lo schermo in fondo alla nota, con il minuto della registrazione (⌥ clic: scegli l'area; clic destro: scegli lo schermo)",
+      )
+    : t("Cattura lo schermo in fondo alla nota (⌥ clic: scegli l'area; clic destro: scegli lo schermo)");
+  // con uno schermo solo non c'è niente da scegliere, e il menu non si apre
+  const openShotMenu = async (at: { x: number; y: number }) => {
+    try {
+      const displays = await api.listDisplays();
+      if (displays.length > 1) setShotMenu({ at, displays });
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
+  const shotMenuItems = ({ displays }: { displays: Display[] }) => {
+    const chosen = displays.find((d) => d.key === shotDisplay())?.key ?? null;
+    const item = (key: string | null, name: string, done: string) => ({
+      label: (key === chosen ? "✓ " : "") + name,
+      onSelect: () => {
+        setShotDisplay(key);
+        toast(done);
+      },
+    });
+    return [
+      item(null, t("Automatico"), t("Lo schermo da catturare si sceglie in automatico")),
+      ...displays.map((d, i) => {
+        // il numero distingue due monitor dello stesso modello
+        const name = d.name ? `${i + 1}. ${d.name}` : t("Schermo {n}", { n: i + 1 });
+        return item(d.key, name, t("Le schermate catturano sempre «{name}»", { name }));
+      }),
+    ];
+  };
   const screenshotButton = isMac && (
     <button
       type="button"
       className="shot-btn"
       onClick={(e) => addScreenshot(undefined, e.altKey)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const box = e.currentTarget.getBoundingClientRect();
+        void openShotMenu({ x: box.left, y: box.top - 6 });
+      }}
       disabled={capturing}
       aria-label={screenshotLabel}
       title={screenshotLabel}
@@ -1655,6 +1696,14 @@ export default function MeetingView({
             )}
           </footer>
         </aside>
+      )}
+      {shotMenu && (
+        <Menu
+          at={shotMenu.at}
+          label={t("Schermo da catturare")}
+          onClose={closeShotMenu}
+          items={shotMenuItems(shotMenu)}
+        />
       )}
       {editingImage && (
         <ImageEditor

@@ -647,6 +647,11 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
       .map((m) => ({ ...m, snippet: `«${m.title}»` }));
   },
   // le immagini della nota vivono in memoria; la schermata è una slide inventata
+  // con ?displays=1 uno schermo solo, quindi nessun menu
+  list_displays: () =>
+    [lang === "en" ? "Built-in Display" : "Schermo integrato", "Monitor 27″"]
+      .slice(0, Number(params.get("displays") ?? 2))
+      .map((name, i) => ({ key: `anteprima-${i}`, name })),
   capture_screenshot: () => addImage("png", fakeScreen(), lang === "en" ? "Screenshot" : "Schermata"),
   save_attachment: (a) => {
     const jpeg = String(a.name).endsWith(".jpg");

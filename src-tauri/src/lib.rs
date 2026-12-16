@@ -223,6 +223,7 @@ pub fn run() {
             commands::save_attachment,
             commands::pick_attachment,
             commands::capture_screenshot,
+            commands::list_displays,
             commands::discard_attachment,
             commands::read_attachment,
             commands::open_attachment,

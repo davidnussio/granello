@@ -1370,11 +1370,17 @@ pub async fn pick_attachment(app: AppHandle, state: State<'_, AppState>, images_
 }
 
 /// Cattura lo schermo e lo copia tra gli allegati: tutto e subito, oppure (`area`) la parte che
-/// si sceglie trascinando. Ritorna None se la scelta viene annullata. Parte solo da un comando
+/// si sceglie trascinando. `display` è lo schermo scelto a mano (vedi `list_displays`); senza, o
+/// se non è collegato, si prende il più probabile. Ritorna None se la scelta viene annullata. Parte solo da un comando
 /// dato nella nota, mai da sola.
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub async fn capture_screenshot(app: AppHandle, state: State<'_, AppState>, area: bool) -> CmdResult<Option<attachments::Attachment>> {
+pub async fn capture_screenshot(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    area: bool,
+    display: Option<String>,
+) -> CmdResult<Option<attachments::Attachment>> {
     use crate::screen;
     use tauri::Manager;
 
@@ -1389,7 +1395,7 @@ pub async fn capture_screenshot(app: AppHandle, state: State<'_, AppState>, area
         )
         .into());
     }
-    let display = screen::target_display();
+    let display = screen::target_display(display.as_deref());
     // per scegliere un'area Granello si fa da parte: davanti torna l'app che c'era prima (la
     // call, le slide). Lo schermo intero invece lo lascia dov'è, se questo macOS lo permette
     let hide = area || !screen::available();
@@ -1422,6 +1428,20 @@ pub async fn capture_screenshot(app: AppHandle, state: State<'_, AppState>, area
         if taken.is_some() { "salvata" } else { "annullata" }
     );
     Ok(taken)
+}
+
+/// Gli schermi collegati, per scegliere quale catturare. Non è `async` apposta: così gira sul
+/// thread principale, l'unico da cui macOS dice i nomi.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn list_displays() -> Vec<crate::screen::Display> {
+    crate::screen::list()
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+pub fn list_displays() -> Vec<String> {
+    Vec::new()
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -47,7 +47,9 @@ Select a sentence in the Transcript panel and press **❝ Quote**. The note gets
 
 ## Screenshots
 
-The screenshot button in the bar under the note (next to the assistant) captures the whole screen at once and adds it at the end of the note you are looking at, your notes or the AI notes, without moving the cursor. With several displays it captures the one with the window you were using before Granello. Granello's own window stays out of the image. ⌥ click to choose the area before the shot instead: drag, or press Space to pick a window; Esc cancels. The `/` command **Screenshot** puts the whole screen at the cursor. While recording, a [moment marker](/guides/recording/#while-recording) at that minute comes first, so ↗ opens the transcript there and the AI can write what was being said. The image is copied into the note's attachments, like a pasted one. Only on macOS.
+The screenshot button in the bar under the note (next to the assistant) captures the whole screen at once and adds it at the end of the note you are looking at, your notes or the AI notes, without moving the cursor. Granello's own window stays out of the image. ⌥ click to choose the area before the shot instead: drag, or press Space to pick a window; Esc cancels. The `/` command **Screenshot** puts the whole screen at the cursor. While recording, a [moment marker](/guides/recording/#while-recording) at that minute comes first, so ↗ opens the transcript there and the AI can write what was being said. The image is copied into the note's attachments, like a pasted one. Only on macOS.
+
+With several displays it captures one: the display with the window you were using before Granello or, if Granello fills most of its own display, another one, where the call usually is. To decide yourself, right-click the button and choose the display: it applies to the `/` command too and stays until you change it. If that display is not connected, Granello goes back to choosing by itself.
 
 The first time, macOS asks for permission: allow Granello in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it.
 

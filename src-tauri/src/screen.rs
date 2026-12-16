@@ -6,13 +6,16 @@ use anyhow::Result;
 use block2::RcBlock;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
-use objc2::{AnyThread, Message};
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep};
-use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGError, CGGetDisplaysWithPoint, CGImage, CGMainDisplayID, CGWindowListCopyWindowInfo, CGWindowListOption};
+use objc2::{AnyThread, MainThreadMarker, Message};
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSScreen};
+use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize, CFUUID};
+use objc2_core_graphics::{
+    CGDisplayBounds, CGError, CGGetActiveDisplayList, CGImage, CGMainDisplayID, CGWindowListCopyWindowInfo, CGWindowListOption,
+};
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString};
 use objc2_screen_capture_kit::{SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration};
 use std::path::Path;
+use std::ptr::NonNull;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -62,28 +65,93 @@ fn windows() -> Vec<Window> {
         .collect()
 }
 
-/// Il centro della prima finestra di un'altra app, saltando barre, pannelli e finestrelle: è
-/// quella usata prima di tornare su Granello (la call, le slide).
-fn front_point(windows: &[Window], own: i32) -> Option<CGPoint> {
-    windows
-        .iter()
-        .find(|w| w.pid != own && w.layer == 0 && w.alpha > 0.0 && w.frame.size.width >= 200.0 && w.frame.size.height >= 150.0)
-        .map(|w| CGPoint { x: w.frame.origin.x + w.frame.size.width / 2.0, y: w.frame.origin.y + w.frame.size.height / 2.0 })
+/// Quanta parte del suo schermo deve occupare Granello perché la call stia probabilmente su un
+/// altro: sul portatile la finestra com'è all'inizio basta già.
+const COVERS: f64 = 0.5;
+
+fn center(r: &CGRect) -> CGPoint {
+    CGPoint { x: r.origin.x + r.size.width / 2.0, y: r.origin.y + r.size.height / 2.0 }
 }
 
-/// Il monitor da catturare: quello della finestra che si stava usando, altrimenti il principale.
-pub fn target_display() -> u32 {
-    let Some(point) = front_point(&windows(), std::process::id() as i32) else {
-        return CGMainDisplayID();
-    };
-    let (mut display, mut count) = (0u32, 0u32);
-    // SAFETY: i due puntatori sono validi e c'è posto per l'unico monitor richiesto.
-    let found = unsafe { CGGetDisplaysWithPoint(point, 1, &mut display, &mut count) };
-    if found == CGError::Success && count > 0 {
-        display
-    } else {
-        CGMainDisplayID()
+/// Lo schermo su cui sta il centro di una finestra.
+fn display_of(frame: &CGRect, displays: &[(u32, CGRect)]) -> Option<u32> {
+    let c = center(frame);
+    let inside = |r: &CGRect| c.x >= r.origin.x && c.x < r.origin.x + r.size.width && c.y >= r.origin.y && c.y < r.origin.y + r.size.height;
+    displays.iter().find(|(_, r)| inside(r)).map(|(id, _)| *id)
+}
+
+/// Lo schermo da catturare, senza una scelta fatta a mano. Le finestre vanno dalla più vicina a
+/// chi guarda: di norma vale quella usata prima di Granello. Se però Granello occupa gran parte
+/// del suo schermo, la call che si sta guardando è su un altro: lì vale la finestra più vicina
+/// tra quelle degli altri schermi. Barre, pannelli e finestrelle non contano.
+fn choose(displays: &[(u32, CGRect)], windows: &[Window], own: i32) -> Option<u32> {
+    let real = |w: &&Window| w.layer == 0 && w.alpha > 0.0 && w.frame.size.width >= 200.0 && w.frame.size.height >= 150.0;
+    let others: Vec<u32> = windows.iter().filter(real).filter(|w| w.pid != own).filter_map(|w| display_of(&w.frame, displays)).collect();
+    let covered = windows.iter().filter(real).find(|w| w.pid == own).and_then(|w| {
+        let id = display_of(&w.frame, displays)?;
+        let (_, screen) = displays.iter().find(|(d, _)| *d == id)?;
+        let part = (w.frame.size.width * w.frame.size.height) / (screen.size.width * screen.size.height);
+        (part >= COVERS).then_some(id)
+    });
+    others.iter().find(|id| Some(**id) != covered).or_else(|| others.first()).copied()
+}
+
+/// Gli schermi collegati, il principale per primo.
+fn displays() -> Vec<(u32, CGRect)> {
+    let (mut ids, mut count) = ([0u32; 16], 0u32);
+    // SAFETY: c'è posto per tutti gli schermi dichiarati e i puntatori sono validi.
+    let found = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
+    if found != CGError::Success {
+        return Vec::new();
     }
+    ids[..count as usize].iter().map(|id| (*id, CGDisplayBounds(*id))).collect()
+}
+
+#[link(name = "ColorSync", kind = "framework")]
+extern "C-unwind" {
+    fn CGDisplayCreateUUIDFromDisplayID(display: u32) -> Option<NonNull<CFUUID>>;
+}
+
+/// Un nome fisso dello schermo: il numero di CoreGraphics può cambiare riavviando o staccando
+/// il cavo, questo no.
+fn key(display: u32) -> Option<String> {
+    // SAFETY: la funzione segue la regola «Create»: l'oggetto restituito è nostro.
+    let uuid = unsafe { CFRetained::from_raw(CGDisplayCreateUUIDFromDisplayID(display)?) };
+    CFUUID::new_string(None, Some(&uuid)).map(|s| s.to_string())
+}
+
+/// Uno schermo da proporre nel menu della schermata.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Display {
+    pub key: String,
+    /// Come lo chiama macOS («Schermo integrato», il modello del monitor). Vuoto se non si sa.
+    pub name: String,
+}
+
+/// Gli schermi collegati. I nomi si leggono solo dal thread principale.
+pub fn list() -> Vec<Display> {
+    let names: Vec<(u32, String)> = MainThreadMarker::new()
+        .map(|mtm| {
+            let number = NSString::from_str("NSScreenNumber");
+            let id = |s: &NSScreen| s.deviceDescription().objectForKey(&number)?.downcast::<NSNumber>().ok().map(|n| n.as_u32());
+            NSScreen::screens(mtm).iter().filter_map(|s| Some((id(&s)?, s.localizedName().to_string()))).collect()
+        })
+        .unwrap_or_default();
+    displays()
+        .into_iter()
+        .filter_map(|(id, _)| {
+            let name = names.iter().find(|(n, _)| *n == id).map(|(_, name)| name.clone()).unwrap_or_default();
+            Some(Display { key: key(id)?, name })
+        })
+        .collect()
+}
+
+/// Lo schermo da catturare: quello scelto a mano se è collegato, altrimenti il più probabile.
+pub fn target_display(chosen: Option<&str>) -> u32 {
+    let displays = displays();
+    let picked = chosen.and_then(|c| displays.iter().find(|(id, _)| key(*id).as_deref() == Some(c)).map(|(id, _)| *id));
+    picked.or_else(|| choose(&displays, &windows(), std::process::id() as i32)).unwrap_or_else(|| CGMainDisplayID())
 }
 
 /// Le dimensioni in pixel dell'immagine: quelle dello schermo, ridotte se superano `MAX_SIDE`.
@@ -168,23 +236,68 @@ fn filter(content: &SCShareableContent, display: u32) -> Option<(Retained<SCCont
 mod tests {
     use super::*;
 
-    fn window(pid: i32, layer: i32, x: f64, width: f64) -> Window {
-        Window { pid, layer, alpha: 1.0, frame: CGRect { origin: CGPoint { x, y: 0.0 }, size: CGSize { width, height: 800.0 } } }
+    fn rect(x: f64, width: f64, height: f64) -> CGRect {
+        CGRect { origin: CGPoint { x, y: 0.0 }, size: CGSize { width, height } }
     }
+
+    fn window(pid: i32, layer: i32, x: f64, width: f64) -> Window {
+        Window { pid, layer, alpha: 1.0, frame: rect(x, width, 800.0) }
+    }
+
+    const OWN: i32 = 7;
 
     #[test]
     fn picks_the_window_used_before_granello() {
-        let own = 7;
-        // davanti Granello, poi una barra e una finestrella: la call è la prima finestra vera
-        let list = [window(own, 0, 0.0, 1000.0), window(2, 25, 0.0, 1000.0), window(3, 0, 0.0, 90.0), window(4, 0, 2000.0, 1000.0)];
-        assert_eq!(front_point(&list, own).map(|p| (p.x, p.y)), Some((2500.0, 400.0)));
-        assert!(front_point(&list[..1], own).is_none());
+        let screens = [(1, rect(0.0, 2560.0, 1440.0)), (2, rect(2560.0, 1512.0, 982.0))];
+        // davanti Granello, piccolo; poi una barra e una finestrella: la call è la prima vera
+        let list = [window(OWN, 0, 0.0, 1000.0), window(2, 25, 0.0, 1000.0), window(3, 0, 0.0, 90.0), window(4, 0, 2700.0, 1000.0)];
+        assert_eq!(choose(&screens, &list, OWN), Some(2));
+        // call e Granello affiancati sullo stesso schermo
+        let side = [window(OWN, 0, 0.0, 1000.0), window(4, 0, 1200.0, 1000.0), window(5, 0, 2700.0, 1000.0)];
+        assert_eq!(choose(&screens, &side, OWN), Some(1));
+        assert_eq!(choose(&screens, &list[..1], OWN), None);
+    }
+
+    #[test]
+    fn looks_elsewhere_when_granello_fills_its_screen() {
+        let screens = [(1, rect(0.0, 1512.0, 982.0)), (2, rect(1512.0, 2560.0, 1440.0)), (3, rect(4072.0, 1920.0, 1080.0))];
+        // il browser dietro Granello è stato usato dopo la call, che però è quella che si vede
+        let list = [window(OWN, 0, 100.0, 1180.0), window(3, 0, 100.0, 1200.0), window(4, 0, 4100.0, 1000.0), window(5, 0, 1600.0, 1000.0)];
+        assert_eq!(choose(&screens, &list, OWN), Some(3));
+        // niente sugli altri schermi: resta quello di Granello
+        assert_eq!(choose(&screens, &list[..2], OWN), Some(1));
+        // uno schermo solo
+        assert_eq!(choose(&screens[..1], &list, OWN), Some(1));
     }
 
     #[test]
     fn a_huge_screen_is_scaled_down() {
         assert_eq!(pixels(CGSize { width: 1512.0, height: 982.0 }, 2.0), (3024, 1964));
         assert_eq!(pixels(CGSize { width: 3008.0, height: 1692.0 }, 2.0), (3840, 2160));
+    }
+
+    /// Prova a mano: ogni schermo collegato ha un nome fisso suo, e sceglierlo lo cattura.
+    /// `cargo test --lib captures_each_display -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn captures_each_display() {
+        let all = displays();
+        let keys: Vec<String> = all.iter().map(|(id, _)| key(*id).unwrap()).collect();
+        println!("{} schermi, automatico: {}", all.len(), target_display(None));
+        for ((id, bounds), k) in all.iter().zip(&keys) {
+            assert_eq!(keys.iter().filter(|other| *other == k).count(), 1);
+            assert_eq!(target_display(Some(k)), *id);
+            let target = std::env::temp_dir().join(format!("granello-screen-{}-{id}.png", std::process::id()));
+            let result = capture(*id, &target);
+            let png = std::fs::read(&target).unwrap_or_default();
+            let _ = std::fs::remove_file(&target);
+            result.unwrap();
+            let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+            println!("schermo {id}: {}x{} punti, immagine {}x{}", bounds.size.width, bounds.size.height, side(16), side(20));
+            let ratio = f64::from(side(16)) / f64::from(side(20));
+            assert!((ratio - bounds.size.width / bounds.size.height).abs() < 0.01);
+        }
+        assert_eq!(target_display(Some("non-collegato")), target_display(None));
     }
 
     /// Prova a mano (serve il permesso Registrazione schermo):
@@ -194,7 +307,7 @@ mod tests {
     fn captures_this_screen() {
         let target = std::env::temp_dir().join(format!("granello-screen-{}.png", std::process::id()));
         let started = std::time::Instant::now();
-        let result = capture(target_display(), &target);
+        let result = capture(target_display(None), &target);
         println!("{:?} in {:?}", result, started.elapsed());
         let bytes = std::fs::read(&target).map(|b| b.len()).unwrap_or(0);
         let _ = std::fs::remove_file(&target);

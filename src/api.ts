@@ -1,3 +1,4 @@
+import { shotDisplay } from "./shotDisplay";
 import type { Colors } from "./theme";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -309,10 +310,14 @@ export const api = {
   /** Fa scegliere un file e lo copia tra gli allegati. null se la scelta viene annullata. */
   pickAttachment: (imagesOnly: boolean) => invoke<Attachment | null>("pick_attachment", { imagesOnly }),
   /**
-   * Cattura tutto lo schermo e lo copia tra gli allegati; con `area` fa scegliere una parte, e
+   * Cattura tutto lo schermo (quello scelto a mano, o il più probabile) e lo copia tra gli
+   * allegati; con `area` fa scegliere una parte, e
    * ritorna null se la scelta viene annullata.
    */
-  captureScreenshot: (area = false) => invoke<Attachment | null>("capture_screenshot", { area }),
+  captureScreenshot: (area = false) =>
+    invoke<Attachment | null>("capture_screenshot", { area, display: shotDisplay() }),
+  /** Gli schermi collegati, il principale per primo. */
+  listDisplays: () => invoke<Display[]>("list_displays"),
   /** Elimina un allegato sostituito da un altro. false se qualche nota lo cita ancora: allora resta. */
   discardAttachment: (path: string) => invoke<boolean>("discard_attachment", { path }),
   /** Un'immagine allegata come data URL, da mostrare nell'editor. */
@@ -328,6 +333,12 @@ export const api = {
 };
 
 /** Un file copiato tra gli allegati: `path` è relativo alla cartella dati (attachments/…). */
+/** Uno schermo collegato. `name` è vuoto se macOS non lo dice. */
+export interface Display {
+  key: string;
+  name: string;
+}
+
 export interface Attachment {
   path: string;
   name: string;
