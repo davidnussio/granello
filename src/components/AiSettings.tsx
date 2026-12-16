@@ -3,6 +3,7 @@ import { api, errorText } from "../api";
 import type { ModelRef, Provider, Settings } from "../types";
 import { t } from "../i18n";
 import { keyStore, thisDevice } from "../platformText";
+import CloudProvider, { useCloudConnect } from "./CloudProvider";
 
 interface Props {
   s: Settings;
@@ -45,6 +46,24 @@ export default function AiSettings({ s, setS, save, toast }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
 
+  // nelle build di sviluppo può essere un servizio locale, accanto a quello vero
+  const [cloudUrl, setCloudUrl] = useState(CLOUD_URL);
+  useEffect(
+    () =>
+      void api
+        .cloudApiUrl()
+        .then(setCloudUrl)
+        .catch(() => {}),
+    [],
+  );
+  const isCloud = (p?: Provider) => p?.kind === "openai" && p.baseUrl.trim().replace(/\/+$/, "") === cloudUrl;
+
+  const cloud = useCloudConnect(async () => {
+    const fresh = await api.getSettings();
+    setS(fresh);
+    return fresh;
+  }, toast);
+
   const provider = (id: string) => s.providers.find((p) => p.id === id);
 
   /** Chiede al provider l'elenco dei modelli. `quiet`: non segnala gli errori (caricamento automatico). */
@@ -85,6 +104,8 @@ export default function AiSettings({ s, setS, save, toast }: Props) {
   };
 
   const removeProvider = async (id: string) => {
+    // la chiave di Granello Cloud si revoca anche sul servizio, finché c'è
+    if (isCloud(provider(id))) await api.cloudDisconnect().catch(() => {});
     const fallback = (m: ModelRef): ModelRef =>
       m.providerId === id ? { providerId: ANTHROPIC, model: "claude-sonnet-5-5" } : m;
     await save({
@@ -180,7 +201,7 @@ export default function AiSettings({ s, setS, save, toast }: Props) {
         const builtin = p.id === ANTHROPIC;
         const draft = keyDraft[p.id] ?? "";
         const saved = hasKey[p.id];
-        const cloud = p.kind === "openai" && p.baseUrl.trim().replace(/\/+$/, "") === CLOUD_URL;
+        const isCloudRow = isCloud(p);
         return (
           <div key={p.id} className="provider">
             <div className="row gap">
@@ -205,7 +226,8 @@ export default function AiSettings({ s, setS, save, toast }: Props) {
                 </button>
               )}
             </div>
-            {p.kind === "openai" && (
+            {isCloudRow && <CloudProvider s={s} save={save} toast={toast} {...cloud} />}
+            {p.kind === "openai" && !isCloudRow && (
               <div className="row gap">
                 <label className="field grow">
                   <span>{t("Indirizzo")}</span>
@@ -231,34 +253,27 @@ export default function AiSettings({ s, setS, save, toast }: Props) {
                 </label>
               </div>
             )}
-            <label className="field">
-              <span>{t("API key")}</span>
-              <div className="row gap">
-                <input
-                  type="password"
-                  value={draft}
-                  placeholder={
-                    saved
-                      ? t("•••••••••• salvata {where}", { where: keyStore() })
-                      : builtin
-                        ? "sk-ant-…"
-                        : cloud
-                          ? "sk_…"
+            {!isCloudRow && (
+              <label className="field">
+                <span>{t("API key")}</span>
+                <div className="row gap">
+                  <input
+                    type="password"
+                    value={draft}
+                    placeholder={
+                      saved
+                        ? t("•••••••••• salvata {where}", { where: keyStore() })
+                        : builtin
+                          ? "sk-ant-…"
                           : t("Non serve per i server locali")
-                  }
-                  onChange={(e) => setKeyDraft((x) => ({ ...x, [p.id]: e.target.value }))}
-                />
-                <button className="btn" onClick={() => saveKey(p)} disabled={!draft && !saved}>
-                  {draft ? t("Salva") : t("Rimuovi")}
-                </button>
-              </div>
-            </label>
-            {cloud && (
-              <small className="muted">
-                {t(
-                  "Il servizio di dambox per Granello, per ora su invito: note e trascrizioni vengono inviate a ai.dambox.ch. Serve una chiave creata per Granello nella dashboard del servizio.",
-                )}
-              </small>
+                    }
+                    onChange={(e) => setKeyDraft((x) => ({ ...x, [p.id]: e.target.value }))}
+                  />
+                  <button className="btn" onClick={() => saveKey(p)} disabled={!draft && !saved}>
+                    {draft ? t("Salva") : t("Rimuovi")}
+                  </button>
+                </div>
+              </label>
             )}
             {p.kind === "openai" && isLocal(p.baseUrl) && (
               <small className="muted">
@@ -280,12 +295,29 @@ export default function AiSettings({ s, setS, save, toast }: Props) {
       })}
       <div className="row gap add-provider">
         <span className="muted small">{t("Aggiungi:")}</span>
-        {PRESETS.map((preset) => (
-          <button key={preset.id} className="btn small" onClick={() => addProvider(preset)}>
-            + {t(preset.label)}
-          </button>
-        ))}
+        {PRESETS.filter((preset) => preset.baseUrl !== CLOUD_URL || !s.providers.some(isCloud)).map(
+          (preset) => (
+            <button
+              key={preset.id}
+              className="btn small"
+              disabled={preset.baseUrl === CLOUD_URL && cloud.waiting}
+              onClick={() => (preset.baseUrl === CLOUD_URL ? cloud.connect() : addProvider(preset))}
+            >
+              + {t(preset.label)}
+            </button>
+          ),
+        )}
       </div>
+      {cloud.waiting && !s.providers.some(isCloud) && (
+        <div className="row gap cloud-actions" role="status">
+          <span className="small">
+            {t("Conferma nel browser che si è aperto: Granello aspetta la risposta.")}
+          </span>
+          <button className="btn small" onClick={() => void api.cloudConnectCancel()}>
+            {t("Annulla")}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

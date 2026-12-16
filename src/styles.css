@@ -2952,6 +2952,13 @@ span.speaker-channel {
 .snippet-label {
   margin: 14px 0 0;
 }
+.cloud-status {
+  margin: 8px 0;
+}
+.cloud-actions {
+  margin: 8px 0 10px;
+  flex-wrap: wrap;
+}
 .field > span {
   font-weight: 550;
   font-size: 13px;

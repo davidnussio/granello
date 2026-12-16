@@ -80,8 +80,27 @@ const en: Record<string, string> = {
   "API key": "API key",
   "•••••••••• salvata {where}": "•••••••••• saved {where}",
   "Non serve per i server locali": "Not needed for local servers",
-  "Il servizio di dambox per Granello, per ora su invito: note e trascrizioni vengono inviate a ai.dambox.ch. Serve una chiave creata per Granello nella dashboard del servizio.":
-    "dambox's service for Granello, by invitation for now: notes and transcripts are sent to ai.dambox.ch. It needs a key created for Granello in the service's dashboard.",
+  "Il servizio di dambox per Granello, per ora su invito: note e trascrizioni vengono inviate a ai.dambox.ch.":
+    "dambox's service for Granello, by invitation for now: notes and transcripts are sent to ai.dambox.ch.",
+  "Granello Cloud è collegato: note AI e chat sono pronte":
+    "Granello Cloud is connected: AI notes and chat are ready",
+  "Granello Cloud è collegato. I modelli che usavi sono rimasti gli stessi":
+    "Granello Cloud is connected. The models you were using are unchanged",
+  "Granello Cloud è scollegato": "Granello Cloud is disconnected",
+  "Scollegato da questo computer. Il servizio non ha risposto: revoca la chiave anche su ai.dambox.ch":
+    "Disconnected on this computer. The service did not answer: revoke the key on ai.dambox.ch too",
+  "Conferma nel browser che si è aperto: Granello aspetta la risposta.":
+    "Confirm in the browser that opened: Granello is waiting for the answer.",
+  "Granello Cloud non risponde: controlla la connessione.":
+    "Granello Cloud is not answering: check your connection.",
+  "Controllo il collegamento…": "Checking the connection…",
+  "Collegato come {email}. Restano {n} crediti.": "Connected as {email}. {n} credits left.",
+  "Non è collegato. Premi Collega ed entra dal browser: modelli e chiave si impostano da soli.":
+    "Not connected. Press Connect and sign in from the browser: models and key are set up for you.",
+  "Usa per note AI e chat": "Use for AI notes and chat",
+  Collega: "Connect",
+  Scollega: "Disconnect",
+  Riprova: "Try again",
   Salva: "Save",
   "Resta tutto su {device}. I server locali troncano in silenzio i testi più lunghi del contesto del modello (Ollama parte con un contesto ridotto): indica qui il contesto impostato sul server e Granello ti avvisa prima di inviare una nota che non ci sta.":
     "Everything stays on {device}. Local servers silently truncate text longer than the model's context (Ollama starts with a small one): enter the context configured on the server and Granello will warn you before sending a note that doesn't fit.",

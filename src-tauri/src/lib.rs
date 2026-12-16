@@ -9,6 +9,7 @@ mod audio;
 mod calendar;
 #[cfg(test)]
 mod certification;
+mod cloud;
 mod commands;
 mod contacts;
 mod db;
@@ -208,6 +209,11 @@ pub fn run() {
             commands::system_time_format,
             commands::list_provider_models,
             commands::set_api_key,
+            cloud::cloud_api_url,
+            cloud::cloud_connect,
+            cloud::cloud_connect_cancel,
+            cloud::cloud_status,
+            cloud::cloud_disconnect,
             commands::list_whisper_models,
             commands::download_whisper_model,
             commands::delete_whisper_model,

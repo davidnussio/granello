@@ -12,7 +12,7 @@ Sei tu a decidere dove va il testo. In **Impostazioni → Modelli AI** scegli il
 | Anthropic | Claude, il provider predefinito |
 | Compatibile OpenAI | LM Studio (`http://localhost:1234/v1`), Ollama (`http://localhost:11434/v1`), OpenAI, OpenRouter, Granello Cloud e qualsiasi server che espone `/chat/completions` |
 
-**Granello Cloud** è il servizio di dambox per Granello, per ora su invito: si aggiunge con **+ Granello Cloud** e una chiave creata per Granello nella dashboard del servizio. È un provider online come gli altri: note e trascrizioni vengono inviate a `ai.dambox.ch`.
+**Granello Cloud** è il servizio di dambox per Granello, per ora su invito: premi **+ Granello Cloud**, entra dal browser e conferma. La chiave e i modelli si impostano da soli, e nello stesso posto trovi i crediti rimasti e **Scollega**. Se le note AI o la chat usano già un modello che funziona, lo tengono finché non premi **Usa per note AI e chat**. È un provider online come gli altri: note e trascrizioni vengono inviate a `ai.dambox.ch`.
 
 - L'elenco dei modelli viene letto dal server. **Verifica** controlla che il provider risponda.
 - Ogni provider ha la sua API key nel Portachiavi. Ai server locali di solito non serve.

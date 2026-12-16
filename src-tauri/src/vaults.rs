@@ -91,7 +91,7 @@ impl Device {
 }
 
 /// Il nome con cui l'utente conosce questo computer.
-fn computer_name() -> String {
+pub(crate) fn computer_name() -> String {
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     NAME.get_or_init(|| {
         #[cfg(target_os = "macos")]

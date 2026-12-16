@@ -275,6 +275,15 @@ export interface Provider {
   contextTokens: number | null;
 }
 
+/** Granello Cloud visto da questo computer. `defaults`: i modelli che il servizio propone. */
+export interface CloudStatus {
+  providerId: string;
+  connected: boolean;
+  email: string;
+  credits: number;
+  defaults: { notes: string; chat: string } | null;
+}
+
 export interface ModelRef {
   providerId: string;
   model: string;
