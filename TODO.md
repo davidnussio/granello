@@ -76,6 +76,14 @@ and "Undo import" deletes everything it created.
   note is shown as such. Not `[[toc]]`, `[[2026-11-26]]`, `[[rating:4]]` and the other
   reserved forms.
 
+## Recording
+
+- [x] **Record when the meeting starts** (0.2.38): the note of a meeting that has not started yet offers *Record at HH:MM*; pressed, recording starts by itself at the start time, with a system notification. Shown on Home, in the agenda, in the sidebar and on the record button; *Cancel* removes it, a manual start replaces it. The schedule stays on the Mac where it was set (never synced), never stops a recording in progress, does not start more than 5 minutes late and is cancelled when the event disappears from the calendar (C-PRIV-13). Never tried in the real app yet.
+  - [ ] Try it in the real app: start on time, microphone, system notification, Mac asleep before the start.
+  - [ ] Follow a moved event: today an event's id includes its start, so a moved meeting cancels the schedule instead of moving it.
+  - [ ] Ask for microphone permission when scheduling, not at the start time.
+  - [ ] Stop by itself at the end of the meeting (optional, shown in the mockups as an idea).
+
 ## Privacy and online models
 
 Today transcription is always local (whisper) and only text goes to the AI provider.
