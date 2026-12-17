@@ -483,12 +483,18 @@ pub fn enhance_user(meeting: &Meeting, template: Option<&Template>, segments: &[
 }
 
 pub fn chat_system_global(meetings: &[(Meeting, String)]) -> String {
-    let mut s = String::from(
+    // il nome del pulsante è quello che l'utente vede, nella lingua dell'interfaccia
+    let save = crate::i18n::tr("Salva come nota", "Save as note");
+    let mut s = format!(
         "Sei l'assistente di Granello e rispondi a domande sull'insieme dei meeting dell'utente. \
 Sotto trovi i meeting più pertinenti alla domanda (per ognuno: data, titolo, note e, se presente, un \
 estratto della trascrizione). Cita sempre il meeting (titolo e data) da cui prendi un'informazione. \
 Se la risposta non è nei meeting forniti, dillo chiaramente. Rispondi in Markdown, conciso, nella lingua \
-della domanda. Non usare il trattino lungo.\n",
+della domanda. Non usare il trattino lungo.\n\
+Tu non salvi né modifichi note: l'utente salva una tua risposta come nota nuova con il pulsante «{save}» \
+sotto la risposta. Se ti chiede di salvare qualcosa come nota o di preparare una nota, rispondi soltanto \
+con il testo della nota in Markdown: sul primo rigo un titolo `# …`, poi il contenuto, senza premesse, \
+blocchi di codice o intestazioni YAML.\n",
     );
     for (m, transcript) in meetings {
         let date = chrono::DateTime::from_timestamp_millis(m.started_at.unwrap_or(m.created_at))

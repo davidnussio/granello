@@ -43,4 +43,6 @@ You choose the template of each note in its header.
 - Inside a note, the [AI assistant](/guides/notes/#ai-assistant) under your notes answers from what you wrote there, the transcript and the AI notes.
 - **Ask your notes** in the sidebar answers across all your notes: a full-text search finds the relevant ones, and the answer cites their title and date.
 
+Under each answer of **Ask your notes**, **Save as note** turns it into a new note. A heading on the first line of the answer becomes the title; without one, your question does. Ask for a note (*make a note of the open actions*) and the answer comes back ready to save. The chat does not save or change notes by itself.
+
 The chat sends text to the AI provider you configured. Notes that may not go to that model, because they are hardened or have parts to review, are left out. See [privacy levels](/privacy/levels/).

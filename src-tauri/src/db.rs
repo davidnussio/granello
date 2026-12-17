@@ -2736,6 +2736,29 @@ impl Db {
         Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM chat_messages WHERE scope = ?1 AND private = 1)", [scope], |r| r.get(0))?)
     }
 
+    /// Un messaggio della chat, con il segno che non esce dal Mac.
+    pub fn chat_message(&self, id: i64) -> Result<Option<(ChatMessage, bool)>> {
+        Ok(self
+            .conn
+            .query_row("SELECT id, scope, role, content, created_at, private FROM chat_messages WHERE id = ?1", [id], |r| {
+                Ok((ChatMessage { id: r.get(0)?, scope: r.get(1)?, role: r.get(2)?, content: r.get(3)?, created_at: r.get(4)? }, r.get(5)?))
+            })
+            .optional()?)
+    }
+
+    /// La domanda a cui risponde un messaggio: l'ultimo messaggio dell'utente prima di lui.
+    pub fn chat_question_before(&self, answer: &ChatMessage) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT content FROM chat_messages WHERE scope = ?1 AND role = 'user' AND created_at < ?2
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+                params![answer.scope, answer.created_at],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn delete_chat_message(&self, id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM chat_messages WHERE id = ?1", [id])?;
         Ok(())

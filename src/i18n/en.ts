@@ -119,6 +119,11 @@ const en: Record<string, string> = {
   "Nuova conversazione": "New conversation",
   "+ Nuova conversazione": "+ New conversation",
   "Risposta copiata negli appunti": "Answer copied to the clipboard",
+  "Salva come nota": "Save as note",
+  "Salvo…": "Saving…",
+  "Crea una nota nuova con questa risposta": "Create a new note with this answer",
+  "Nota creata: «{title}»": "Note created: “{title}”",
+  "✓ Salvata · Apri la nota": "✓ Saved · Open the note",
   "↵ invia · ⇧↵ a capo": "↵ send · ⇧↵ new line",
   "Interrompi la risposta": "Stop the answer",
   "Granello cerca le note più pertinenti alla domanda e risponde citando titolo e data.":

@@ -203,6 +203,7 @@ pub fn run() {
             commands::get_chat,
             commands::clear_chat,
             commands::chat,
+            commands::save_chat_answer,
             commands::list_templates,
             commands::save_template,
             commands::delete_template,

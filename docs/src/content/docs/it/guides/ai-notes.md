@@ -43,4 +43,6 @@ Il template di ogni nota si sceglie nella sua intestazione.
 - Dentro una nota risponde l'[assistente AI](/it/guides/notes/#assistente-ai) sotto le note, da quello che hai scritto lì, dalla trascrizione e dalle note AI.
 - **Chiedi alle note** nella barra laterale risponde su tutte le tue note: una ricerca nel testo trova quelle pertinenti, e la risposta cita titolo e data.
 
+Sotto ogni risposta di **Chiedi alle note**, **Salva come nota** ne fa una nota nuova. Il titolo è quello sul primo rigo della risposta; se non c'è, è la tua domanda. Se chiedi una nota (*fai una nota con le azioni aperte*), la risposta arriva già pronta da salvare. La chat da sola non salva né modifica note.
+
 La chat invia testo al provider AI che hai configurato. Le note che non possono andare a quel modello, perché blindate o con parti da verificare, restano fuori. Vedi [livelli di privacy](/it/privacy/levels/).

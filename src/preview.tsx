@@ -560,6 +560,55 @@ async function fakeWrite(
   return { action, text };
 }
 
+// la chat su tutte le note per finta: la risposta arriva a pezzi come quella vera, sempre la
+// stessa, con un titolo in cima per provare «Salva come nota»
+async function fakeChat(scope: string, question: string, streamId: string) {
+  const text =
+    lang === "it"
+      ? "# Temi ricorrenti negli standup\n\n- **Rilascio**: le date tornano in quasi ogni incontro.\n- **Test**: chi li scrive resta da decidere.\n\nNell'anteprima rispondo sempre così."
+      : "# Recurring topics in the standups\n\n- **Release**: the dates come back in almost every meeting.\n- **Tests**: who writes them is still open.\n\nIn the preview I always answer like this.";
+  addChat(scope, "user", question);
+  const chunks = text.split(/(?<=[ \n])/);
+  for (const chunk of chunks) {
+    await new Promise((resolve) => setTimeout(resolve, 1500 / chunks.length));
+    if (cancelled.delete(streamId)) throw lang === "it" ? "Generazione annullata" : "Generation cancelled";
+    await emit("llm-delta", { streamId, delta: chunk });
+  }
+  addChat(scope, "assistant", text);
+  return chats.get(scope)?.at(-1);
+}
+
+// una risposta salvata diventa una nota in memoria: compare nella barra laterale e si apre
+function saveChatAnswer(id: number) {
+  const answer = chats.get("global")?.find((m) => m.id === id && m.role === "assistant");
+  if (!answer) throw lang === "it" ? "Questa risposta non c'è più" : "This answer no longer exists";
+  const [first, ...rest] = answer.content.split("\n");
+  const heading = /^#{1,6} (.+)/.exec(first);
+  const title = heading ? heading[1].trim() : lang === "it" ? "Risposta della chat" : "Chat answer";
+  const now = Date.now();
+  const meeting = {
+    id: `anteprima-chat-${id}-${now}`,
+    title,
+    createdAt: now,
+    startedAt: null,
+    endedAt: null,
+    calendarEventId: null,
+    attendees: [],
+    groupIds: [],
+    tags: [],
+    projectId: null,
+    pinnedAt: null,
+    templateId: null,
+    notesMd: (heading ? rest.join("\n") : answer.content).trim(),
+    enhancedMd: null,
+    privacy: "open",
+    updatedAt: now,
+  };
+  data.meetings.unshift({ ...meeting, hasEnhanced: false, snippet: null });
+  data.details[meeting.id] = { meeting, segments: [] };
+  return meeting;
+}
+
 // la dettatura per finta: a ogni richiesta una frase in più, come se si parlasse
 const spoken =
   lang === "it"
@@ -625,6 +674,8 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
       a.request as { meetingId: string; instruction: string; selection: string | null },
       a.streamId as string,
     ),
+  chat: (a) => fakeChat(a.scope as string, a.question as string, a.streamId as string),
+  save_chat_answer: (a) => saveChatAnswer(a.id as number),
   clear_chat: (a) => {
     chats.delete(a.scope as string);
     return null;

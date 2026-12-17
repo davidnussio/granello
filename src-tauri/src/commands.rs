@@ -2388,6 +2388,80 @@ pub async fn chat(
     }
 }
 
+/// Una risposta di «Chiedi alle note» diventa una nota nuova nel vault aperto.
+#[tauri::command]
+pub fn save_chat_answer(state: State<AppState>, id: i64) -> CmdResult<Meeting> {
+    let db = state.db.lock();
+    save_answer(&db, id, state.vault.read().min_privacy)
+}
+
+/// Una risposta che non esce dal Mac (la conversazione ha letto note blindate) diventa una nota
+/// blindata: quello che riporta non deve poi arrivare a un modello online. Le altre prendono la
+/// privacy minima del vault.
+fn save_answer(db: &Db, id: i64, min_privacy: Privacy) -> CmdResult<Meeting> {
+    let Some((answer, private)) = db.chat_message(id).map_err(err)?.filter(|(m, _)| m.role == "assistant" && m.scope == "global") else {
+        return Err(tr(
+            "Questa risposta non c'è più: fai di nuovo la domanda e salva la nuova risposta.",
+            "This answer no longer exists: ask again and save the new answer.",
+        )
+        .into());
+    };
+    let question = db.chat_question_before(&answer).map_err(err)?;
+    let (title, notes) = note_from_answer(&answer.content, question.as_deref());
+    let privacy = if private { Privacy::Hardened } else { min_privacy };
+    db.create_meeting_with(&title, None, &[], None, &notes, privacy).map_err(err)
+}
+
+const ANSWER_TITLE_MAX: usize = 120;
+
+/// Il titolo e il testo della nota che nasce da una risposta. Se la risposta comincia con un
+/// titolo Markdown, quello è il titolo della nota e sparisce dal testo; altrimenti il titolo è
+/// la domanda. Un blocco di codice attorno a tutto e un'intestazione YAML in cima si tolgono:
+/// in una nota di Granello sarebbero testo da copiare altrove, non la nota.
+fn note_from_answer(answer: &str, question: Option<&str>) -> (String, String) {
+    let text = strip_code_fence(answer);
+    let text = strip_front_matter(&text).trim();
+    let first = text.lines().next().unwrap_or_default();
+    let heading = first.trim_start_matches('#');
+    if first.starts_with('#') && first.len() - heading.len() <= 6 && heading.starts_with(' ') {
+        let title = heading.trim().trim_matches('*').trim();
+        if !title.is_empty() {
+            return (short_title(title), text[first.len()..].trim().to_string());
+        }
+    }
+    let asked = question.and_then(|q| q.lines().map(str::trim).find(|l| !l.is_empty()));
+    let title = asked.map(short_title).unwrap_or_else(|| tr("Risposta della chat", "Chat answer").to_string());
+    (title, text.to_string())
+}
+
+fn short_title(s: &str) -> String {
+    if s.chars().count() <= ANSWER_TITLE_MAX {
+        return s.to_string();
+    }
+    let cut: String = s.chars().take(ANSWER_TITLE_MAX).collect();
+    format!("{}…", cut.trim_end())
+}
+
+/// Toglie un'intestazione YAML (`---` … `---`) in cima al testo, come quella delle note di Obsidian.
+fn strip_front_matter(text: &str) -> &str {
+    let t = text.trim_start();
+    let Some(rest) = t.strip_prefix("---\n") else {
+        return text;
+    };
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end() == "---" {
+            return &rest[offset + line.len()..];
+        }
+        // un `---` seguito da testo senza «chiave:» è una linea orizzontale, non un'intestazione
+        if !line.trim().is_empty() && !line.trim_start().starts_with('-') && !line.contains(':') {
+            return text;
+        }
+        offset += line.len();
+    }
+    text
+}
+
 // ---------------- template ----------------
 
 #[tauri::command]
@@ -2811,6 +2885,50 @@ mod tests {
         // un altro vault aperto: il suo database non ha le impostazioni dell'app
         *state.db.lock() = Db::open_in_memory().unwrap();
         assert!(contacts_turned_on(&state));
+    }
+
+    #[test]
+    fn a_chat_answer_becomes_a_note_with_the_privacy_of_what_it_read() {
+        let db = Db::open_in_memory().unwrap();
+        db.add_chat_message("global", "user", "Quali temi tornano negli standup?").unwrap();
+        let plain = db.add_chat_message("global", "assistant", "# Temi ricorrenti\n\n- Rilascio\n- Budget").unwrap();
+        let saved = save_answer(&db, plain.id, Privacy::Open).unwrap();
+        assert_eq!(
+            (saved.title.as_str(), saved.notes_md.as_str(), saved.privacy),
+            ("Temi ricorrenti", "- Rilascio\n- Budget", Privacy::Open)
+        );
+        // la privacy minima del vault vale anche qui
+        assert_eq!(save_answer(&db, plain.id, Privacy::Audio).unwrap().privacy, Privacy::Audio);
+
+        // una conversazione che ha letto note blindate dà una nota blindata
+        db.add_chat_message_as("global", "user", "E nel progetto riservato?", true).unwrap();
+        let private = db.add_chat_message_as("global", "assistant", "Si parla del cliente Nord.", true).unwrap();
+        let hardened = save_answer(&db, private.id, Privacy::Open).unwrap();
+        assert_eq!((hardened.title.as_str(), hardened.privacy), ("E nel progetto riservato?", Privacy::Hardened));
+
+        // solo le risposte della chat globale, e solo quelle che ci sono ancora
+        let question = db.chat_history("global").unwrap()[0].id;
+        assert!(save_answer(&db, question, Privacy::Open).is_err());
+        let note_chat = db.add_chat_message("nota-1", "assistant", "Risposta su una nota").unwrap();
+        assert!(save_answer(&db, note_chat.id, Privacy::Open).is_err());
+        db.clear_chat("global").unwrap();
+        assert!(save_answer(&db, plain.id, Privacy::Open).is_err());
+    }
+
+    #[test]
+    fn a_chat_answer_loses_the_wrapping_meant_for_other_notes_apps() {
+        let wrapped =
+            "```markdown\n---\ntags: [tipo/note, progetto/eoc]\ncreated: 2026-12-16\n---\n\n## **Temi ricorrenti**\n\nTesto.\n```";
+        assert_eq!(note_from_answer(wrapped, Some("Salva come nota")), ("Temi ricorrenti".into(), "Testo.".into()));
+        // senza titolo in cima il titolo è la domanda, accorciata; una linea orizzontale resta
+        let long = format!("{}\nseconda riga", "parola ".repeat(30));
+        let (title, notes) = note_from_answer("---\nPrima parte\n\n---\nSeconda", Some(&long));
+        assert_eq!(
+            (title.chars().count(), title.ends_with('…'), notes.as_str()),
+            (ANSWER_TITLE_MAX + 1, true, "---\nPrima parte\n\n---\nSeconda")
+        );
+        assert_eq!(note_from_answer("#hashtag e testo", None).1, "#hashtag e testo");
+        assert!(!note_from_answer("Testo", None).0.is_empty());
     }
 
     fn ics(events: &[(&str, &str, &str)]) -> String {

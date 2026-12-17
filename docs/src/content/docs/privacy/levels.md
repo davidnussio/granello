@@ -33,4 +33,4 @@ Copying a note and printing it take the text out of Granello. For a hardened not
 
 - A [vault](/reference/data/#vaults) can set a minimum level: its notes start there and the lower levels cannot be chosen.
 - You can change the level at any time. It applies from then on: what was already sent is not taken back.
-- The chat across all notes leaves out the notes that may not go to the model in use.
+- The chat across all notes leaves out the notes that may not go to the model in use. An answer you save as a note becomes a hardened note if the conversation had read a hardened note before that answer; otherwise the note starts at the vault's minimum level.

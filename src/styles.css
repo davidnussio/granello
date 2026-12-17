@@ -2419,8 +2419,13 @@ span.speaker-channel {
 .chat.big .msg-body {
   font-size: 15px;
 }
-.msg-copy {
+.msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
   margin-top: 6px;
+}
+.msg-action {
   padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -2430,11 +2435,12 @@ span.speaker-channel {
   opacity: 0;
   transition: opacity 0.12s;
 }
-.msg.assistant:hover .msg-copy,
-.msg-copy:focus-visible {
+.msg.assistant:hover .msg-action,
+.msg-action:focus-visible,
+.msg-action.done {
   opacity: 1;
 }
-.msg-copy:hover {
+.msg-action:hover:not(:disabled) {
   border-color: var(--line);
   color: var(--text);
 }

@@ -56,6 +56,7 @@ with its check, in the same change.
 | C-PRIV-11 | A note hardened on this Mac does not change through sync (not even its privacy), and a vault whose minimum privacy becomes hardened stops syncing. | `sync::a_note_hardened_here_does_not_change_from_outside_and_leaves_whole_when_opened` |
 | C-PRIV-12 | The AI assistant of a note sends the transcript and the AI notes only while **Meeting transcript** is on (on by default when there is a transcript, and visible next to the field); with it off the model gets only the notes and the meeting's title, date, participants, groups (by name) and vocabulary. | `prompts::write_sends_transcript_only_when_added` |
 | C-PRIV-13 | A recording starts by itself only in a note where the user pressed *Record at …*, only on the Mac where they pressed it (the schedule never travels with sync), never stops a recording already in progress, and never starts more than 5 minutes after the meeting's start. | `sync::scheduled_recordings_stay_on_the_mac`, `schedule::never_stops_another_recording`, `schedule::too_late_is_missed` |
+| C-PRIV-14 | A chat answer saved as a note becomes a hardened note when the conversation had read a hardened note before that answer; otherwise it takes the vault's minimum privacy. | `commands::a_chat_answer_becomes_a_note_with_the_privacy_of_what_it_read` |
 
 ## Data
 

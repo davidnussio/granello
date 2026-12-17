@@ -271,6 +271,8 @@ export const api = {
   clearChat: (scope: string) => invoke<void>("clear_chat", { scope }),
   chat: (scope: string, question: string, streamId: string) =>
     invoke<ChatMessage>("chat", { scope, question, streamId }),
+  /** Una risposta di «Chiedi alle note» diventa una nota nuova; ritorna la nota. */
+  saveChatAnswer: (id: number) => invoke<Meeting>("save_chat_answer", { id }),
   cancelStream: (streamId: string) => invoke<void>("cancel_stream", { streamId }),
 
   listTemplates: () => invoke<Template[]>("list_templates"),

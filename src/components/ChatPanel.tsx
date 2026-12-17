@@ -9,18 +9,34 @@ import { t } from "../i18n";
 
 interface Props {
   scope: string;
-  toast: (t: string) => void;
+  toast: (text: string, action?: { label: string; run: () => void }) => void;
   suggestions?: string[];
   /** Pagina intera ("Chiedi ai meeting") invece del pannello laterale di un meeting. */
   big?: boolean;
   title?: string;
   subtitle?: string;
+  /** Con questa, ogni risposta si salva come nota nuova (la chat su tutte le note). */
+  onOpenNote?: (id: string) => void;
+  /** Una nota nuova è stata creata: l'elenco delle note si rilegge. */
+  onNotesChanged?: () => void;
 }
 
 const MAX_INPUT_HEIGHT = 180;
 
-export default function ChatPanel({ scope, toast, suggestions = [], big, title, subtitle }: Props) {
+export default function ChatPanel({
+  scope,
+  toast,
+  suggestions = [],
+  big,
+  title,
+  subtitle,
+  onOpenNote,
+  onNotesChanged,
+}: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  /** Le risposte già salvate: id del messaggio → id della nota. */
+  const [saved, setSaved] = useState<Record<number, string>>({});
+  const [saving, setSaving] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState<string | null>(null);
   const streamRef = useRef<string | null>(null);
@@ -115,6 +131,24 @@ export default function ChatPanel({ scope, toast, suggestions = [], big, title, 
     }
   };
 
+  const save = async (message: ChatMessage) => {
+    if (!onOpenNote || saving !== null) return;
+    setSaving(message.id);
+    try {
+      const note = await api.saveChatAnswer(message.id);
+      setSaved((s) => ({ ...s, [message.id]: note.id }));
+      onNotesChanged?.();
+      toast(t("Nota creata: «{title}»", { title: note.title }), {
+        label: t("Apri"),
+        run: () => onOpenNote(note.id),
+      });
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setSaving(null);
+    }
+  };
+
   const newChatButton = !empty && (
     <button
       type="button"
@@ -167,9 +201,31 @@ export default function ChatPanel({ scope, toast, suggestions = [], big, title, 
                 </span>
                 <div className="msg-body">
                   <Markdown text={m.content} />
-                  <CopyButton className="msg-copy" onCopy={(format) => copy(m.content, format)}>
-                    {t("Copia")}
-                  </CopyButton>
+                  <div className="msg-actions">
+                    <CopyButton className="msg-action" onCopy={(format) => copy(m.content, format)}>
+                      {t("Copia")}
+                    </CopyButton>
+                    {onOpenNote &&
+                      (saved[m.id] ? (
+                        <button
+                          type="button"
+                          className="msg-action done"
+                          onClick={() => onOpenNote(saved[m.id])}
+                        >
+                          {t("✓ Salvata · Apri la nota")}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="msg-action"
+                          disabled={saving !== null}
+                          title={t("Crea una nota nuova con questa risposta")}
+                          onClick={() => save(m)}
+                        >
+                          {saving === m.id ? t("Salvo…") : t("Salva come nota")}
+                        </button>
+                      ))}
+                  </div>
                 </div>
               </div>
             ) : (

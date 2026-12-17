@@ -566,6 +566,8 @@ export default function App() {
           <ChatPanel
             scope="global"
             toast={toast}
+            onOpenNote={(id) => setView({ kind: "meeting", id })}
+            onNotesChanged={refreshMeetings}
             big
             title={t("Chiedi a tutte le tue note")}
             subtitle={t(

@@ -33,4 +33,4 @@ Copiare una nota e stamparla portano il testo fuori da Granello. Per una nota bl
 
 - Un [vault](/it/reference/data/#vault) può imporre un livello minimo: le sue note partono da lì e i livelli più bassi non si possono scegliere.
 - Puoi cambiare livello in qualsiasi momento. Vale da lì in poi: quello che è già stato inviato non torna indietro.
-- La chat su tutte le note lascia fuori quelle che non possono andare al modello in uso.
+- La chat su tutte le note lascia fuori quelle che non possono andare al modello in uso. Una risposta che salvi come nota diventa una nota blindata se prima di quella risposta la conversazione aveva letto una nota blindata; altrimenti la nota parte dal livello minimo del vault.
