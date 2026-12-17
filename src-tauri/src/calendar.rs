@@ -161,12 +161,55 @@ fn parse_dt(p: &Prop) -> Option<(DateTime<Utc>, Zone, NaiveDateTime)> {
     if utc {
         return Some((Utc.from_utc_datetime(&naive), Zone::Utc, naive));
     }
-    if let Some(tz) = p.params.get("TZID").and_then(|t| t.parse::<chrono_tz::Tz>().ok()) {
+    if let Some(tz) = p.params.get("TZID").and_then(|t| zone_from_tzid(t)) {
         let dt = tz.from_local_datetime(&naive).earliest()?;
         return Some((dt.with_timezone(&Utc), Zone::Named(tz), naive));
     }
     let dt = chrono::Local.from_local_datetime(&naive).earliest()?;
     Some((dt.with_timezone(&Utc), Zone::Local, naive))
+}
+
+/// Il fuso di un `TZID`: un nome IANA, anche con un prefisso come `/mozilla.org/.../Europe/Zurich`,
+/// oppure uno dei nomi di Windows che Outlook ed Exchange scrivono (`W. Europe Standard Time`).
+fn zone_from_tzid(tzid: &str) -> Option<chrono_tz::Tz> {
+    let tzid = tzid.trim();
+    if let Ok(tz) = tzid.parse::<chrono_tz::Tz>() {
+        return Some(tz);
+    }
+    let parts: Vec<&str> = tzid.split('/').filter(|p| !p.is_empty()).collect();
+    for n in (2..=3).rev() {
+        if parts.len() > n {
+            if let Ok(tz) = parts[parts.len() - n..].join("/").parse::<chrono_tz::Tz>() {
+                return Some(tz);
+            }
+        }
+    }
+    const WINDOWS: &[(&str, &str)] = &[
+        ("W. Europe Standard Time", "Europe/Berlin"),
+        ("Central Europe Standard Time", "Europe/Budapest"),
+        ("Central European Standard Time", "Europe/Warsaw"),
+        ("Romance Standard Time", "Europe/Paris"),
+        ("GMT Standard Time", "Europe/London"),
+        ("Greenwich Standard Time", "Atlantic/Reykjavik"),
+        ("GTB Standard Time", "Europe/Bucharest"),
+        ("E. Europe Standard Time", "Europe/Chisinau"),
+        ("FLE Standard Time", "Europe/Kiev"),
+        ("Turkey Standard Time", "Europe/Istanbul"),
+        ("Russian Standard Time", "Europe/Moscow"),
+        ("Israel Standard Time", "Asia/Jerusalem"),
+        ("Arabian Standard Time", "Asia/Dubai"),
+        ("India Standard Time", "Asia/Kolkata"),
+        ("Singapore Standard Time", "Asia/Singapore"),
+        ("China Standard Time", "Asia/Shanghai"),
+        ("Tokyo Standard Time", "Asia/Tokyo"),
+        ("AUS Eastern Standard Time", "Australia/Sydney"),
+        ("Eastern Standard Time", "America/New_York"),
+        ("Central Standard Time", "America/Chicago"),
+        ("Mountain Standard Time", "America/Denver"),
+        ("Pacific Standard Time", "America/Los_Angeles"),
+        ("UTC", "UTC"),
+    ];
+    WINDOWS.iter().find(|(w, _)| w.eq_ignore_ascii_case(tzid)).and_then(|(_, iana)| iana.parse().ok())
 }
 
 fn parse_dt_list(p: &Prop) -> Vec<DateTime<Utc>> {
@@ -336,8 +379,10 @@ fn expand_rrule(
 ) -> Vec<DateTime<Utc>> {
     let dtstart_line = match zone {
         Zone::Named(tz) => format!("DTSTART;TZID={}:{}", tz.name(), naive.format("%Y%m%dT%H%M%S")),
-        // per l'ora "fluttuante" o UTC si espande in UTC
-        Zone::Utc | Zone::Local => format!("DTSTART:{}Z", start.format("%Y%m%dT%H%M%S")),
+        // l'ora "fluttuante" (o un fuso sconosciuto) segue il fuso del Mac, ora legale compresa:
+        // espansa in UTC, una serie nata d'estate alle 09:00 d'inverno cadrebbe alle 08:00
+        Zone::Local => format!("DTSTART:{}", naive.format("%Y%m%dT%H%M%S")),
+        Zone::Utc => format!("DTSTART:{}Z", start.format("%Y%m%dT%H%M%S")),
     };
     let text = format!("{dtstart_line}\nRRULE:{rule}");
     let set: rrule::RRuleSet = match text.parse() {
@@ -413,6 +458,35 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
             ]
         );
         assert_eq!(ev[1].end - ev[1].start, 30 * 60 * 1000);
+    }
+
+    #[test]
+    fn windows_time_zones_keep_daylight_saving() {
+        // serie di Outlook nata d'estate alle 09:00, con un'occorrenza spostata alle 10:00
+        let ics = "BEGIN:VCALENDAR\r\n\
+BEGIN:VEVENT\r\nUID:refinement\r\nSUMMARY:Refinement\r\n\
+DTSTART;TZID=W. Europe Standard Time:20260707T090000\r\nDTEND;TZID=W. Europe Standard Time:20260707T100000\r\n\
+RRULE:FREQ=WEEKLY;BYDAY=TU\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nUID:refinement\r\nRECURRENCE-ID;TZID=\"W. Europe Standard Time\":20261222T090000\r\n\
+SUMMARY:Refinement\r\nDTSTART;TZID=\"W. Europe Standard Time\":20261222T100000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n\
+END:VCALENDAR\r\n";
+        let from = Utc.with_ymd_and_hms(2026, 12, 14, 0, 0, 0).unwrap();
+        let ev = events_between(ics, from, from + Duration::days(10));
+        let starts: Vec<String> =
+            ev.iter().map(|e| DateTime::from_timestamp_millis(e.start).unwrap().format("%m-%d %H:%M").to_string()).collect();
+        // d'inverno le 09:00 di Zurigo sono le 08:00 UTC; il 22 resta solo l'occorrenza spostata
+        assert_eq!(starts, vec!["12-15 08:00", "12-22 09:00"]);
+        assert_eq!(zone_from_tzid("/mozilla.org/20050126_1/Europe/Zurich"), Some(chrono_tz::Europe::Zurich));
+    }
+
+    #[test]
+    fn floating_series_follow_local_daylight_saving() {
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:f\r\nSUMMARY:Daily\r\n\
+DTSTART:20260707T090000\r\nDURATION:PT15M\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let from = Utc.with_ymd_and_hms(2026, 12, 14, 0, 0, 0).unwrap();
+        let ev = events_between(ics, from, from + Duration::days(1));
+        let local = DateTime::from_timestamp_millis(ev[0].start).unwrap().with_timezone(&chrono::Local);
+        assert_eq!(local.format("%H:%M").to_string(), "09:00");
     }
 
     #[test]
