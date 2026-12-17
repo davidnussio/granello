@@ -16,6 +16,17 @@ Usa le cuffie. Senza, il microfono prende anche gli altri e nella trascrizione l
 
 Sui sistemi più vecchi, vedi [problemi comuni](/it/reference/troubleshooting/) per il dispositivo di loopback.
 
+## Partire all'inizio della riunione
+
+Per non dimenticare di premere Registra: apri la nota di una riunione che deve ancora cominciare, con **Prendi note** nella home o da **In arrivo** nella barra laterale. In cima alla nota un avviso propone di avviare la registrazione all'ora d'inizio.
+
+- **Registra alle 15:00** la programma: l'avviso diventa rosso e conta i minuti, il pulsante sotto la nota dice *Registra alle 15:00* e nella barra laterale la riunione ha un anello rosso. Puoi continuare a scrivere, o passare ad altre note.
+- **Adesso** registra subito; × chiude l'avviso per quella nota.
+- All'ora d'inizio la registrazione parte da sola e macOS mostra una notifica. Se sei nella home si apre la nota; se stai scrivendo in un'altra nota resti lì.
+- **Annulla**, nella nota o nella home, toglie la programmazione e lascia la nota. Premere Registra a mano fa lo stesso.
+
+Il Mac deve essere acceso e Granello aperto. Se l'ora d'inizio è passata da più di 5 minuti (Mac in stop, Granello chiuso), la registrazione non parte e una notifica lo dice. Granello non ferma mai una registrazione già in corso: se stai registrando un'altra nota, te lo chiede. La programmazione resta su questo Mac, anche con il [sync tra i tuoi Mac](/it/reference/data/#sync-tra-i-tuoi-mac) attivo, e la riunione deve essere ancora nel calendario.
+
 ## Mentre registri
 
 - La barra sotto la nota mostra i livelli dell'audio e il tempo.

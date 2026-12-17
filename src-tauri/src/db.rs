@@ -17,8 +17,20 @@ fn now_ms() -> i64 {
 /// Mai modificare una migrazione già rilasciata: se ne aggiunge una nuova in coda.
 pub(crate) const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
-    SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17,
+    SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18,
 ];
+
+/// Le registrazioni programmate: la nota di una riunione che deve ancora cominciare, da registrare
+/// da sola all'ora d'inizio (`start_at`, dall'evento `event_id`). Non viaggiano con il sync: la
+/// registrazione parte sul Mac dove la si è chiesta, non su tutti quelli del vault.
+const SCHEMA_V18: &str = r#"
+CREATE TABLE scheduled_recordings (
+    meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    start_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+"#;
 
 /// Le proposte che l'utente ha scartato («non sono la stessa persona», un gruppo suggerito, «aggiungi
 /// X al team»): stanno nel vault, così valgono solo per lui e arrivano anche sugli altri Mac.
@@ -1977,6 +1989,29 @@ impl Db {
         self.conn
             .execute("UPDATE meetings SET started_at = COALESCE(started_at, ?1), ended_at = NULL WHERE id = ?2", params![now_ms(), id])?;
         Ok(())
+    }
+
+    /// Programma la registrazione della nota all'inizio dell'evento; una programmazione che c'era
+    /// già prende l'orario nuovo.
+    pub fn schedule_recording(&self, meeting_id: &str, event_id: &str, start_at: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO scheduled_recordings (meeting_id, event_id, start_at, created_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(meeting_id) DO UPDATE SET event_id = excluded.event_id, start_at = excluded.start_at",
+            params![meeting_id, event_id, start_at, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Toglie la programmazione; true se c'era.
+    pub fn unschedule_recording(&self, meeting_id: &str) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM scheduled_recordings WHERE meeting_id = ?1", [meeting_id])? > 0)
+    }
+
+    /// Le registrazioni programmate, dalla prima che parte.
+    pub fn scheduled_recordings(&self) -> Result<Vec<ScheduledRecording>> {
+        let mut stmt = self.conn.prepare("SELECT meeting_id, event_id, start_at FROM scheduled_recordings ORDER BY start_at")?;
+        let rows = stmt.query_map([], |r| Ok(ScheduledRecording { meeting_id: r.get(0)?, event_id: r.get(1)?, start_at: r.get(2)? }))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn mark_ended(&self, id: &str) -> Result<()> {
@@ -3995,6 +4030,48 @@ mod tests {
         assert_eq!(db.list_dismissals("dupe").unwrap(), vec!["1:2"]);
         assert_eq!(db.list_dismissals("group").unwrap(), vec!["anna|luca"]);
         assert!(db.list_dismissals("hint").unwrap().is_empty());
+    }
+
+    #[test]
+    fn scheduled_recordings_follow_the_note() {
+        let db = Db::open_in_memory().unwrap();
+        let a = db.create_meeting("Revisione", Some("ev@1"), &[], None).unwrap();
+        let b = db.create_meeting("Allineamento", Some("ev@2"), &[], None).unwrap();
+        db.schedule_recording(&b.id, "ev@2", 2_000).unwrap();
+        db.schedule_recording(&a.id, "ev@1", 1_000).unwrap();
+        // di nuovo sulla stessa nota: resta una riga, con l'orario nuovo
+        db.schedule_recording(&a.id, "ev@1", 1_500).unwrap();
+        let all = db.scheduled_recordings().unwrap();
+        assert_eq!(
+            all.iter().map(|s| (s.meeting_id.as_str(), s.start_at)).collect::<Vec<_>>(),
+            vec![(a.id.as_str(), 1_500), (b.id.as_str(), 2_000)]
+        );
+        assert!(db.unschedule_recording(&a.id).unwrap());
+        assert!(!db.unschedule_recording(&a.id).unwrap());
+        // cancellare la nota toglie anche la programmazione
+        db.delete_meeting(&b.id).unwrap();
+        assert!(db.scheduled_recordings().unwrap().is_empty());
+    }
+
+    #[test]
+    fn migrates_v17_database_to_scheduled_recordings() {
+        let dir = std::env::temp_dir().join(format!("granello-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("db.sqlite");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for schema in &MIGRATIONS[..17] {
+                conn.execute_batch(schema).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 17).unwrap();
+            conn.execute("INSERT INTO meetings (id, title, created_at, calendar_event_id) VALUES ('m1', 'Vecchia', 1, 'ev@1')", [])
+                .unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        db.schedule_recording("m1", "ev@1", 5_000).unwrap();
+        assert_eq!(db.scheduled_recordings().unwrap()[0].meeting_id, "m1");
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

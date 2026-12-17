@@ -2609,6 +2609,23 @@ mod tests {
     }
 
     #[test]
+    fn scheduled_recordings_stay_on_the_mac() {
+        let dir = folder();
+        let a = Mac::new("aaa", &dir);
+        let m = a.db.create_meeting("Revisione", Some("ev@1"), &[], None).unwrap();
+        a.sync(&dir);
+        a.db.schedule_recording(&m.id, "ev@1", 1_000).unwrap();
+        a.sync(&dir);
+        let b = Mac::new("bbb", &dir);
+        b.sync(&dir);
+        // la nota arriva, la programmazione no: la registrazione parte solo dove la si è chiesta
+        assert!(b.meeting(&m.id).is_some());
+        assert!(b.db.scheduled_recordings().unwrap().is_empty());
+        assert_eq!(a.db.scheduled_recordings().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_note_hardened_here_does_not_change_from_outside_and_leaves_whole_when_opened() {
         let dir = folder();
         let a = Mac::new("aaa", &dir);

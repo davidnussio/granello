@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { dayInText, groupByDay, time } from "../format";
 import { t } from "../i18n";
-import type { CalendarEvent, CalendarInfo } from "../types";
+import type { CalendarEvent, CalendarInfo, ScheduledRecording } from "../types";
 
 interface Props {
   /** Gli eventi non ancora finiti. */
@@ -9,6 +9,8 @@ interface Props {
   /** L'evento della scheda «Adesso», che qui non si ripete. */
   shownId: string | null;
   now: number;
+  /** Le registrazioni programmate: la riga lo segna. */
+  scheduled: ScheduledRecording[];
   calendars: CalendarInfo[];
   /** Mostra o nasconde un calendario nel vault aperto. */
   onToggleCalendar: (id: string, shown: boolean) => void;
@@ -24,6 +26,7 @@ export default function Agenda({
   events,
   shownId,
   now,
+  scheduled,
   calendars,
   onToggleCalendar,
   onOpenEvent,
@@ -42,6 +45,8 @@ export default function Agenda({
   );
   const rest = days.slice(DAYS);
 
+  const armedAt = (e: CalendarEvent) =>
+    e.meetingId ? scheduled.find((s) => s.meetingId === e.meetingId)?.startAt : undefined;
   const row = (e: CalendarEvent) => {
     const live = e.start <= now;
     const people =
@@ -57,6 +62,12 @@ export default function Agenda({
         </span>
         <span className="agenda-title ellipsis">{e.title}</span>
         {live && <span className="live-dot" title={t("In corso")} />}
+        {armedAt(e) !== undefined && (
+          <span className="chip tiny sched-chip" title={t("Registrazione programmata")}>
+            <span className="sched-dot" aria-hidden="true" />
+            {time(armedAt(e)!)}
+          </span>
+        )}
         {calendarName(e.calendarId) && (
           <span className="chip tiny event-calendar">{calendarName(e.calendarId)}</span>
         )}

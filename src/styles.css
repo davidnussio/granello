@@ -806,6 +806,94 @@ h3 {
   justify-content: flex-end;
   gap: 8px;
 }
+/* registrazione programmata: l'anello rosso dice «parte da sola», il pallino pieno «sta registrando» */
+.sched-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rec);
+  flex: none;
+  box-sizing: border-box;
+}
+.sched-dot.solid {
+  border: none;
+  background: currentColor;
+}
+.side-item .sched-dot {
+  margin-left: auto;
+}
+.side-title .sched-dot {
+  margin: 0 6px 0 0;
+}
+.now-card.armed {
+  border-color: color-mix(in srgb, var(--rec) 45%, var(--line));
+}
+.now-card.armed .now-when {
+  color: var(--rec);
+}
+.now-card.armed .now-when .muted {
+  white-space: nowrap;
+}
+.now-when .sched-dot {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.schedule-card {
+  position: relative;
+  margin: 12px 0 4px;
+  padding: 14px 18px;
+}
+.schedule-card h2 {
+  font-size: 16px;
+}
+.schedule-card .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.schedule-card .now-top {
+  align-items: center;
+}
+.schedule-card:not(.armed) .now-actions {
+  margin-right: 18px;
+}
+.schedule-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.schedule-close:hover {
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--text);
+}
+.sched-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--rec);
+}
+.rec-btn.armed {
+  border-style: dashed;
+  border-color: var(--rec);
+  color: var(--rec);
+  font-weight: 500;
+}
+.rec-btn.armed .rec-icon {
+  background: none;
+  border: 1.5px solid var(--rec);
+  box-sizing: border-box;
+}
+
 .now-related {
   margin-top: 18px;
   padding-top: 14px;

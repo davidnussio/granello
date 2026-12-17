@@ -861,6 +861,15 @@ pub struct WhisperModelInfo {
     pub description: String,
 }
 
+/// Una registrazione che parte da sola all'inizio della riunione.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledRecording {
+    pub meeting_id: String,
+    pub event_id: String,
+    pub start_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingStatus {

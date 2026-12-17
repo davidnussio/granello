@@ -1531,7 +1531,7 @@ pub fn start_recording(app: AppHandle, state: State<AppState>, meeting_id: Strin
 }
 
 /// Avvia una sessione di trascrizione sul meeting: dal vivo, oppure da `file` se indicato.
-fn start_session(app: &AppHandle, state: &AppState, meeting_id: String, file: Option<PathBuf>) -> CmdResult<()> {
+pub(crate) fn start_session(app: &AppHandle, state: &AppState, meeting_id: String, file: Option<PathBuf>) -> CmdResult<()> {
     let mut session = state.session.lock();
     if let Some(s) = session.as_ref() {
         if s.meeting_id == meeting_id && !s.importing && file.is_none() {
@@ -1590,6 +1590,10 @@ fn start_session(app: &AppHandle, state: &AppState, meeting_id: String, file: Op
     .map_err(err)?;
     state.db.lock().mark_started(&meeting_id).map_err(err)?;
     *session = Some(s);
+    // una registrazione dal vivo partita a mano prende il posto di quella programmata
+    if file.is_none() && state.db.lock().unschedule_recording(&meeting_id).unwrap_or(false) {
+        crate::schedule::changed(app);
+    }
     let _ = app.emit("recording-started", meeting_id);
     Ok(())
 }

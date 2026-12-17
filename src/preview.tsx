@@ -1282,24 +1282,69 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
       calendars: [
         { id: "lavoro", name: lang === "it" ? "Lavoro" : "Work", enabled: true, shown, error: null },
       ],
-      events: shown
-        ? [
-            ...momentEvents(),
-            ...events.map((e, i) => ({
-              id: `evento-${i}`,
-              title: e.title,
-              start: hour(e.h),
-              end: hour(e.h + 1),
-              attendees: e.attendees,
-              location: null,
-              meetingId: null,
-              calendarId: "lavoro",
-            })),
-          ].toSorted((a, b) => a.start - b.start)
-        : [],
+      events: shown ? allEvents().toSorted((a, b) => a.start - b.start) : [],
     };
   },
 };
+
+// note create da un evento del calendario e registrazioni programmate: in memoria, come i gruppi
+const eventNotes = new Map<string, string>();
+let scheduled: { meetingId: string; eventId: string; startAt: number }[] = [];
+function allEvents() {
+  return [
+    ...momentEvents(),
+    ...events.map((e, i) => ({
+      id: `evento-${i}`,
+      title: e.title,
+      start: hour(e.h),
+      end: hour(e.h + 1),
+      attendees: e.attendees,
+      location: null,
+      meetingId: null as string | null,
+      calendarId: "lavoro",
+    })),
+  ].map((e) => ({ ...e, meetingId: e.meetingId ?? eventNotes.get(e.id) ?? null }));
+}
+Object.assign(handlers, {
+  create_meeting: (a: Record<string, unknown>) => {
+    const id = `anteprima-nota-${Date.now()}`;
+    const first = data.details[(data.meetings as { id: string }[])[0].id] as { meeting: object };
+    const now = Date.now();
+    const meeting = {
+      ...first.meeting,
+      id,
+      title: a.title ?? "",
+      createdAt: now,
+      updatedAt: now,
+      startedAt: null,
+      endedAt: null,
+      calendarEventId: a.calendarEventId ?? null,
+      attendees: a.attendees ?? [],
+      tags: [],
+      groupIds: [],
+      notesMd: "",
+      enhancedMd: null,
+      privacy: "open",
+    };
+    data.details[id] = { ...first, meeting, segments: [] };
+    data.meetings = [{ ...meeting, snippet: null, hasEnhanced: false }, ...data.meetings];
+    if (a.calendarEventId) eventNotes.set(a.calendarEventId as string, id);
+    return meeting;
+  },
+  scheduled_recordings: () => scheduled,
+  schedule_recording: (a: Record<string, unknown>) => {
+    const ev = allEvents().find((e) => e.meetingId === a.meetingId)!;
+    const entry = { meetingId: a.meetingId as string, eventId: ev.id, startAt: ev.start };
+    scheduled = [...scheduled.filter((x) => x.meetingId !== entry.meetingId), entry];
+    void emit("scheduled-recordings-changed", null);
+    return entry;
+  },
+  unschedule_recording: (a: Record<string, unknown>) => {
+    scheduled = scheduled.filter((x) => x.meetingId !== a.meetingId);
+    void emit("scheduled-recordings-changed", null);
+    return null;
+  },
+});
 
 function segmentsOf(meetingId: string) {
   return (data.details[meetingId] as { segments: { id: number; source: string; text: string }[] }).segments;

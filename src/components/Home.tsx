@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import type { CalendarEvent, CalendarInfo, MeetingSummary, RecordingStatus } from "../types";
+import type {
+  CalendarEvent,
+  CalendarInfo,
+  MeetingSummary,
+  RecordingStatus,
+  ScheduledRecording,
+} from "../types";
 import type { SetupStatus } from "../App";
 import { recentActions, useOpenActions } from "../actions";
 import { api } from "../api";
@@ -17,6 +23,9 @@ interface Props {
   /** Tutte le note del vault aperto; `null` finché non sono arrivate. */
   meetings: MeetingSummary[] | null;
   rec: RecordingStatus;
+  /** Le registrazioni programmate: la scheda e l'agenda le segnano. */
+  scheduled: ScheduledRecording[];
+  onScheduledChanged: () => void;
   /** Mostra o nasconde un calendario nel vault aperto. */
   onToggleCalendar: (id: string, shown: boolean) => void;
   onNew: () => void;
@@ -64,6 +73,8 @@ export default function Home({
   calendars,
   meetings,
   rec,
+  scheduled,
+  onScheduledChanged,
   onToggleCalendar,
   onNew,
   onOpenEvent,
@@ -142,6 +153,8 @@ export default function Home({
             <NowCard
               moment={moment}
               now={now}
+              scheduled={scheduled}
+              onScheduledChanged={onScheduledChanged}
               canEnhance={!!setup?.hasKey}
               actions={actions}
               onTick={tick}
@@ -184,6 +197,7 @@ export default function Home({
             events={events.filter((e) => e.end > now)}
             shownId={shownId}
             now={now}
+            scheduled={scheduled}
             calendars={calendars}
             onToggleCalendar={onToggleCalendar}
             onOpenEvent={onOpenEvent}

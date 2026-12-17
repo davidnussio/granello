@@ -8,6 +8,7 @@ import type {
   Meeting,
   Privacy,
   RecordingStatus,
+  ScheduledRecording,
   Template,
   TranscriptPart,
   TranscriptSegment,
@@ -18,6 +19,7 @@ import MeetingGroups from "./MeetingGroups";
 import AssistantButton from "./AssistantButton";
 import GroupDialog from "./GroupDialog";
 import SinceLast from "./SinceLast";
+import ScheduleCard, { atTime } from "./ScheduleCard";
 import NoteEditor from "../editor/NoteEditor";
 import { copyText, type CopyFormat } from "../copy";
 import CopyButton from "./CopyButton";
@@ -72,6 +74,11 @@ interface Props {
   onOpenMeeting: (id: string) => void;
   /** La privacy minima del vault aperto: i livelli più bassi non si possono scegliere. */
   minPrivacy: Privacy;
+  /** Gli eventi del calendario non ancora finiti: quello della nota propone di registrare all'inizio. */
+  events: CalendarEvent[];
+  /** Le registrazioni programmate del vault aperto. */
+  scheduled: ScheduledRecording[];
+  onScheduledChanged: () => void;
 }
 
 /** Voce del selettore del progetto che apre la finestra per crearne uno. */
@@ -198,6 +205,9 @@ export default function MeetingView({
   onOpenGroup,
   onOpenMeeting,
   minPrivacy,
+  events,
+  scheduled: allScheduled,
+  onScheduledChanged,
 }: Props) {
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   /**
@@ -301,6 +311,7 @@ export default function MeetingView({
   const isRecording = inSession && !rec.importing;
   const isImporting = inSession && rec.importing;
   const otherRecording = rec.recording && !inSession;
+  const scheduled = allScheduled.find((s) => s.meetingId === id);
 
   const load = useCallback(async () => {
     try {
@@ -1448,6 +1459,16 @@ export default function MeetingView({
               }
             />
           </div>
+          <ScheduleCard
+            meetingId={meeting.id}
+            event={events.find((e) => e.id === meeting.calendarEventId)}
+            scheduled={scheduled}
+            inSession={inSession}
+            otherRecording={otherRecording}
+            onStartNow={() => void toggleRecording()}
+            onChanged={onScheduledChanged}
+            toast={toast}
+          />
           {noteGroups.length > 0 && (
             <SinceLast
               meetingId={meeting.id}
@@ -1565,13 +1586,15 @@ export default function MeetingView({
         )}
         <footer className="recbar">
           <button
-            className={"rec-btn" + (inSession ? " on" : "")}
+            className={"rec-btn" + (inSession ? " on" : scheduled ? " armed" : "")}
             onClick={toggleRecording}
             disabled={busyRec || otherRecording}
             title={
               otherRecording
                 ? t("C'è già una registrazione in corso su un'altra nota")
-                : `${privacyLabel(meeting.privacy)}. ${privacyHint(meeting.privacy)}`
+                : scheduled && !inSession
+                  ? t("Parte da sola {at}. Premi per registrare adesso.", { at: atTime(scheduled.startAt) })
+                  : `${privacyLabel(meeting.privacy)}. ${privacyHint(meeting.privacy)}`
             }
           >
             <span className="rec-icon" />
@@ -1579,9 +1602,11 @@ export default function MeetingView({
               ? t("Annulla")
               : isRecording
                 ? t("Stop")
-                : segments.length
-                  ? t("Riprendi")
-                  : t("Registra")}
+                : scheduled
+                  ? t("Registra {at}", { at: atTime(scheduled.startAt) })
+                  : segments.length
+                    ? t("Riprendi")
+                    : t("Registra")}
             {/* chi avvia la registrazione vede subito quanto di questo meeting può uscire dal Mac */}
             <PrivacyIcon privacy={meeting.privacy} />
           </button>

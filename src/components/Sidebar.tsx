@@ -1,6 +1,13 @@
 import { useState, type RefObject } from "react";
 import { sparkle } from "../sparkles";
-import type { CalendarEvent, MeetingSummary, RecordingStatus, Vault, View } from "../types";
+import type {
+  CalendarEvent,
+  MeetingSummary,
+  RecordingStatus,
+  ScheduledRecording,
+  Vault,
+  View,
+} from "../types";
 import { shortWhen, time, weekdayTime } from "../format";
 import { t } from "../i18n";
 
@@ -15,6 +22,8 @@ interface Props {
   results: MeetingSummary[];
   events: CalendarEvent[];
   rec: RecordingStatus;
+  /** Le registrazioni programmate: la riunione e la sua nota hanno il pallino ad anello. */
+  scheduled: ScheduledRecording[];
   onNew: () => void;
   onOpenEvent: (e: CalendarEvent) => void;
   searchRef: RefObject<HTMLInputElement>;
@@ -65,7 +74,13 @@ export default function Sidebar(p: Props) {
       title={m.hasEnhanced ? undefined : t("Note non ancora rielaborate")}
     >
       <span className={"side-title" + (m.hasEnhanced ? "" : " draft")}>
-        {p.rec.meetingId === m.id && <span className="rec-dot" />}
+        {p.rec.meetingId === m.id ? (
+          <span className="rec-dot" />
+        ) : (
+          p.scheduled.some((x) => x.meetingId === m.id) && (
+            <span className="sched-dot" title={t("Registrazione programmata")} />
+          )
+        )}
         {m.title || t("Senza titolo")}
       </span>
       <span className="side-time">{weekdayTime(m.updatedAt)}</span>
@@ -93,7 +108,13 @@ export default function Sidebar(p: Props) {
       >
         <span className="side-card-head">
           <span className={"side-title" + (m.hasEnhanced ? "" : " draft")}>
-            {p.rec.meetingId === m.id && <span className="rec-dot" />}
+            {p.rec.meetingId === m.id ? (
+              <span className="rec-dot" />
+            ) : (
+              p.scheduled.some((x) => x.meetingId === m.id) && (
+                <span className="sched-dot" title={t("Registrazione programmata")} />
+              )
+            )}
             {m.title || t("Senza titolo")}
           </span>
           <span className="side-time">{time(m.updatedAt)}</span>
@@ -200,6 +221,13 @@ export default function Sidebar(p: Props) {
                     <span className="side-time">{time(e.start)}</span>
                     <span className="side-title">{e.title}</span>
                     {e.start <= now && e.end > now && <span className="live-dot" title={t("In corso")} />}
+                    {e.meetingId && p.rec.meetingId === e.meetingId ? (
+                      <span className="rec-dot" title={t("In registrazione")} />
+                    ) : (
+                      p.scheduled.some((x) => x.meetingId === e.meetingId) && (
+                        <span className="sched-dot" title={t("Registrazione programmata")} />
+                      )
+                    )}
                   </button>
                 ))}
               </section>
@@ -215,7 +243,13 @@ export default function Sidebar(p: Props) {
                     onClick={() => p.setView({ kind: "meeting", id: m.id })}
                   >
                     <span className="side-title">
-                      {p.rec.meetingId === m.id && <span className="rec-dot" />}
+                      {p.rec.meetingId === m.id ? (
+                        <span className="rec-dot" />
+                      ) : (
+                        p.scheduled.some((x) => x.meetingId === m.id) && (
+                          <span className="sched-dot" title={t("Registrazione programmata")} />
+                        )
+                      )}
                       {m.title || t("Senza titolo")}
                     </span>
                   </button>
@@ -312,7 +346,13 @@ function SearchResults(p: Props & { selectedId: string | null }) {
         >
           <span className="side-result-head">
             <span className="side-title">
-              {p.rec.meetingId === m.id && <span className="rec-dot" />}
+              {p.rec.meetingId === m.id ? (
+                <span className="rec-dot" />
+              ) : (
+                p.scheduled.some((x) => x.meetingId === m.id) && (
+                  <span className="sched-dot" title={t("Registrazione programmata")} />
+                )
+              )}
               {m.title || t("Senza titolo")}
             </span>
             <span className="side-time">{shortWhen(m.createdAt)}</span>

@@ -1508,6 +1508,28 @@ const en: Record<string, string> = {
   "Chi ha detto questa parte? Un clic per sceglierlo": "Who said this part? Click to choose",
   "Cerca o scrivi un nome…": "Search or type a name…",
   "Rinomina «{name}» ovunque": "Rename “{name}” everywhere",
+  // registrazione programmata
+  "La registrazione programmata è partita.": "The scheduled recording has started.",
+  "Doveva partire la registrazione di «{title}», ma ne è in corso un'altra.":
+    "The recording of “{title}” was due to start, but another one is in progress.",
+  "Ferma e registra": "Stop and record",
+  "Registrazione programmata": "Scheduled recording",
+  "Parte da sola {at}. Premi per registrare adesso.": "Starts by itself {at}. Press to record now.",
+  "Registra {at}": "Record {at}",
+  "Registrazione automatica {at}": "Automatic recording {at}",
+  "alle {time}": "at {time}",
+  "domani alle {time}": "tomorrow at {time}",
+  "{day} alle {time}": "{day} at {time}",
+  "tra {n} min": "in {n} min",
+  "tra {n} h": "in {n} h",
+  "Parte da sola all'inizio della riunione": "Starts by itself when the meeting begins",
+  "Tieni il Mac acceso e Granello aperto; puoi passare ad altre note.":
+    "Keep the Mac awake and Granello open; you can switch to other notes.",
+  "Avvia adesso": "Start now",
+  "Comincia {at}": "Starts {at}",
+  "Avvia la registrazione all'inizio": "Start recording when it begins",
+  "Registra subito, senza aspettare l'inizio": "Record right away, without waiting for the start",
+  "Non proporlo più per questa nota": "Don't suggest it again for this note",
 };
 
 export default en;

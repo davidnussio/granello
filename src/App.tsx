@@ -8,6 +8,7 @@ import type {
   Group,
   Project,
   RecordingStatus,
+  ScheduledRecording,
   Vault,
   View,
 } from "./types";
@@ -41,6 +42,9 @@ export default function App() {
   const [view, setView] = useState<View>({ kind: "home" });
   /** L'ultima vista prima delle impostazioni: ci si torna uscendo. */
   const beforeSettings = useRef<View>({ kind: "home" });
+  /** La vista corrente, per chi la legge da un ascoltatore registrato una volta sola. */
+  const viewRef = useRef<View>(view);
+  viewRef.current = view;
   if (view.kind !== "settings") beforeSettings.current = view;
   const [query, setQuery] = useState("");
   // tutti i meeting (le sezioni della barra laterale) e, a parte, i risultati della ricerca:
@@ -59,6 +63,13 @@ export default function App() {
     importing: false,
     pendingChunks: 0,
   });
+  const [scheduled, setScheduled] = useState<ScheduledRecording[]>([]);
+  const refreshScheduled = useCallback(() => {
+    api
+      .scheduledRecordings()
+      .then(setScheduled)
+      .catch(() => {});
+  }, []);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -280,6 +291,7 @@ export default function App() {
   useEffect(() => {
     refreshEvents();
     refreshRec();
+    refreshScheduled();
     const iv = setInterval(() => refreshEvents(), 60_000);
     const offs = [
       on("calendar-updated", () => refreshEvents()),
@@ -303,6 +315,32 @@ export default function App() {
           .catch(() => {})
           .finally(refreshRec);
       }),
+      on("scheduled-recordings-changed", refreshScheduled),
+      on("scheduled-recording-started", (id) => {
+        refreshRec();
+        // dalla home si va alla nota che registra; da un'altra nota non ti sposta
+        if (viewRef.current.kind === "home") setView({ kind: "meeting", id });
+        else if (!(viewRef.current.kind === "meeting" && viewRef.current.id === id))
+          toast(t("La registrazione programmata è partita."), {
+            label: t("Apri"),
+            run: () => setView({ kind: "meeting", id }),
+          });
+      }),
+      on("scheduled-recording-blocked", (e) =>
+        toast(
+          t("Doveva partire la registrazione di «{title}», ma ne è in corso un'altra.", { title: e.title }),
+          {
+            label: t("Ferma e registra"),
+            run: () =>
+              void api
+                .stopRecording()
+                .then(() => api.startRecording(e.meetingId))
+                .then(() => setView({ kind: "meeting", id: e.meetingId }))
+                .catch((err) => toast(errorText(err)))
+                .finally(refreshRec),
+          },
+        ),
+      ),
       on("meeting-starting", (e) =>
         toast(t("Sta per iniziare: {title}", { title: e.title }), {
           label: t("Prendi note"),
@@ -440,6 +478,7 @@ export default function App() {
           results={results}
           events={events}
           rec={rec}
+          scheduled={scheduled}
           onNew={newMeeting}
           onOpenEvent={openEvent}
           vaults={vaults}
@@ -454,6 +493,8 @@ export default function App() {
             calendars={calendars}
             meetings={listed ? meetings : null}
             rec={rec}
+            scheduled={scheduled}
+            onScheduledChanged={refreshScheduled}
             onToggleCalendar={toggleCalendar}
             setup={setup}
             demo={demo}
@@ -483,6 +524,9 @@ export default function App() {
             onOpenGroup={(group) => setView({ kind: "people", group })}
             onOpenMeeting={(id) => setView({ kind: "meeting", id })}
             minPrivacy={vault?.minPrivacy ?? "open"}
+            events={events}
+            scheduled={scheduled}
+            onScheduledChanged={refreshScheduled}
             onDeleted={() => {
               setView({ kind: "home" });
               refreshMeetings();

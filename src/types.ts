@@ -473,6 +473,13 @@ export interface WhisperModelInfo {
   description: string;
 }
 
+/** Una registrazione che parte da sola all'inizio della riunione. */
+export interface ScheduledRecording {
+  meetingId: string;
+  eventId: string;
+  startAt: number;
+}
+
 export interface RecordingStatus {
   meetingId: string | null;
   recording: boolean;

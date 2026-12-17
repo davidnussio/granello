@@ -5,12 +5,16 @@ import { dayLabel, shortWhen, time } from "../format";
 import { t } from "../i18n";
 import type { Moment } from "../now";
 import { sparkle } from "../sparkles";
-import type { CalendarEvent, LibraryItem, MeetingSummary, RelatedNote } from "../types";
+import type { CalendarEvent, LibraryItem, MeetingSummary, RelatedNote, ScheduledRecording } from "../types";
+import { atTime, untilText } from "./ScheduleCard";
 import ActionList from "./ActionList";
 
 interface Props {
   moment: Moment;
   now: number;
+  /** Le registrazioni programmate: una riunione in arrivo programmata lo dice nella scheda. */
+  scheduled: ScheduledRecording[];
+  onScheduledChanged: () => void;
   /** C'è un modello AI con cui generare le note. */
   canEnhance: boolean;
   /** Le azioni aperte di tutte le note. */
@@ -58,6 +62,9 @@ export default function NowCard(p: Props) {
   const [lead, detail] = when(moment, now);
   const related = moment.kind === "before" || moment.kind === "live" ? moment.event.related : null;
   const title = event && moment.kind !== "after" ? event.title : meeting?.title;
+  const armed =
+    moment.kind === "before" ? p.scheduled.find((s) => s.meetingId === moment.event.meetingId) : undefined;
+  if (armed) return <ArmedCard {...p} event={moment.kind === "before" ? moment.event : null} armed={armed} />;
 
   return (
     <section className={"now-card" + (moment.kind === "live" ? " live" : "")} aria-label={t("Adesso")}>
@@ -88,6 +95,42 @@ export default function NowCard(p: Props) {
       {related && (
         <Related key={related.dismissKey} {...p} related={related} folds={moment.kind === "live"} />
       )}
+    </section>
+  );
+}
+
+/** La riunione in arrivo ha la registrazione programmata: la scheda dice quando parte. */
+function ArmedCard(p: Props & { event: CalendarEvent | null; armed: ScheduledRecording }) {
+  const [busy, setBusy] = useState(false);
+  const { armed, now } = p;
+  const unschedule = () => {
+    setBusy(true);
+    api
+      .unscheduleRecording(armed.meetingId)
+      .then(p.onScheduledChanged)
+      .catch((e) => p.onError(errorText(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section className="now-card armed" aria-label={t("Adesso")}>
+      <div className="now-top">
+        <div className="now-body">
+          <div className="now-when">
+            <span className="sched-dot" aria-hidden="true" />
+            {t("Registrazione automatica {at}", { at: atTime(armed.startAt) })}
+            {armed.startAt > now && <span className="muted"> · {untilText(armed.startAt - now)}</span>}
+          </div>
+          <h2>{p.event?.title || t("Senza titolo")}</h2>
+        </div>
+        <div className="now-actions">
+          <button className="btn small ghost" disabled={busy} onClick={unschedule}>
+            {t("Annulla")}
+          </button>
+          <button className="btn primary" onClick={() => p.onOpenMeeting(armed.meetingId)}>
+            {t("Apri note")}
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

@@ -27,6 +27,7 @@ mod preview;
 mod prompts;
 mod recordings;
 #[cfg(target_os = "macos")]
+mod schedule;
 mod screen;
 mod secrets;
 #[cfg(test)]
@@ -181,6 +182,9 @@ pub fn run() {
             commands::calendar_match,
             commands::list_audio_devices,
             commands::start_recording,
+            schedule::scheduled_recordings,
+            schedule::schedule_recording,
+            schedule::unschedule_recording,
             commands::stop_recording,
             commands::import_audio,
             commands::set_system_device,
@@ -289,6 +293,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         commands::allow_recordings_dir(app.handle(), &state.vault_dir(), state.chosen_recordings(&settings));
     }
     spawn_calendar_watcher(app.handle().clone());
+    schedule::spawn(app.handle().clone());
     updater::spawn_check(app.handle().clone());
     sync::spawn(app.handle().clone());
     spawn_outside_writes_watcher(app.handle().clone());

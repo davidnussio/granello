@@ -28,6 +28,7 @@ import type {
   Provider,
   Recording,
   RecordingStatus,
+  ScheduledRecording,
   RecordingsInfo,
   Settings,
   Template,
@@ -226,6 +227,11 @@ export const api = {
   listAudioDevices: () => invoke<string[]>("list_audio_devices"),
   startRecording: (meetingId: string) => invoke<void>("start_recording", { meetingId }),
   stopRecording: () => invoke<void>("stop_recording"),
+  /** Le registrazioni che partono da sole all'inizio della riunione, nel vault aperto. */
+  scheduledRecordings: () => invoke<ScheduledRecording[]>("scheduled_recordings"),
+  /** Programma la registrazione della nota all'inizio del suo evento. */
+  scheduleRecording: (meetingId: string) => invoke<ScheduledRecording>("schedule_recording", { meetingId }),
+  unscheduleRecording: (meetingId: string) => invoke<void>("unschedule_recording", { meetingId }),
   /** Fa scegliere un file audio e lo trascrive nel meeting. false se la scelta viene annullata. */
   importAudio: (meetingId: string) => invoke<boolean>("import_audio", { meetingId }),
   /** Dispositivo per l'audio degli altri (null = solo microfono); vale anche a registrazione in corso. */
@@ -394,6 +400,11 @@ type Events = {
   /** Sono arrivate modifiche da un altro dispositivo: gli id dei meeting toccati. */
   "vault-synced": string[];
   "meeting-starting": CalendarEvent;
+  "scheduled-recordings-changed": null;
+  /** È partita da sola la registrazione di questa nota. */
+  "scheduled-recording-started": string;
+  /** Doveva partire, ma si sta registrando un'altra nota. */
+  "scheduled-recording-blocked": { meetingId: string; title: string };
 };
 
 export function on<K extends keyof Events>(event: K, cb: (payload: Events[K]) => void): () => void {

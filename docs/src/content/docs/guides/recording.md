@@ -16,6 +16,17 @@ Use headphones. Without them the microphone also picks up the others, and the tr
 
 On older systems, see [troubleshooting](/reference/troubleshooting/) for the loopback device.
 
+## Start when the meeting begins
+
+So you don't forget to press Record: open the note of a meeting that hasn't started yet, with **Take notes** on the home page or from **Coming up** in the sidebar. At the top of the note a card offers to start recording at the meeting's start time.
+
+- **Record at 15:00** schedules it: the card turns red and counts down, the button under the note says *Record at 15:00*, and in the sidebar the meeting has a red ring. You can keep writing, or move to other notes.
+- **Now** records right away; × closes the card for that note.
+- At the start time the recording begins by itself and macOS shows a notification. If you're on the home page the note opens; if you're writing in another note you stay there.
+- **Cancel**, in the note or on the home page, removes the schedule and keeps the note. Pressing Record by hand does the same.
+
+The Mac must be awake and Granello open. If the start time passed more than 5 minutes ago (Mac asleep, Granello closed), the recording doesn't start and a notification says so. Granello never stops a recording already in progress: if you're recording another note, it asks you instead. The schedule stays on this Mac, even with [sync between your Macs](/reference/data/#sync-between-your-macs) on, and the meeting must still be in the calendar.
+
 ## While recording
 
 - The bar under the note shows the audio levels and the timer.
